@@ -517,6 +517,35 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         self.last_execution_id = record.execution_id
         self._execution_records[record.execution_id] = record
         self._execution_events[record.execution_id] = record.events
+        if not hasattr(self, "_execution_reasoning"):
+            self._execution_reasoning: dict[str, dict[str, Any]] = {}
+        self._execution_reasoning[record.execution_id] = {
+            "plan_mode": chief_plan.plan_mode,
+            "provider_identity": chief_plan.provider_identity,
+            "accepted": chief_plan.accepted,
+            "fallback_reason": chief_plan.fallback_reason,
+            "risk_assessment": chief_plan.draft.risk_assessment if chief_plan.draft else None,
+            "prioritized_divisions": (
+                [d.value for d in chief_plan.draft.prioritized_divisions]
+                if chief_plan.draft
+                else ["DIV-01", "DIV-02", "DIV-03", "DIV-04", "DIV-05"]
+            ),
+            "selected_tools": (
+                list(chief_plan.draft.selected_tools)
+                if chief_plan.draft
+                else [
+                    "engine.hazard.assess",
+                    "engine.routing.evaluate",
+                    "engine.shelter.allocate",
+                    "engine.tts.evaluate",
+                ]
+            ),
+            "rationale": (
+                chief_plan.draft.rationale
+                if chief_plan.draft
+                else "Deterministic canonical DAG execution."
+            ),
+        }
         if plan_id in self._plans_cache:
             updated_plan = self._plans_cache[plan_id].model_copy(
                 update={"execution_id": record.execution_id}
