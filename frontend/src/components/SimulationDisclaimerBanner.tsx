@@ -15,10 +15,31 @@ export interface SimulationDisclaimerBannerProps {
   dataProvenance?: DataProvenance;
 }
 
+function formatExecutionModeLabel(
+  dataSourceMode: DataSourceMode,
+  backendMode: BackendExecutionMode
+): string {
+  if (dataSourceMode === "mock") {
+    return "FRONTEND FIXTURE MOCK";
+  }
+  if (backendMode === "fixture_backed") {
+    return "HTTP FIXTURE-BACKED BACKEND (/api/v1)";
+  }
+  if (backendMode === "chief_deterministic_fallback") {
+    return "CHIEF DETERMINISTIC FALLBACK (/api/v1)";
+  }
+  if (backendMode.startsWith("chief_llm:")) {
+    return `CHIEF GEMINI-ASSISTED (${backendMode.slice(10)})`;
+  }
+  if (backendMode === "chief_orchestrated") {
+    return "CHIEF ORCHESTRATED (/api/v1)";
+  }
+  return "BACKEND API (/api/v1)";
+}
+
 /**
  * Persistent, non-dismissible prototype & provenance banner required across
  * all Time-to-Safety V3.0 screens (`PRD-103`, `SAFETY_POLICY.md`).
- * Visibly separates Frontend Fixture Mock, Fixture-Backed HTTP, and Live CHIEF.
  */
 export function SimulationDisclaimerBanner({
   notice = CANONICAL_SIMULATION_NOTICE,
@@ -27,14 +48,10 @@ export function SimulationDisclaimerBanner({
   backendExecutionMode = "unknown",
   dataProvenance,
 }: SimulationDisclaimerBannerProps) {
-  const modeLabel =
-    dataSourceMode === "mock"
-      ? "FRONTEND FIXTURE MOCK"
-      : backendExecutionMode === "chief_orchestrated"
-      ? "LIVE CHIEF ORCHESTRATION (/api/v1)"
-      : backendExecutionMode === "fixture_backed"
-      ? "HTTP FIXTURE-BACKED BACKEND (/api/v1)"
-      : "BACKEND API (/api/v1)";
+  const modeLabel = formatExecutionModeLabel(
+    dataSourceMode,
+    backendExecutionMode
+  );
 
   return (
     <div className="tts-sim-banner" role="alert" aria-live="polite">

@@ -49,6 +49,64 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
     );
   });
 
+  it("handles X-TTS-Execution-Id, chief_deterministic_fallback, chief_llm modes, and clears stale metadata", async () => {
+    let callCount = 0;
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return new Response(JSON.stringify(verifiedPlanFixture), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "X-TTS-Execution-Mode": "chief_deterministic_fallback",
+            "X-Plan-Digest": "digest-first",
+            "X-World-State-Version": "ws-first",
+            "X-Plan-Expires-At": "2026-11-30T10:00:00Z",
+            "X-TTS-Execution-Id": "EXEC-TTS-900",
+          },
+        });
+      }
+      return new Response(JSON.stringify(verifiedPlanFixture), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "X-TTS-Execution-Mode": "chief_llm:gemini-2.5-flash",
+          "X-TTS-Execution-Id": "EXEC-TTS-901",
+        },
+      });
+    });
+
+    const client = new FetchTimeToSafetyApiClient({
+      baseUrl: "http://127.0.0.1:8000/api/v1",
+      fetchImpl: fetchMock,
+    });
+
+    const firstPlan = await client.runScenario({
+      scenario_id: "coastal-cyclone-hist-01",
+      provider_type: "historical_replay",
+      requested_by: "eoc",
+      severity_multiplier: 1,
+      safety_buffer_minutes: 10,
+      blocked_road_segment_ids: [],
+    });
+    expect(client.getLastExecutionMode()).toBe("chief_deterministic_fallback");
+    expect(client.getPlanMetadata(firstPlan.plan_id)).toEqual({
+      planDigest: "digest-first",
+      worldStateVersion: "ws-first",
+      expiresAt: "2026-11-30T10:00:00Z",
+      executionId: "EXEC-TTS-900",
+    });
+
+    const secondPlan = await client.getPlan(firstPlan.plan_id);
+    expect(client.getLastExecutionMode()).toBe("chief_llm:gemini-2.5-flash");
+    expect(client.getPlanMetadata(secondPlan.plan_id)).toEqual({
+      planDigest: null,
+      worldStateVersion: null,
+      expiresAt: null,
+      executionId: "EXEC-TTS-901",
+    });
+  });
+
   it("normalizes canonical ErrorResponse payloads into TimeToSafetyApiError", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(JSON.stringify(errorFixture), {

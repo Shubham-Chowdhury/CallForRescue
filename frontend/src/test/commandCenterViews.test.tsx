@@ -38,6 +38,45 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     );
     expect(liveMapHtml).toContain("GEOGRAPHIC LAYERS UNAVAILABLE IN LIVE BACKEND");
     expect(liveMapHtml).not.toContain("SHLT-NORTH-01");
+
+    const cycloneScenarioPlan: EvacuationPlanResponse = {
+      ...verified,
+      scenario_id: "coastal-cyclone-hist-01",
+      zone_tts_results: [
+        {
+          ...verified.zone_tts_results[0],
+          zone_id: "ZONE-COASTAL-01",
+          recommended_route_id: "RTE-COASTAL-01",
+        },
+      ],
+      route_assessments: [
+        {
+          route_id: "RTE-COASTAL-01",
+          zone_id: "ZONE-COASTAL-01",
+          destination_shelter_id: "SHLT-HIGH-GROUND-01",
+          segment_ids: ["SEG-COASTAL-LINK-1", "SEG-MAIN-HIGHWAY-2"],
+          total_distance_km: 22.7,
+          estimated_transit_minutes: 40,
+          congestion_factor: 1.0,
+          is_available: true,
+          blocked_segments: [],
+          calculation_ref: "eng-02-run-1",
+        },
+      ],
+    };
+
+    const cycloneMapHtml = renderToStaticMarkup(
+      <OperationalMap
+        dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+        activePlan={cycloneScenarioPlan}
+        isMockMode={false}
+      />
+    );
+    expect(cycloneMapHtml).toContain("SCENARIO-CONSISTENT TOPOLOGY (coastal-cyclone-hist-01");
+    expect(cycloneMapHtml).toContain("ZONE-COASTAL-01 (Coastal Estuary Flats)");
+    expect(cycloneMapHtml).toContain("SHLT-HIGH-GROUND-01");
+    expect(cycloneMapHtml).toContain("SEG-DIRECT-ESCAPE-4");
+    expect(cycloneMapHtml).toContain("unmapped junction (NODE-JCT-1)");
   });
 
   it("eliminates fixture contamination in integrated mode across all command views", () => {
@@ -112,6 +151,30 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     expect(html).toContain("safety.verified");
     expect(html).toContain("PARTIAL_STREAM_RESYNC_REQUIRED");
     expect(html).toContain("BLOCKED PLAN");
+
+    const replayHtml = renderToStaticMarkup(
+      <ChiefConsole
+        activePlan={verified}
+        activeExecutionId="EXEC-102"
+        liveEvents={[
+          {
+            event_id: "evt-2",
+            execution_id: "EXEC-102",
+            event_type: "execution.completed",
+            state: "COMPLETED",
+            task_id: null,
+            agent_id: "AGT-01",
+            timestamp: "2026-11-30T07:05:00Z",
+            payload: { done: true },
+            sequence: 7,
+          },
+        ]}
+        streamIntegrity="REPLAY_OF_COMPLETED_EXECUTION"
+        isMockMode={false}
+      />
+    );
+    expect(replayHtml).toContain("COMPLETED EXECUTION REPLAY (SSE)");
+    expect(replayHtml).toContain("#7 [EXEC-102]");
   });
 
   it("omits pre-populated credentials in live mode and renders server metadata", () => {

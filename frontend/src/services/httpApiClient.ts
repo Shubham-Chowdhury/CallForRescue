@@ -17,7 +17,21 @@ import type {
 export type BackendExecutionMode =
   | "unknown"
   | "fixture_backed"
-  | "chief_orchestrated";
+  | "chief_deterministic_fallback"
+  | "chief_orchestrated"
+  | `chief_llm:${string}`;
+
+export function isKnownExecutionMode(
+  value: string | null
+): value is Exclude<BackendExecutionMode, "unknown"> {
+  if (!value) return false;
+  return (
+    value === "fixture_backed" ||
+    value === "chief_deterministic_fallback" ||
+    value === "chief_orchestrated" ||
+    value.startsWith("chief_llm:")
+  );
+}
 
 export interface PlanServerMetadata {
   planDigest: string | null;
@@ -72,8 +86,10 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
 
 /**
  * Concrete HTTP/REST implementation of `TimeToSafetyApiClient` targeting `/api/v1`.
- * Tracks `X-TTS-Execution-Mode`, `X-Plan-Digest`, `X-World-State-Version`,
- * `X-Plan-Expires-At`, and `X-Execution-Id` headers strictly from backend responses.
+ * Aligned with `integrate/phase-a4`:
+ * - Canonical `X-TTS-Execution-Id` (with `X-Execution-Id` fallback)
+ * - Full `X-TTS-Execution-Mode` support (`fixture_backed`, `chief_deterministic_fallback`, `chief_llm:*`)
+ * - Never retains stale metadata across authoritative refreshes
  */
 export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
   private readonly baseUrl: string;
@@ -119,7 +135,8 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
     path: string,
     init: RequestInit = {},
     externalSignal?: AbortSignal,
-    planIdForMeta?: string
+    planIdForMeta?: string,
+    refreshMetadata = false
   ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.defaultTimeoutMs);
@@ -138,10 +155,7 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
       });
 
       const execModeHeader = response.headers.get("X-TTS-Execution-Mode");
-      if (
-        execModeHeader === "fixture_backed" ||
-        execModeHeader === "chief_orchestrated"
-      ) {
+      if (isKnownExecutionMode(execModeHeader)) {
         this.lastExecutionMode = execModeHeader;
       }
 
@@ -170,7 +184,19 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
           planIdForMeta ??
           (parsed as Partial<EvacuationPlanResponse>).plan_id;
         if (resolvedId) {
-          const prev = this.getPlanMetadata(resolvedId);
+          const prev = refreshMetadata
+            ? {
+                planDigest: null,
+                worldStateVersion: null,
+                expiresAt: null,
+                executionId: null,
+              }
+            : this.getPlanMetadata(resolvedId);
+
+          const executionIdHeader =
+            response.headers.get("X-TTS-Execution-Id") ??
+            response.headers.get("X-Execution-Id");
+
           this.planMetadata.set(resolvedId, {
             planDigest:
               response.headers.get("X-Plan-Digest") ?? prev.planDigest,
@@ -179,8 +205,7 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
               prev.worldStateVersion,
             expiresAt:
               response.headers.get("X-Plan-Expires-At") ?? prev.expiresAt,
-            executionId:
-              response.headers.get("X-Execution-Id") ?? prev.executionId,
+            executionId: executionIdHeader ?? prev.executionId,
           });
         }
       }
@@ -239,7 +264,9 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
         method: "POST",
         body: JSON.stringify(payload),
       },
-      signal
+      signal,
+      undefined,
+      true
     );
   }
 
@@ -251,7 +278,8 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
       `/plans/${encodeURIComponent(planId)}`,
       { method: "GET" },
       signal,
-      planId
+      planId,
+      true
     );
   }
 

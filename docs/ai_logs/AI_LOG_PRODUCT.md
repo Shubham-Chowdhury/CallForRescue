@@ -6,6 +6,26 @@
 
 ## Log Entries
 
+### 2026-11-30 — Prompt 05: Contract Alignment, Scenario Map Topology & Split-Zone Safety (Developer C)
+- **Task IDs**: Prompt 05 Tasks 1, 3, 4, 5 (topology fallback), 6 (`PRD-301`, `PRD-302`, Offline PWA)
+- **Scope**:
+  - Synchronized remote branches: `origin/dev/engines` (`46ff8ea`), `origin/dev/intelligence` (`97545fc`), `origin/integrate/phase-a4` (`e8a1dd6`). Audited `integrate/phase-a4` `routes.py`, `middleware.py`, `auth.py`, `pyproject.toml`, and `test_phase_a4_integrated.py`.
+  - `frontend/src/services/httpApiClient.ts`, `frontend/src/components/SimulationDisclaimerBanner.tsx`: Added `X-TTS-Execution-Id` fallback support, `chief_deterministic_fallback` / `chief_llm:*` / `chief_orchestrated` / `fixture_backed` execution-mode recognition, and clearing of stale metadata headers across calls.
+  - `frontend/src/services/sseClient.ts`, `frontend/src/App.tsx`, `frontend/src/features/chief-console/ChiefConsole.tsx`: Supported `MessageEvent.lastEventId` sequence resolution, `?after_sequence=<seq>` reconnect cursor, clean closing on `execution.completed`/`execution.failed`, `LIVE_STREAM` vs `REPLAY_OF_COMPLETED_EXECUTION` distinction, `activePlanIdRef`-based SSE `useEffect` (preventing stream recreation on `activePlan` refresh), and `event_id` deduplication.
+  - `frontend/src/fixtures/scenarioTopologies.ts`, `frontend/src/features/operations-map/OperationalMap.tsx`, `frontend/src/App.tsx`: Grounded `coastal-cyclone-hist-01` and `flash-flood-sim-02` in exact coordinates from `origin/dev/engines:data/` without inventing coordinates for unmapped junctions (`NODE-JCT-1`, `NODE-JCT-CENTRAL`); rendered zones, shelters, exact-geometry segments, blocked segments, primary/alternative routes, and hazard arrival rings.
+  - `frontend/src/offline/indexedDbStore.ts`, `frontend/src/features/household/HouseholdPortal.tsx`: Added `splitShelterRoutes` and `individualAssignmentRequired` enforcement so split zones display per-shelter verified routes or withhold individual guidance instead of showing one route for all residents, plus `<audio controls>` playback when `audio_url` is present.
+  - `frontend/src/test/{httpApiClient.test.ts,offlineAndSse.test.tsx,commandCenterViews.test.tsx}`: Added contract, SSE replay/lastEventId, split-zone, and scenario-topology tests.
+  - `docs/handoffs/HANDOFF_PRODUCT.md`, `docs/progress/PROGRESS_PRODUCT.md`: Logged `HO-PRD-007` for CORS `expose_headers` / missing freshness headers on `integrate/phase-a4`.
+- **Verification**:
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `.\.venv\Scripts\pytest backend/tests` -> `26 passed, 1 warning in 1.27s`
+  - `.\.venv\Scripts\ruff check backend contracts engines scripts` -> `All checks passed!`
+  - `npm --prefix frontend run typecheck` -> Passed (`0` errors)
+  - `npm --prefix frontend run lint` -> Passed (`0` errors)
+  - `npm --prefix frontend test` -> `6 passed (6)` test files, `22 passed (22)` tests
+  - `npm --prefix frontend run build` -> Built cleanly (`dist/assets/index-Brkqmun4.js`, `dist/precache-manifest.json`)
+  - *Note*: `origin/integrate/phase-a4` tests could not execute inside this `.venv` because `sqlalchemy` is absent from `.venv` and `dev/product` is waiting on `ADR-008` (`HO-PRD-002`) before adding `@playwright/test`, `maplibre-gl`, and `jsdom`.
+
 ### 2026-11-30 — Prompt 04: Integrated Release Hardening & Peer Alignment (Developer C)
 - **Task IDs**: Prompt 04 Steps 1, 3, 4, 6, 8, 9 (`PRD-301`, `PRD-302`, Offline PWA)
 - **Scope**:

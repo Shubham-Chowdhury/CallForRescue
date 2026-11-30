@@ -30,8 +30,8 @@ const VALID_EVENT_TYPES = new Set<string>([
 ]);
 
 /**
- * Canonical SSE `ExecutionEvent` aligned with Developer A's
- * `backend/app/chief/coordinator.py` and `docs/API_CONTRACTS.md` §2.7.
+ * Canonical SSE `ExecutionEvent` aligned with `integrate/phase-a4`:
+ * `id: <seq>\nevent: <event_type>\ndata: {"sequence": seq, ...}\n\n`
  */
 export interface ChiefExecutionEvent {
   event_id: string;
@@ -48,7 +48,8 @@ export interface ChiefExecutionEvent {
 export type StreamIntegrityStatus =
   | "IDLE"
   | "CONNECTING"
-  | "SYNCHRONIZED"
+  | "LIVE_STREAM"
+  | "REPLAY_OF_COMPLETED_EXECUTION"
   | "PARTIAL_STREAM_RESYNC_REQUIRED"
   | "CONFLICT_DETECTED"
   | "DISCONNECTED";
@@ -61,10 +62,24 @@ export interface ChiefStreamCallbacks {
 }
 
 export function validateChiefExecutionEvent(
-  raw: unknown
+  raw: unknown,
+  lastEventId?: string
 ): ChiefExecutionEvent | null {
   if (typeof raw !== "object" || raw === null) return null;
   const c = raw as Partial<ChiefExecutionEvent>;
+
+  let resolvedSeq = c.sequence;
+  if (
+    resolvedSeq === undefined &&
+    typeof lastEventId === "string" &&
+    /^\d+$/.test(lastEventId.trim())
+  ) {
+    const parsedId = Number.parseInt(lastEventId.trim(), 10);
+    if (parsedId > 0) {
+      resolvedSeq = parsedId;
+    }
+  }
+
   if (
     typeof c.event_id !== "string" ||
     c.event_id.trim().length === 0 ||
@@ -78,13 +93,14 @@ export function validateChiefExecutionEvent(
     c.timestamp.trim().length === 0 ||
     (c.payload !== undefined &&
       (typeof c.payload !== "object" || c.payload === null)) ||
-    (c.sequence !== undefined &&
-      (typeof c.sequence !== "number" ||
-        !Number.isInteger(c.sequence) ||
-        c.sequence <= 0))
+    (resolvedSeq !== undefined &&
+      (typeof resolvedSeq !== "number" ||
+        !Number.isInteger(resolvedSeq) ||
+        resolvedSeq <= 0))
   ) {
     return null;
   }
+
   return {
     event_id: c.event_id,
     execution_id: c.execution_id,
@@ -94,19 +110,19 @@ export function validateChiefExecutionEvent(
     agent_id: typeof c.agent_id === "string" ? (c.agent_id as AgentRoleId) : null,
     timestamp: c.timestamp,
     payload: c.payload ?? {},
-    sequence: c.sequence,
+    sequence: resolvedSeq,
   };
 }
 
 const MAX_BUFFERED_EVENTS = 200;
 
 /**
- * Hardened SSE stream processor (`Step 5` & `Step 6`):
- * - Runtime validation against `ExecutionEvent` contract
- * - Strict `execution_id` isolation
- * - Duplicate-event suppression by `event_id`
- * - Sequence ordering, gap detection, and conflict detection (when `sequence` present)
- * - Bounded buffering
+ * Hardened SSE stream processor (`TASK 4`):
+ * - Supports sequence via JSON `sequence` OR `MessageEvent.lastEventId`
+ * - Enforces `execution_id` isolation
+ * - Suppresses duplicate `event_id` and duplicate sequences on replay
+ * - Detects missing sequences (`gapDetected`) and conflicting sequences (`conflictDetected`)
+ * - Distinguishes replay of completed executions from active live streaming
  */
 export class ChiefEventStreamProcessor {
   private readonly seenEventIds = new Set<string>();
@@ -123,14 +139,22 @@ export class ChiefEventStreamProcessor {
     this.lastAppliedSequence = 0;
   }
 
-  ingest(raw: unknown): {
+  getLastAppliedSequence(): number {
+    return this.lastAppliedSequence;
+  }
+
+  ingest(
+    raw: unknown,
+    lastEventId?: string
+  ): {
     orderedEvents: ChiefExecutionEvent[];
     gapDetected: boolean;
     conflictDetected: boolean;
     invalidPayload: boolean;
     ignoredForeignExecution: boolean;
+    completedObserved: boolean;
   } {
-    const event = validateChiefExecutionEvent(raw);
+    const event = validateChiefExecutionEvent(raw, lastEventId);
     if (!event) {
       return {
         orderedEvents: [],
@@ -138,6 +162,7 @@ export class ChiefEventStreamProcessor {
         conflictDetected: false,
         invalidPayload: true,
         ignoredForeignExecution: false,
+        completedObserved: false,
       };
     }
 
@@ -150,6 +175,7 @@ export class ChiefEventStreamProcessor {
         conflictDetected: false,
         invalidPayload: false,
         ignoredForeignExecution: true,
+        completedObserved: false,
       };
     }
 
@@ -161,6 +187,7 @@ export class ChiefEventStreamProcessor {
           conflictDetected: false,
           invalidPayload: false,
           ignoredForeignExecution: false,
+          completedObserved: false,
         };
       }
       this.seenEventIds.add(event.event_id);
@@ -170,6 +197,9 @@ export class ChiefEventStreamProcessor {
         conflictDetected: false,
         invalidPayload: false,
         ignoredForeignExecution: false,
+        completedObserved:
+          event.event_type === "execution.completed" ||
+          event.event_type === "execution.failed",
       };
     }
 
@@ -182,6 +212,7 @@ export class ChiefEventStreamProcessor {
           conflictDetected: false,
           invalidPayload: false,
           ignoredForeignExecution: false,
+          completedObserved: false,
         };
       }
       return {
@@ -190,6 +221,7 @@ export class ChiefEventStreamProcessor {
         conflictDetected: true,
         invalidPayload: false,
         ignoredForeignExecution: false,
+        completedObserved: false,
       };
     }
 
@@ -202,6 +234,7 @@ export class ChiefEventStreamProcessor {
           conflictDetected: false,
           invalidPayload: false,
           ignoredForeignExecution: false,
+          completedObserved: false,
         };
       }
       return {
@@ -210,6 +243,7 @@ export class ChiefEventStreamProcessor {
         conflictDetected: true,
         invalidPayload: false,
         ignoredForeignExecution: false,
+        completedObserved: false,
       };
     }
 
@@ -220,6 +254,7 @@ export class ChiefEventStreamProcessor {
         conflictDetected: false,
         invalidPayload: false,
         ignoredForeignExecution: false,
+        completedObserved: false,
       };
     }
 
@@ -243,57 +278,74 @@ export class ChiefEventStreamProcessor {
       orderedEvents.push(nextEvt);
     }
 
+    const completedObserved = orderedEvents.some(
+      (evt) =>
+        evt.event_type === "execution.completed" ||
+        evt.event_type === "execution.failed"
+    );
+
     return {
       orderedEvents,
       gapDetected: this.buffer.size > 0,
       conflictDetected: false,
       invalidPayload: false,
       ignoredForeignExecution: false,
+      completedObserved,
     };
   }
 }
 
 /**
  * Reconnecting Server-Sent Events subscriber targeting
- * `GET /api/v1/executions/{execution_id}/events` (`docs/API_CONTRACTS.md` §2.7).
+ * `GET /api/v1/executions/{execution_id}/events` with `after_sequence` replay support.
  */
 export class ChiefSseSubscriber {
-  private readonly url: string;
+  private readonly baseUrl: string;
   private readonly callbacks: ChiefStreamCallbacks;
   private readonly processor = new ChiefEventStreamProcessor();
   private source: EventSource | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
   private closed = false;
+  private completedReceived = false;
 
   constructor(
-    url: string,
+    baseUrl: string,
     executionId: string | null,
     callbacks: ChiefStreamCallbacks
   ) {
-    this.url = url;
+    this.baseUrl = baseUrl;
     this.callbacks = callbacks;
     this.processor.reset(executionId);
   }
 
+  private buildStreamUrl(): string {
+    const seq = this.processor.getLastAppliedSequence();
+    if (seq <= 0) return this.baseUrl;
+    const sep = this.baseUrl.includes("?") ? "&" : "?";
+    return `${this.baseUrl}${sep}after_sequence=${seq}`;
+  }
+
   connect(): void {
-    if (typeof EventSource === "undefined" || this.closed) {
-      this.callbacks.onIntegrityChange?.("DISCONNECTED");
+    if (typeof EventSource === "undefined" || this.closed || this.completedReceived) {
+      if (!this.completedReceived) {
+        this.callbacks.onIntegrityChange?.("DISCONNECTED");
+      }
       return;
     }
 
     this.callbacks.onIntegrityChange?.("CONNECTING");
-    this.source = new EventSource(this.url);
+    this.source = new EventSource(this.buildStreamUrl());
 
     this.source.onopen = () => {
       const wasReconnect = this.attempt > 0;
       this.attempt = 0;
       this.callbacks.onIntegrityChange?.(
-        wasReconnect ? "PARTIAL_STREAM_RESYNC_REQUIRED" : "SYNCHRONIZED"
+        wasReconnect ? "PARTIAL_STREAM_RESYNC_REQUIRED" : "LIVE_STREAM"
       );
       if (wasReconnect) {
         this.callbacks.onResyncRequired(
-          "SSE connection restored; fetching authoritative plan snapshot."
+          "SSE connection restored; verifying authoritative plan snapshot."
         );
       }
     };
@@ -308,7 +360,7 @@ export class ChiefSseSubscriber {
         return;
       }
 
-      const result = this.processor.ingest(parsed);
+      const result = this.processor.ingest(parsed, msg.lastEventId);
       if (result.invalidPayload) {
         this.callbacks.onIntegrityChange?.("PARTIAL_STREAM_RESYNC_REQUIRED");
         this.callbacks.onResyncRequired("Invalid SSE ExecutionEvent schema.");
@@ -320,14 +372,6 @@ export class ChiefSseSubscriber {
           "Conflicting SSE sequence detected; resyncing authoritative plan."
         );
         return;
-      }
-      if (result.gapDetected) {
-        this.callbacks.onIntegrityChange?.("PARTIAL_STREAM_RESYNC_REQUIRED");
-        this.callbacks.onResyncRequired(
-          "Out-of-order/missing SSE sequence detected; resyncing snapshot."
-        );
-      } else if (result.orderedEvents.length > 0) {
-        this.callbacks.onIntegrityChange?.("SYNCHRONIZED");
       }
 
       for (const evt of result.orderedEvents) {
@@ -341,9 +385,26 @@ export class ChiefSseSubscriber {
           evt.event_type === "safety.verified"
         ) {
           this.callbacks.onResyncRequired(
-            `Terminal or gate SSE event (${evt.event_type}) received; syncing snapshot.`
+            `SSE event (${evt.event_type}) received; syncing authoritative snapshot.`
           );
         }
+      }
+
+      if (result.completedObserved) {
+        this.completedReceived = true;
+        this.callbacks.onIntegrityChange?.("REPLAY_OF_COMPLETED_EXECUTION");
+        this.source?.close();
+        this.source = null;
+        return;
+      }
+
+      if (result.gapDetected) {
+        this.callbacks.onIntegrityChange?.("PARTIAL_STREAM_RESYNC_REQUIRED");
+        this.callbacks.onResyncRequired(
+          "Out-of-order/missing SSE sequence detected; resyncing snapshot."
+        );
+      } else if (result.orderedEvents.length > 0) {
+        this.callbacks.onIntegrityChange?.("LIVE_STREAM");
       }
     };
 
@@ -357,7 +418,7 @@ export class ChiefSseSubscriber {
     this.source.onerror = () => {
       this.source?.close();
       this.source = null;
-      if (this.closed) return;
+      if (this.closed || this.completedReceived) return;
       this.callbacks.onIntegrityChange?.("PARTIAL_STREAM_RESYNC_REQUIRED");
       this.attempt += 1;
       const delayMs = Math.min(10000, 500 * Math.pow(2, this.attempt));
@@ -373,6 +434,8 @@ export class ChiefSseSubscriber {
     }
     this.source?.close();
     this.source = null;
-    this.callbacks.onIntegrityChange?.("DISCONNECTED");
+    if (!this.completedReceived) {
+      this.callbacks.onIntegrityChange?.("DISCONNECTED");
+    }
   }
 }
