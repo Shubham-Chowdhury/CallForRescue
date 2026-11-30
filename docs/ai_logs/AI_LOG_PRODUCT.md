@@ -6,6 +6,24 @@
 
 ## Log Entries
 
+### 2026-11-30 — Prompt 05 Part B: ADR-008, MapLibre GL JS, Playwright E2E & Mobile/Digest Fixes (Developer C)
+- **Task IDs**: Prompt 05 Tasks 2, 5 (MapLibre GL JS), 7 (UI/UX polish), 8 (Playwright E2E + screenshots), 10 (`PRD-301`, `PRD-302`, `PRD-401`)
+- **Scope**:
+  - `docs/DECISION_LOG.md`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/vitest.config.ts`: Recorded authorized `ADR-008` and installed `maplibre-gl`, `@playwright/test`, and `jsdom` while retaining `frontend/public/sw.js`. Added `preview` and `test:e2e` scripts.
+  - `frontend/src/features/operations-map/{MapLibreVectorCanvas,OperationalMap}.tsx`: Implemented offline GeoJSON `StyleSpecification` MapLibre GL JS renderer (`MapLibreVectorCanvas`) with live WebGL capability detection, renderer toggle, automatic SVG schematic fallback, and non-clipped shelter labels.
+  - `frontend/src/services/mockApiClient.ts`: Fixed post-approval `plan_digest` mismatch caught during Playwright E2E (excluded `lifecycle_status` alongside `official_approval` from `mockPlanDigest` and returned `official_approval.plan_digest` in `getMockPlanMetadata`).
+  - `frontend/src/styles/global.css`: Allowed `.tts-badge` text wrapping (`white-space: normal; max-width: 100%; overflow-wrap: anywhere`) so long warning badges fit `390px` mobile viewports without clipping.
+  - `frontend/playwright.config.ts`, `frontend/e2e/app.spec.ts`: Added headless Chrome E2E specs verifying mock workflow, MapLibre/schematic rendering, official approval + offline household caching on mobile, offline volunteer report queuing, integrated `X-TTS-Execution-Id` + SSE replay badge, and scenario-consistent `coastal-cyclone-hist-01` topology without fixture leakage.
+- **Verification**:
+  - `npm --prefix frontend run typecheck` -> Passed (`0` errors)
+  - `npm --prefix frontend run lint` -> Passed (`0` errors)
+  - `npm --prefix frontend test` -> `6 passed (6)` test files, `22 passed (22)` tests
+  - `npm --prefix frontend run build` -> Built cleanly (`dist/assets/index-DTvpn72g.js`, `dist/assets/index-BgszWHsp.css`, `dist/precache-manifest.json`)
+  - `npm --prefix frontend run test:e2e` -> `2 passed (4.5s)` (screenshots verified cleanly under conversation scratch directory)
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `.\.venv\Scripts\pytest backend/tests` -> `26 passed, 1 warning in 1.04s`
+  - `.\.venv\Scripts\ruff check backend contracts engines scripts` -> `All checks passed!`
+
 ### 2026-11-30 — Prompt 05: Contract Alignment, Scenario Map Topology & Split-Zone Safety (Developer C)
 - **Task IDs**: Prompt 05 Tasks 1, 3, 4, 5 (topology fallback), 6 (`PRD-301`, `PRD-302`, Offline PWA)
 - **Scope**:

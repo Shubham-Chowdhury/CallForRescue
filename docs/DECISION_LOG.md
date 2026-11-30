@@ -45,3 +45,14 @@
 - **Context**: Direct pushes to `main` are forbidden; three developers work in parallel on `dev/intelligence`, `dev/engines`, `dev/product`.
 - **Decision**: Commit Phase 00 on `chore/phase-00-foundation` branched from an initial empty root commit on `main`, integrate via reviewed PR, then branch the three developer tracks from updated `main`.
 - **Consequences**: Clean Git history, enforceable PR checks, and clear audit trail.
+
+*(Note: `ADR-007` — Developer A Backend Ownership, Extended V3.0 Roles/Divisions, Persistence & SSE — is recorded on `origin/dev/intelligence` and `origin/integrate/phase-a4`.)*
+
+## ADR-008: Frontend Geospatial (`maplibre-gl`), End-to-End QA (`@playwright/test`), and DOM Testing (`jsdom`) Dependencies
+- **Date**: 2026-11-30
+- **Status**: Accepted (Project-Lead & Cross-Track Approved via `HO-PRD-002`)
+- **Context**: `OperationalMap` requires interactive vector GeoJSON rendering (`maplibre-gl`) with offline schematic fallback, automated browser E2E verification (`@playwright/test`), and interactive DOM test execution (`jsdom`). The existing service worker (`frontend/public/sw.js`) already implements cache-versioned offline asset isolation and build-time `precache-manifest.json` consumption without needing `vite-plugin-pwa`.
+- **Decision**:
+  1. Add `maplibre-gl` as a production dependency and `@playwright/test` and `jsdom` as dev dependencies in `frontend/package.json` (`frontend/package-lock.json`).
+  2. Retain the existing custom service worker `frontend/public/sw.js` (no `vite-plugin-pwa` migration).
+- **Consequences**: Enables MapLibre GL JS rendering alongside the offline SVG schematic fallback and headless Playwright E2E regression/screenshot verification while keeping PWA precache security deterministic and lightweight.
