@@ -13,7 +13,7 @@ import type {
 import type { DistrictMapDataset } from "../../types/commandCenter";
 
 export interface FieldOpsPortalProps {
-  dataset: DistrictMapDataset;
+  dataset: DistrictMapDataset | null;
   reports: QueuedFieldReport[];
   isOnline: boolean;
   isSyncing: boolean;
@@ -45,7 +45,7 @@ export function FieldOpsPortal({
 }: FieldOpsPortalProps) {
   const [category, setCategory] = useState<FieldReportCategory>("ROAD_CLOSURE");
   const [targetId, setTargetId] = useState<string>(
-    dataset.road_segments[0]?.segment_id ?? "SEG-BRIDGE-SOUTH"
+    dataset?.road_segments[0]?.segment_id ?? ""
   );
   const [severity, setSeverity] = useState<"INFO" | "WARNING" | "CRITICAL">(
     "CRITICAL"

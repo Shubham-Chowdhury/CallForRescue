@@ -1,97 +1,124 @@
 import { BarChart3, BellRing, MessageSquare, Volume2 } from "lucide-react";
 import { useState } from "react";
+import { EmptyState } from "../../components/StatePanels";
+import type { ApprovedCommunicationArtifact } from "../../offline/indexedDbStore";
 import type { DistrictMapDataset } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
 
 export interface EventsCommsAnalyticsViewProps {
-  dataset: DistrictMapDataset;
+  dataset: DistrictMapDataset | null;
   activePlan: EvacuationPlanResponse | null;
+  approvedCommunications?: ApprovedCommunicationArtifact[];
+  isMockMode: boolean;
 }
 
 /**
- * Combined Emergency Event Centre, Communication Centre (English / Assamese / Bodo),
- * and Benchmark Analytics (`PRD-301`).
+ * Emergency Event Centre, Communication Centre, and Analytics (`Step 4` & `Step 8`).
+ * - Never auto-authorizes drafts when evacuation plan is approved.
+ * - Suppresses synthetic events, drafts, and benchmarks in integrated mode.
  */
 export function EventsCommsAnalyticsView({
   dataset,
   activePlan,
+  approvedCommunications = [],
+  isMockMode,
 }: EventsCommsAnalyticsViewProps) {
   const [selectedLang, setSelectedLang] = useState<"en" | "as" | "brx">("en");
-  const isApproved =
-    activePlan?.lifecycle_status === "APPROVED_FOR_PUBLICATION";
 
-  const visibleDrafts = dataset.alert_drafts.filter(
-    (item) => item.language === selectedLang
+  const visibleDrafts =
+    isMockMode && dataset
+      ? dataset.alert_drafts.filter((item) => item.language === selectedLang)
+      : [];
+
+  const matchingApproved = approvedCommunications.filter(
+    (art) =>
+      art.language === selectedLang &&
+      activePlan !== null &&
+      art.plan_id === activePlan.plan_id
   );
 
   return (
     <div className="tts-stack">
-      {/* Emergency Event Centre */}
       <section className="tts-panel tts-stack" aria-label="Emergency event centre">
         <div className="tts-panel__header">
           <h2 className="tts-panel__title">
             <BellRing size={18} aria-hidden="true" />
             Emergency Event Centre
           </h2>
-          <span className="tts-badge tts-badge--warning">
-            SIMULATION DEMO EVENTS ONLY
+          <span
+            className={`tts-badge ${
+              isMockMode ? "tts-badge--warning" : "tts-badge--neutral"
+            }`}
+          >
+            {isMockMode ? "SIMULATION DEMO EVENTS ONLY" : "NO EVENT STREAM CONNECTED"}
           </span>
         </div>
 
-        <div className="tts-table-wrap">
-          <table className="tts-table">
-            <thead>
-              <tr>
-                <th>ID / Time</th>
-                <th>Category</th>
-                <th>Event &amp; Source</th>
-                <th>Severity</th>
-                <th>Verification</th>
-                <th>Provenance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dataset.events.map((evt) => (
-                <tr key={evt.event_id}>
-                  <td className="mono">
-                    {evt.event_id}
-                    <div style={{ fontSize: "0.72rem" }}>{evt.timestamp}</div>
-                  </td>
-                  <td className="mono">{evt.category}</td>
-                  <td>
-                    <strong>{evt.title}</strong>
-                    <div style={{ fontSize: "0.8rem", color: "var(--tts-text-muted)" }}>
-                      {evt.source} &mdash; {evt.details}
-                    </div>
-                  </td>
-                  <td>
-                    <span
-                      className={`tts-badge ${
-                        evt.severity === "CRITICAL"
-                          ? "tts-badge--critical"
-                          : evt.severity === "WARNING"
-                          ? "tts-badge--warning"
-                          : "tts-badge--info"
-                      }`}
-                    >
-                      {evt.severity}
-                    </span>
-                  </td>
-                  <td>{evt.verification_state}</td>
-                  <td className="mono">{evt.provenance}</td>
+        {!isMockMode || !dataset ? (
+          <EmptyState
+            title="No backend event stream active"
+            description="Synthetic emergency events are disabled in integrated mode."
+          />
+        ) : (
+          <div className="tts-table-wrap">
+            <table className="tts-table">
+              <thead>
+                <tr>
+                  <th>ID / Time</th>
+                  <th>Category</th>
+                  <th>Event &amp; Source</th>
+                  <th>Severity</th>
+                  <th>Verification</th>
+                  <th>Provenance</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {dataset.events.map((evt) => (
+                  <tr key={evt.event_id}>
+                    <td className="mono">
+                      {evt.event_id}
+                      <div style={{ fontSize: "0.72rem" }}>{evt.timestamp}</div>
+                    </td>
+                    <td className="mono">{evt.category}</td>
+                    <td>
+                      <strong>{evt.title}</strong>
+                      <div
+                        style={{
+                          fontSize: "0.8rem",
+                          color: "var(--tts-text-muted)",
+                        }}
+                      >
+                        {evt.source} &mdash; {evt.details}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={`tts-badge ${
+                          evt.severity === "CRITICAL"
+                            ? "tts-badge--critical"
+                            : evt.severity === "WARNING"
+                            ? "tts-badge--warning"
+                            : "tts-badge--info"
+                        }`}
+                      >
+                        {evt.severity}
+                      </span>
+                    </td>
+                    <td>{evt.verification_state}</td>
+                    <td className="mono">{evt.provenance}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
-      {/* Communication Centre */}
       <section className="tts-panel tts-stack" aria-label="Communication centre">
         <div className="tts-panel__header">
           <h2 className="tts-panel__title">
             <MessageSquare size={18} aria-hidden="true" />
-            Communication &amp; Alert Drafts (EN / অসমীয়া / बड़ो)
+            Communication &amp; Alert Artifacts (EN / অসমীয়া / बड़ो)
           </h2>
           <div className="tts-chip-group">
             {(
@@ -115,121 +142,170 @@ export function EventsCommsAnalyticsView({
         </div>
 
         <div className="tts-callout">
-          <strong>No Real Public Broadcasts:</strong> Drafts remain held until an
-          authorized official approves the plan (`APPROVED_FOR_PUBLICATION`).
-          Prototype does not dispatch live CAP/WEA/SMS alerts.
+          <strong>Communication Authorization Policy:</strong> Approving an
+          evacuation plan does <strong>not</strong> automatically authorize
+          alert drafts. Public messages require an independently approved,
+          version-bound communication artifact.
         </div>
 
-        {visibleDrafts.map((draft) => (
-          <article
-            key={draft.alert_id}
-            style={{
-              border: "1px solid var(--tts-border-subtle)",
-              borderRadius: "var(--tts-radius-sm)",
-              padding: "0.85rem",
-              background: "var(--tts-bg-subtle)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "0.5rem",
-                marginBottom: "0.4rem",
-              }}
-            >
-              <span className="mono">
-                {draft.alert_id} &middot; {draft.language_label}
-              </span>
-              <span
-                className={`tts-badge ${
-                  isApproved ? "tts-badge--verified" : "tts-badge--warning"
-                }`}
-              >
-                {isApproved ? "APPROVED FOR PUBLICATION" : "DRAFT — NOT PUBLISHED"}
-              </span>
-            </div>
-            <h3 style={{ margin: "0 0 0.35rem", fontSize: "0.96rem" }}>
-              {draft.headline}
-            </h3>
-            <p style={{ margin: "0 0 0.5rem" }}>{draft.body}</p>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "0.5rem",
-                fontSize: "0.78rem",
-                color: "var(--tts-text-muted)",
-              }}
-            >
-              <span>
-                Targets: <span className="mono">{draft.target_zones.join(", ")}</span>{" "}
-                &middot; Expires: <span className="mono">{draft.expires_at}</span>
-              </span>
+        {matchingApproved.length > 0 ? (
+          matchingApproved.map((art) => (
+            <article key={art.artifact_id} className="tts-callout tts-callout--verified">
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                <span className="mono">
+                  {art.artifact_id} &middot; {art.language_label} &middot; rev{" "}
+                  {art.plan_revision}
+                </span>
+                <span className="tts-badge tts-badge--verified">
+                  APPROVED ARTIFACT ({art.approval_id})
+                </span>
+              </div>
+              <h3 style={{ margin: "0.4rem 0 0.25rem", fontSize: "0.96rem" }}>
+                {art.headline}
+              </h3>
+              <p style={{ margin: "0 0 0.5rem" }}>{art.body}</p>
               <button
                 type="button"
                 className="tts-btn-secondary"
-                disabled={!draft.voice_available}
+                disabled={!art.audio_url}
               >
                 <Volume2 size={14} aria-hidden="true" />
-                {draft.voice_available
-                  ? "Voice Preview (Fixture Stub)"
-                  : "Voice Unavailable"}
+                {art.audio_url ? "Play Approved Audio" : "Voice Playback Disabled"}
               </button>
-            </div>
-          </article>
-        ))}
+            </article>
+          ))
+        ) : !isMockMode || !dataset ? (
+          <EmptyState
+            title="No approved communication artifacts in integrated mode"
+            description={
+              activePlan
+                ? `Plan ${activePlan.plan_id} executive briefing is EOC-internal only; no independently approved multilingual public alert artifact is returned by /api/v1.`
+                : "Run and approve a scenario once communication artifact endpoints are available."
+            }
+          />
+        ) : (
+          visibleDrafts.map((draft) => (
+            <article
+              key={draft.alert_id}
+              style={{
+                border: "1px solid var(--tts-border-subtle)",
+                borderRadius: "var(--tts-radius-sm)",
+                padding: "0.85rem",
+                background: "var(--tts-bg-subtle)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "0.5rem",
+                  marginBottom: "0.4rem",
+                }}
+              >
+                <span className="mono">
+                  {draft.alert_id} &middot; {draft.language_label}
+                </span>
+                <span className="tts-badge tts-badge--warning">
+                  DRAFT — NOT AUTHORIZED FOR PUBLICATION
+                </span>
+              </div>
+              <h3 style={{ margin: "0 0 0.35rem", fontSize: "0.96rem" }}>
+                {draft.headline}
+              </h3>
+              <p style={{ margin: "0 0 0.5rem" }}>{draft.body}</p>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "0.5rem",
+                  fontSize: "0.78rem",
+                  color: "var(--tts-text-muted)",
+                }}
+              >
+                <span>
+                  Targets:{" "}
+                  <span className="mono">{draft.target_zones.join(", ")}</span>{" "}
+                  &middot; Expires:{" "}
+                  <span className="mono">{draft.expires_at}</span>
+                </span>
+                <button type="button" className="tts-btn-secondary" disabled>
+                  <Volume2 size={14} aria-hidden="true" />
+                  Voice Playback Disabled (Unapproved Draft)
+                </button>
+              </div>
+            </article>
+          ))
+        )}
       </section>
 
-      {/* Analytics & Evaluation */}
-      <section className="tts-panel tts-stack" aria-label="Simulation benchmark analytics">
+      <section
+        className="tts-panel tts-stack"
+        aria-label="Simulation benchmark analytics"
+      >
         <div className="tts-panel__header">
           <h2 className="tts-panel__title">
             <BarChart3 size={18} aria-hidden="true" />
             Analytics &amp; Benchmark Comparison
           </h2>
-          <span className="tts-badge tts-badge--warning">
-            SYNTHETIC BENCHMARK FIXTURE (NOT REAL-WORLD OUTCOMES)
+          <span
+            className={`tts-badge ${
+              isMockMode ? "tts-badge--warning" : "tts-badge--neutral"
+            }`}
+          >
+            {isMockMode
+              ? "SYNTHETIC BENCHMARK FIXTURE (NOT REAL-WORLD OUTCOMES)"
+              : "UNAVAILABLE IN INTEGRATED MODE"}
           </span>
         </div>
 
-        <div className="tts-table-wrap">
-          <table className="tts-table">
-            <thead>
-              <tr>
-                <th>Planning Strategy</th>
-                <th>Feasible HH %</th>
-                <th>Arrival Before Closure %</th>
-                <th>Shelter Overflow</th>
-                <th>Unassigned HH</th>
-                <th>Livestock %</th>
-                <th>Re-plan Latency</th>
-                <th>Safety Failures</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dataset.benchmarks.map((row) => (
-                <tr key={row.strategy}>
-                  <td>
-                    <strong>{row.strategy}</strong>
-                  </td>
-                  <td className="tabular">{row.feasible_households_pct.toFixed(1)}%</td>
-                  <td className="tabular">
-                    {row.arrival_before_closure_pct.toFixed(1)}%
-                  </td>
-                  <td className="tabular">{row.shelter_overflow_count}</td>
-                  <td className="tabular">{row.unassigned_households}</td>
-                  <td className="tabular">{row.livestock_feasible_pct.toFixed(1)}%</td>
-                  <td className="tabular">{row.replanning_latency_ms} ms</td>
-                  <td className="tabular">{row.safety_failures}</td>
+        {!isMockMode || !dataset ? (
+          <EmptyState
+            title="Benchmark evaluation table unavailable in integrated mode"
+            description="Synthetic benchmark rows are intentionally excluded in live mode until backend evaluation APIs return real engine run metrics."
+          />
+        ) : (
+          <div className="tts-table-wrap">
+            <table className="tts-table">
+              <thead>
+                <tr>
+                  <th>Planning Strategy</th>
+                  <th>Feasible HH %</th>
+                  <th>Arrival Before Closure %</th>
+                  <th>Shelter Overflow</th>
+                  <th>Unassigned HH</th>
+                  <th>Livestock %</th>
+                  <th>Re-plan Latency</th>
+                  <th>Safety Failures</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {dataset.benchmarks.map((row) => (
+                  <tr key={row.strategy}>
+                    <td>
+                      <strong>{row.strategy}</strong>
+                    </td>
+                    <td className="tabular">
+                      {row.feasible_households_pct.toFixed(1)}%
+                    </td>
+                    <td className="tabular">
+                      {row.arrival_before_closure_pct.toFixed(1)}%
+                    </td>
+                    <td className="tabular">{row.shelter_overflow_count}</td>
+                    <td className="tabular">{row.unassigned_households}</td>
+                    <td className="tabular">
+                      {row.livestock_feasible_pct.toFixed(1)}%
+                    </td>
+                    <td className="tabular">{row.replanning_latency_ms} ms</td>
+                    <td className="tabular">{row.safety_failures}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

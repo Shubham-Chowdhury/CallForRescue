@@ -9,7 +9,6 @@ import {
 import { useState } from "react";
 import { EmptyState, ErrorState } from "../../components/StatePanels";
 import { LifecycleStatusBadge } from "../../components/StatusBadge";
-import type { DistrictMapDataset } from "../../types/commandCenter";
 import type {
   ApprovalDecision,
   EvacuationPlanResponse,
@@ -18,10 +17,11 @@ import type {
 
 export interface SafetyAndApprovalCentreProps {
   activePlan: EvacuationPlanResponse | null;
-  planDigest?: string;
+  planDigest?: string | null;
+  worldStateVersion?: string | null;
+  planExpiresAt?: string | null;
   isMockMode: boolean;
   isInvalidated?: boolean;
-  dataset: DistrictMapDataset;
   isPlanExpired: boolean;
   isSubmitting: boolean;
   error: { code?: string; message: string } | null;
@@ -34,15 +34,18 @@ export interface SafetyAndApprovalCentreProps {
 }
 
 /**
- * Independent Safety Gate Panel (`SAFE-01`..`SAFE-06`) & Official Approval Centre (`Step 6`).
- * Zero pre-populated privileged credentials in integrated mode.
+ * Independent Safety Gate Panel (`SAFE-01`..`SAFE-06`) & Official Approval Centre.
+ * - Zero pre-populated privileged credentials in integrated mode.
+ * - Requires server-issued `planDigest` (`If-Match`) and displays server-issued
+ *   `worldStateVersion` / `planExpiresAt` without synthesizing client timestamps.
  */
 export function SafetyAndApprovalCentre({
   activePlan,
-  planDigest,
+  planDigest = null,
+  worldStateVersion = null,
+  planExpiresAt = null,
   isMockMode,
   isInvalidated = false,
-  dataset,
   isPlanExpired,
   isSubmitting,
   error,
@@ -82,13 +85,12 @@ export function SafetyAndApprovalCentre({
     activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" ||
     activePlan.lifecycle_status === "REJECTED_BY_OFFICIAL";
 
-  const worldStateVersion = `ws-${activePlan.created_at}`;
-
   const canSubmit =
     !isBlocked &&
     !isFinalized &&
     !isPlanExpired &&
     !isInvalidated &&
+    Boolean(planDigest) &&
     acknowledgesSimulation &&
     confirmPublish &&
     rationale.trim().length >= 10 &&
@@ -108,7 +110,7 @@ export function SafetyAndApprovalCentre({
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || !planDigest) return;
     onSubmitApproval(
       activePlan.plan_id,
       {
@@ -126,7 +128,6 @@ export function SafetyAndApprovalCentre({
 
   return (
     <div className="tts-grid-2col">
-      {/* Left: Independent Safety Gate Panel */}
       <section className="tts-panel tts-stack" aria-label="Independent safety gate panel">
         <div className="tts-panel__header">
           <h2 className="tts-panel__title">
@@ -204,7 +205,6 @@ export function SafetyAndApprovalCentre({
         </div>
       </section>
 
-      {/* Right: Official Approval Interface */}
       <section className="tts-panel tts-stack" aria-label="Official approval interface">
         <div className="tts-panel__header">
           <h2 className="tts-panel__title">
@@ -221,7 +221,9 @@ export function SafetyAndApprovalCentre({
             <strong>Contract:</strong>{" "}
             <span className="mono">v{activePlan.contract_version}</span> &middot;{" "}
             <strong>World State:</strong>{" "}
-            <span className="mono">{worldStateVersion}</span>
+            <span className="mono">
+              {worldStateVersion ?? "Unavailable (awaiting backend header)"}
+            </span>
           </div>
           <div style={{ marginTop: "0.25rem" }}>
             <strong>Plan Digest (`If-Match`):</strong>{" "}
@@ -230,7 +232,9 @@ export function SafetyAndApprovalCentre({
           <div style={{ marginTop: "0.25rem" }}>
             <strong>Created:</strong>{" "}
             <span className="mono">{activePlan.created_at}</span> &middot;{" "}
-            <strong>Freshness:</strong>{" "}
+            <strong>Expires:</strong>{" "}
+            <span className="mono">{planExpiresAt ?? "Not supplied"}</span> &middot;{" "}
+            <strong>Status:</strong>{" "}
             {isInvalidated ? (
               <span className="tts-badge tts-badge--critical">INVALIDATED</span>
             ) : isPlanExpired ? (
@@ -240,8 +244,8 @@ export function SafetyAndApprovalCentre({
             )}
           </div>
           <div style={{ marginTop: "0.35rem" }}>
-            <strong>Alert Preview ({dataset.alert_drafts[0]?.language_label}):</strong>{" "}
-            {dataset.alert_drafts[0]?.headline}
+            <strong>Executive Briefing Summary:</strong>{" "}
+            {activePlan.executive_briefing}
           </div>
         </div>
 

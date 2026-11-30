@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
 import type {
-  ChiefSseEvent,
+  ChiefExecutionEvent,
   StreamIntegrityStatus,
 } from "../../services/sseClient";
 import type {
@@ -33,15 +33,15 @@ const CORE_AGENTS: AgentCatalogSpec[] = [
   {
     agent_id: "AGT-01",
     role_key: "chief_coordinator",
-    title: "CHIEF Master Coordinator",
+    title: "CHIEF Master Orchestrator",
     scope: "CHIEF",
-    division_label: "CHIEF Apex Orchestrator",
+    division_label: "CHIEF Apex Supervisor",
     upstream_dependencies: [],
   },
   {
     agent_id: "AGT-02",
-    role_key: "hazard_analyst",
-    title: "Hazard & Prediction Analyst",
+    role_key: "coordinator",
+    title: "Coordinator / Hazard Analyst",
     scope: "DIV-01",
     division_label: "DIV-01 · Environmental Intelligence",
     upstream_dependencies: ["AGT-01"],
@@ -49,15 +49,15 @@ const CORE_AGENTS: AgentCatalogSpec[] = [
   {
     agent_id: "AGT-03",
     role_key: "exposure_assessor",
-    title: "Exposure & Vulnerability Assessor",
+    title: "Sensing & Exposure Assessor",
     scope: "DIV-02",
-    division_label: "DIV-02 · Human Exposure & Vulnerability",
+    division_label: "DIV-02 · Human Evacuation",
     upstream_dependencies: ["AGT-01", "AGT-02"],
   },
   {
     agent_id: "AGT-04",
     role_key: "route_strategist",
-    title: "Evacuation Route Strategist",
+    title: "Forecast & Route Strategist",
     scope: "DIV-03",
     division_label: "DIV-03 · Routing & Accessibility",
     upstream_dependencies: ["AGT-02", "AGT-03"],
@@ -67,13 +67,13 @@ const CORE_AGENTS: AgentCatalogSpec[] = [
     role_key: "shelter_allocator",
     title: "Shelter & Livestock Allocator",
     scope: "DIV-04",
-    division_label: "DIV-04 · Shelter & Resource Logistics",
+    division_label: "DIV-04 · Livestock & Resources",
     upstream_dependencies: ["AGT-03"],
   },
   {
     agent_id: "AGT-06",
     role_key: "operations_planner",
-    title: "Tactical Operations Planner",
+    title: "Operations & Livestock Planner",
     scope: "DIV-05",
     division_label: "DIV-05 · Operations Synthesis",
     upstream_dependencies: ["AGT-02", "AGT-03", "AGT-04", "AGT-05"],
@@ -81,36 +81,38 @@ const CORE_AGENTS: AgentCatalogSpec[] = [
   {
     agent_id: "AGT-07",
     role_key: "safety_verifier",
-    title: "Independent Safety Verifier",
+    title: "Independent Safety Critic",
     scope: "INDEPENDENT_GATE",
-    division_label: "Non-Overridable Safety Gate",
+    division_label: "Non-Overridable Safety & Verification",
     upstream_dependencies: ["AGT-06"],
   },
   {
     agent_id: "AGT-08",
     role_key: "public_briefing_liaison",
-    title: "Command Briefing & Approval Liaison",
+    title: "Communication & Approval Liaison",
     scope: "BRIEFING_APPROVAL",
-    division_label: "Communication & Approval Packet",
+    division_label: "Communication & Accessibility",
     upstream_dependencies: ["AGT-07"],
   },
 ];
 
 export interface ChiefConsoleProps {
   activePlan: EvacuationPlanResponse | null;
-  liveEvents: ChiefSseEvent[];
+  liveEvents: ChiefExecutionEvent[];
+  activeExecutionId?: string | null;
   streamIntegrity?: StreamIntegrityStatus;
   isMockMode: boolean;
 }
 
 /**
- * CHIEF Intelligence Console (`PRD-302` / Step 5).
- * Explicitly tracks stream integrity (`SYNCHRONIZED` vs `PARTIAL_STREAM_RESYNC_REQUIRED`),
- * and distinguishes fixture execution traces from live runtime SSE execution.
+ * CHIEF Intelligence Console (`PRD-302` / Steps 5 & 6).
+ * Consumes `ChiefExecutionEvent` telemetry aligned with Developer A's
+ * `/api/v1/executions/{execution_id}/events` SSE stream.
  */
 export function ChiefConsole({
   activePlan,
   liveEvents,
+  activeExecutionId = null,
   streamIntegrity = "IDLE",
   isMockMode,
 }: ChiefConsoleProps) {
@@ -148,13 +150,21 @@ export function ChiefConsole({
               CHIEF Hierarchical Multi-Agent Console
             </h2>
             <div style={{ fontSize: "0.8rem", color: "var(--tts-text-muted)" }}>
-              Plan <span className="mono">{activePlan.plan_id}</span> &middot;{" "}
+              Plan <span className="mono">{activePlan.plan_id}</span>
+              {activeExecutionId ? (
+                <>
+                  {" "}
+                  &middot; Execution{" "}
+                  <span className="mono">{activeExecutionId}</span>
+                </>
+              ) : null}{" "}
+              &middot;{" "}
               <span className="tts-badge tts-badge--warning">
                 {isMockMode
-                  ? "FIXTURE EXECUTION TRACE"
+                  ? "FIXTURE EXECUTION TRACE (SIMULATED)"
                   : liveEvents.length > 0
-                  ? `LIVE SSE (${streamIntegrity})`
-                  : "BACKEND SNAPSHOT TRACE"}
+                  ? `LIVE SSE STREAM (${streamIntegrity})`
+                  : `BACKEND SNAPSHOT TRACE (SSE: ${streamIntegrity})`}
               </span>
             </div>
           </div>
@@ -169,7 +179,7 @@ export function ChiefConsole({
           <div className="tts-callout tts-callout--critical" role="alert">
             <strong>SSE Stream Warning ({streamIntegrity}):</strong> Event
             stream continuity was interrupted; authoritative plan snapshot
-            refresh is required before trusting execution progress.
+            refresh is required before trusting live telemetry.
           </div>
         ) : null}
 
@@ -187,6 +197,9 @@ export function ChiefConsole({
             const traceEntries = activePlan.agent_trace.filter(
               (t) => t.agent_id === agent.agent_id
             );
+            const sseForAgent = liveEvents.filter(
+              (evt) => evt.agent_id === agent.agent_id
+            );
             const divisionAssessment = activePlan.division_assessments.find(
               (d) => d.lead_agent === agent.agent_id
             );
@@ -195,7 +208,9 @@ export function ChiefConsole({
               agent.agent_id === "AGT-07" &&
               !activePlan.safety_verification.passed;
             const hasActivity =
-              traceEntries.length > 0 || Boolean(divisionAssessment);
+              traceEntries.length > 0 ||
+              sseForAgent.length > 0 ||
+              Boolean(divisionAssessment);
 
             const statusBadge = isGateBlocked ? (
               <span className="tts-badge tts-badge--critical">
@@ -396,7 +411,7 @@ export function ChiefConsole({
         {liveEvents.length > 0 ? (
           <div>
             <h4 style={{ margin: "0.5rem 0", fontSize: "0.88rem" }}>
-              Live SSE Re-planning &amp; Telemetry Stream
+              Live SSE Execution Stream ({liveEvents.length} events)
             </h4>
             <ul
               style={{
@@ -408,10 +423,13 @@ export function ChiefConsole({
               {liveEvents.map((evt) => (
                 <li key={evt.event_id}>
                   <span className="mono">
-                    #{evt.sequence} [{evt.execution_id}] [{evt.type}]{" "}
+                    [{evt.execution_id}] {evt.event_type} ({evt.state}){" "}
                     {evt.timestamp}
                   </span>{" "}
-                  &mdash; {evt.summary}
+                  {evt.agent_id ? (
+                    <span className="mono">[{evt.agent_id}]</span>
+                  ) : null}{" "}
+                  &mdash; {JSON.stringify(evt.payload)}
                 </li>
               ))}
             </ul>

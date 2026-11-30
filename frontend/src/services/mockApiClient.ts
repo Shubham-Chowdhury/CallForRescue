@@ -92,6 +92,26 @@ export class FixtureMockApiClient implements TimeToSafetyApiClient {
     return plan ? mockPlanDigest(plan) : undefined;
   }
 
+  getMockPlanMetadata(planId: string): {
+    planDigest: string | null;
+    worldStateVersion: string | null;
+    expiresAt: string | null;
+  } {
+    const plan = this.plans.get(planId);
+    if (!plan) {
+      return { planDigest: null, worldStateVersion: null, expiresAt: null };
+    }
+    const createdMs = Date.parse(plan.created_at);
+    const expiresAt = Number.isNaN(createdMs)
+      ? null
+      : new Date(createdMs + 30 * 60 * 1000).toISOString();
+    return {
+      planDigest: mockPlanDigest(plan),
+      worldStateVersion: `mock-ws-${plan.scenario_id}-v1`,
+      expiresAt,
+    };
+  }
+
   setSimulateNetworkFailure(enabled: boolean): void {
     this.simulateNetworkFailure = enabled;
   }

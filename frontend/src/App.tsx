@@ -15,6 +15,7 @@ import { SYNTHETIC_DISTRICT_MAP_FIXTURE } from "./fixtures/districtMapFixture";
 import { AppShell, type WorkspaceTab } from "./layouts/AppShell";
 import {
   createOfflineStorage,
+  isRecordExpired,
   type CachedApprovedPlan,
   type OfflineVillagePack,
   type QueuedFieldReport,
@@ -26,7 +27,11 @@ import {
   type BackendExecutionMode,
 } from "./services/httpApiClient";
 import { FixtureMockApiClient } from "./services/mockApiClient";
-import type { ChiefSseEvent, StreamIntegrityStatus } from "./services/sseClient";
+import {
+  ChiefSseSubscriber,
+  type ChiefExecutionEvent,
+  type StreamIntegrityStatus,
+} from "./services/sseClient";
 import type {
   EvacuationPlanResponse,
   HealthResponse,
@@ -55,8 +60,6 @@ const COMMAND_SUBTABS: { id: CommandSubTab; label: string }[] = [
   { id: "events", label: "Events, Comms & Analytics" },
 ];
 
-const PLAN_MAX_AGE_MS = 30 * 60 * 1000;
-
 export interface AppProps {
   initialDataSourceMode?: DataSourceMode;
   initialWorkspaceTab?: WorkspaceTab;
@@ -80,6 +83,9 @@ function normalizeError(error: unknown): { code?: string; message: string } {
 
 /**
  * Time-to-Safety V3.0 Unified Product Application (`PRD-103`, `PRD-301`, `PRD-302`).
+ * - Strictly isolates `dataSourceMode === "mock"` (`SYNTHETIC_DISTRICT_MAP_FIXTURE`)
+ *   from integrated backend mode (`dataset = null`).
+ * - Manages `ChiefSseSubscriber` lifecycle for live CHIEF execution events.
  */
 export function App({
   initialDataSourceMode = "mock",
@@ -112,11 +118,19 @@ export function App({
   const [activePlan, setActivePlan] = useState<EvacuationPlanResponse | null>(
     initialPlan
   );
-  const [activePlanDigest, setActivePlanDigest] = useState<string | undefined>(
-    undefined
+  const [activePlanDigest, setActivePlanDigest] = useState<string | null>(null);
+  const [activeWorldStateVersion, setActiveWorldStateVersion] = useState<
+    string | null
+  >(null);
+  const [activePlanExpiresAt, setActivePlanExpiresAt] = useState<string | null>(
+    null
   );
-  const [liveEvents] = useState<ChiefSseEvent[]>([]);
-  const [streamIntegrity] = useState<StreamIntegrityStatus>("IDLE");
+  const [activeExecutionId, setActiveExecutionId] = useState<string | null>(
+    null
+  );
+  const [liveEvents, setLiveEvents] = useState<ChiefExecutionEvent[]>([]);
+  const [streamIntegrity, setStreamIntegrity] =
+    useState<StreamIntegrityStatus>("IDLE");
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
   const [isRunningScenario, setIsRunningScenario] = useState<boolean>(false);
   const [isSubmittingApproval, setIsSubmittingApproval] =
@@ -128,6 +142,7 @@ export function App({
     code?: string;
     message: string;
   } | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
 
   // Offline PWA & IndexedDB State
   const offlineStorage = useMemo(() => createOfflineStorage(), []);
@@ -149,28 +164,97 @@ export function App({
     [liveClient]
   );
 
-  const activeClient =
-    dataSourceMode === "mock" ? defaultMockClient : defaultLiveClient;
+  const isMockMode = dataSourceMode === "mock";
+  const activeClient = isMockMode ? defaultMockClient : defaultLiveClient;
+  const activeDataset = isMockMode ? SYNTHETIC_DISTRICT_MAP_FIXTURE : null;
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const isPlanExpired = useMemo(() => {
-    if (!activePlan) return false;
-    const createdMs = Date.parse(activePlan.created_at);
-    if (Number.isNaN(createdMs)) return true;
-    return Date.now() - createdMs > PLAN_MAX_AGE_MS;
-  }, [activePlan]);
+    if (!activePlan || !activePlanExpiresAt) return false;
+    return isRecordExpired(activePlanExpiresAt, now);
+  }, [activePlan, activePlanExpiresAt, now]);
 
-  const resolvePlanDigest = useCallback(
-    (planId: string): string | undefined => {
-      if (dataSourceMode === "mock" && defaultMockClient instanceof FixtureMockApiClient) {
-        return defaultMockClient.getPlanDigest(planId);
+  const syncMetadataForPlan = useCallback(
+    (planId: string) => {
+      if (isMockMode && defaultMockClient instanceof FixtureMockApiClient) {
+        const meta = defaultMockClient.getMockPlanMetadata(planId);
+        setActivePlanDigest(meta.planDigest);
+        setActiveWorldStateVersion(meta.worldStateVersion);
+        setActivePlanExpiresAt(meta.expiresAt);
+        setActiveExecutionId(null);
+        return;
       }
-      if (dataSourceMode === "live" && defaultLiveClient instanceof FetchTimeToSafetyApiClient) {
-        return defaultLiveClient.getCachedPlanDigest(planId);
+      if (!isMockMode && defaultLiveClient instanceof FetchTimeToSafetyApiClient) {
+        const meta = defaultLiveClient.getPlanMetadata(planId);
+        setActivePlanDigest(meta.planDigest);
+        setActiveWorldStateVersion(meta.worldStateVersion);
+        setActivePlanExpiresAt(meta.expiresAt);
+        setActiveExecutionId(meta.executionId);
       }
-      return undefined;
     },
-    [dataSourceMode, defaultMockClient, defaultLiveClient]
+    [isMockMode, defaultMockClient, defaultLiveClient]
   );
+
+  // Live SSE Subscription Lifecycle (Step 6): connects in live mode when executionId exists,
+  // unsubscribes cleanly on switch/unmount, and triggers authoritative getPlan() refresh.
+  useEffect(() => {
+    if (
+      isMockMode ||
+      !activeExecutionId ||
+      !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
+    ) {
+      setStreamIntegrity("IDLE");
+      return;
+    }
+
+    const eventsUrl = defaultLiveClient.getExecutionEventsUrl(activeExecutionId);
+    const subscriber = new ChiefSseSubscriber(eventsUrl, activeExecutionId, {
+      onEvent: (evt) => {
+        setLiveEvents((prev) => [...prev.slice(-499), evt]);
+      },
+      onIntegrityChange: setStreamIntegrity,
+      onPlanInvalidated: (evt) => {
+        const planIdToInvalidate = activePlan?.plan_id ?? evt.execution_id;
+        void offlineStorage
+          .markPlanInvalidated(
+            planIdToInvalidate,
+            "Invalidated by backend SSE event."
+          )
+          .then(async () => {
+            const list = await offlineStorage.listInvalidatedPlans();
+            setInvalidatedPlanIds(list.map((item) => item.plan_id));
+          });
+      },
+      onResyncRequired: () => {
+        if (!activePlan) return;
+        void defaultLiveClient
+          .getPlan(activePlan.plan_id)
+          .then((fresh) => {
+            setActivePlan(fresh);
+            syncMetadataForPlan(fresh.plan_id);
+          })
+          .catch(() => {
+            // Preserve existing error surface on resync failure.
+          });
+      },
+    });
+
+    subscriber.connect();
+    return () => {
+      subscriber.disconnect();
+    };
+  }, [
+    isMockMode,
+    activeExecutionId,
+    defaultLiveClient,
+    activePlan,
+    offlineStorage,
+    syncMetadataForPlan,
+  ]);
 
   const loadCatalogAndHealth = useCallback(async () => {
     setIsLoadingCatalog(true);
@@ -185,7 +269,7 @@ export function App({
       setHealth(healthPayload);
       setScenarios(catalogPayload.scenarios);
       if (
-        dataSourceMode === "live" &&
+        !isMockMode &&
         defaultLiveClient instanceof FetchTimeToSafetyApiClient
       ) {
         setBackendExecutionMode(defaultLiveClient.getLastExecutionMode());
@@ -202,12 +286,11 @@ export function App({
         return catalogPayload.scenarios[0]?.scenario_id ?? "";
       });
     } catch (err: unknown) {
-      // Never silently fall back to fixture data when live mode fails.
       setError(normalizeError(err));
     } finally {
       setIsLoadingCatalog(false);
     }
-  }, [activeClient, dataSourceMode, defaultLiveClient, providerFilter]);
+  }, [activeClient, isMockMode, defaultLiveClient, providerFilter]);
 
   useEffect(() => {
     void loadCatalogAndHealth();
@@ -253,12 +336,13 @@ export function App({
     setIsRunningScenario(true);
     setError(null);
     setApprovalError(null);
+    setLiveEvents([]);
     try {
       const plan = await activeClient.runScenario(request);
       setActivePlan(plan);
-      setActivePlanDigest(resolvePlanDigest(plan.plan_id));
+      syncMetadataForPlan(plan.plan_id);
       if (
-        dataSourceMode === "live" &&
+        !isMockMode &&
         defaultLiveClient instanceof FetchTimeToSafetyApiClient
       ) {
         setBackendExecutionMode(defaultLiveClient.getLastExecutionMode());
@@ -286,11 +370,10 @@ export function App({
     } catch (err: unknown) {
       setApprovalError(normalizeError(err));
     } finally {
-      // Always refresh authoritative backend plan state after every approval attempt.
       try {
         const refreshed = await activeClient.getPlan(planId);
         setActivePlan(refreshed);
-        setActivePlanDigest(resolvePlanDigest(planId));
+        syncMetadataForPlan(planId);
       } catch {
         // Keep current view if plan retrieval itself fails.
       }
@@ -302,51 +385,58 @@ export function App({
     if (
       !activePlan ||
       activePlan.lifecycle_status !== "APPROVED_FOR_PUBLICATION" ||
-      !activePlan.safety_verification.passed
+      !activePlan.safety_verification.passed ||
+      !activePlan.official_approval ||
+      !activeWorldStateVersion ||
+      !activePlanExpiresAt
     ) {
       return;
     }
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
+    const nowIso = new Date().toISOString();
     const sealedPlan = await offlineStorage.saveApprovedPlan({
       plan_id: activePlan.plan_id,
-      plan_version: activePlan.contract_version,
-      world_state_version: `ws-${activePlan.created_at}`,
-      last_synced_at: now.toISOString(),
-      expires_at: expiresAt,
+      plan_revision: activePlan.official_approval.plan_digest,
+      world_state_version: activeWorldStateVersion,
+      last_synced_at: nowIso,
+      expires_at: activePlanExpiresAt,
       approval_status: activePlan.lifecycle_status,
       source_classification: activePlan.data_provenance,
       is_simulated: activePlan.is_simulated,
       payload: activePlan,
     });
 
-    for (const zone of SYNTHETIC_DISTRICT_MAP_FIXTURE.zones) {
+    for (const zone of activePlan.zone_tts_results) {
+      const zoneMeta = activeDataset?.zones.find(
+        (z) => z.zone_id === zone.zone_id
+      );
       await offlineStorage.saveVillagePack({
         pack_id: `PACK-${zone.zone_id}`,
         zone_id: zone.zone_id,
-        village_name: zone.village_name,
+        village_name: zoneMeta?.village_name ?? zone.zone_id,
         pack_version: "3.0.0-offline",
         bound_plan_id: activePlan.plan_id,
-        bound_plan_version: activePlan.contract_version,
-        last_synced_at: now.toISOString(),
-        expires_at: expiresAt,
-        public_shelters: SYNTHETIC_DISTRICT_MAP_FIXTURE.shelters
-          .filter((s) => s.shelter_kind === "HUMAN")
+        bound_plan_revision: activePlan.official_approval.plan_digest,
+        bound_world_state_version: activeWorldStateVersion,
+        last_synced_at: nowIso,
+        expires_at: activePlanExpiresAt,
+        public_shelters: activePlan.shelter_allocations
+          .filter((s) => s.zone_id === zone.zone_id && s.assigned_population > 0)
           .map((s) => ({
             shelter_id: s.shelter_id,
-            name: s.name,
-            has_medical: s.has_medical_support,
+            name: s.shelter_id,
+            has_medical: false,
           })),
         public_route_summaries: activePlan.route_assessments
-          .filter((r) => r.zone_id === zone.zone_id && r.is_available)
+          .filter(
+            (r) =>
+              r.zone_id === zone.zone_id &&
+              r.route_id === zone.recommended_route_id &&
+              r.is_available
+          )
           .map(
             (r) =>
               `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
           ),
-        approved_instructions_en:
-          SYNTHETIC_DISTRICT_MAP_FIXTURE.alert_drafts[0]?.body ?? "",
-        approved_instructions_as:
-          SYNTHETIC_DISTRICT_MAP_FIXTURE.alert_drafts[1]?.body ?? "",
       });
     }
 
@@ -392,7 +482,7 @@ export function App({
       const current = await offlineStorage.listReports();
       for (const rep of current) {
         if (rep.sync_status === "SYNCED") continue;
-        // Per Step 7: without a connected backend submission endpoint, reports MUST remain QUEUED.
+        // Without a server-confirmed report submission endpoint, reports MUST stay QUEUED.
         const updated: QueuedFieldReport = {
           ...rep,
           sync_status: "QUEUED",
@@ -417,13 +507,19 @@ export function App({
       onChangeDataSourceMode={(mode) => {
         setDataSourceMode(mode);
         setActivePlan(null);
-        setActivePlanDigest(undefined);
+        setActivePlanDigest(null);
+        setActiveWorldStateVersion(null);
+        setActivePlanExpiresAt(null);
+        setActiveExecutionId(null);
+        setLiveEvents([]);
         setApprovalError(null);
       }}
       health={health}
       activeProvenance={activePlan?.data_provenance}
       isSimulated={activePlan?.is_simulated ?? true}
-      simulationNotice={activePlan?.simulation_notice ?? health?.simulation_notice}
+      simulationNotice={
+        activePlan?.simulation_notice ?? health?.simulation_notice
+      }
     >
       {activeTab === "command" ? (
         <div className="tts-stack">
@@ -458,8 +554,8 @@ export function App({
               <OperationsOverview
                 activePlan={activePlan}
                 scenarios={scenarios}
-                dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
-                isMockMode={dataSourceMode === "mock"}
+                dataset={activeDataset}
+                isMockMode={isMockMode}
               />
               <div className="tts-grid-2col">
                 <ScenarioLauncher
@@ -500,7 +596,7 @@ export function App({
             <OperationalMap
               dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
               activePlan={activePlan}
-              isMockMode={dataSourceMode === "mock"}
+              isMockMode={isMockMode}
             />
           ) : null}
 
@@ -508,23 +604,26 @@ export function App({
             <ChiefConsole
               activePlan={activePlan}
               liveEvents={liveEvents}
+              activeExecutionId={activeExecutionId}
               streamIntegrity={streamIntegrity}
-              isMockMode={dataSourceMode === "mock"}
+              isMockMode={isMockMode}
             />
           ) : null}
 
           {commandSubTab === "evacuation" ? (
             <EvacuationView
-              dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+              dataset={activeDataset}
               activePlan={activePlan}
               isPlanExpired={isPlanExpired}
+              isMockMode={isMockMode}
             />
           ) : null}
 
           {commandSubTab === "shelters" ? (
             <SheltersLivestockView
-              dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+              dataset={activeDataset}
               activePlan={activePlan}
+              isMockMode={isMockMode}
             />
           ) : null}
 
@@ -532,12 +631,13 @@ export function App({
             <SafetyAndApprovalCentre
               activePlan={activePlan}
               planDigest={activePlanDigest}
-              isMockMode={dataSourceMode === "mock"}
+              worldStateVersion={activeWorldStateVersion}
+              planExpiresAt={activePlanExpiresAt}
+              isMockMode={isMockMode}
               isInvalidated={
                 activePlan !== null &&
                 invalidatedPlanIds.includes(activePlan.plan_id)
               }
-              dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
               isPlanExpired={isPlanExpired}
               isSubmitting={isSubmittingApproval}
               error={approvalError}
@@ -549,8 +649,9 @@ export function App({
 
           {commandSubTab === "events" ? (
             <EventsCommsAnalyticsView
-              dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+              dataset={activeDataset}
               activePlan={activePlan}
+              isMockMode={isMockMode}
             />
           ) : null}
         </div>
@@ -559,10 +660,15 @@ export function App({
       {activeTab === "household" ? (
         <HouseholdPortal
           activePlan={activePlan}
+          livePlanRevision={activePlanDigest}
+          liveWorldStateVersion={activeWorldStateVersion}
+          livePlanExpiresAt={activePlanExpiresAt}
           cachedPlan={cachedPlan}
           villagePacks={villagePacks}
           invalidatedPlanIds={invalidatedPlanIds}
-          dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+          latestWorldStateVersion={activeWorldStateVersion}
+          dataset={activeDataset}
+          isMockMode={isMockMode}
           isOnline={isOnline}
           onCacheApprovedPlan={() => {
             void handleCacheApprovedPlan();
@@ -578,7 +684,7 @@ export function App({
 
       {activeTab === "field" ? (
         <FieldOpsPortal
-          dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+          dataset={activeDataset}
           reports={queuedReports}
           isOnline={isOnline}
           isSyncing={isSyncingReports}

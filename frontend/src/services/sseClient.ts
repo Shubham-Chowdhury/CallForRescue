@@ -1,95 +1,117 @@
-import type { AgentRoleId, DivisionId } from "../types/contracts";
+import type { AgentRoleId } from "../types/contracts";
 
-export type ChiefSseEventType =
-  | "agent_started"
-  | "agent_completed"
-  | "agent_failed"
-  | "tool_invoked"
-  | "tool_completed"
-  | "validation_failed"
-  | "replanning_started"
-  | "plan_awaiting_approval"
-  | "plan_published"
-  | "plan_invalidated";
+export type CoordinatorExecutionState =
+  | "PENDING"
+  | "RUNNING"
+  | "SAFETY_PENDING"
+  | "COMPLETED"
+  | "SAFETY_BLOCKED"
+  | "FAILED"
+  | "CANCELLED";
 
-const VALID_EVENT_TYPES = new Set<ChiefSseEventType>([
-  "agent_started",
-  "agent_completed",
-  "agent_failed",
-  "tool_invoked",
-  "tool_completed",
-  "validation_failed",
-  "replanning_started",
-  "plan_awaiting_approval",
-  "plan_published",
-  "plan_invalidated",
+const VALID_STATES = new Set<CoordinatorExecutionState>([
+  "PENDING",
+  "RUNNING",
+  "SAFETY_PENDING",
+  "COMPLETED",
+  "SAFETY_BLOCKED",
+  "FAILED",
+  "CANCELLED",
 ]);
 
-export interface ChiefSseEvent {
+const VALID_EVENT_TYPES = new Set<string>([
+  "execution.started",
+  "division.completed",
+  "tool.invoked",
+  "safety.verified",
+  "execution.completed",
+  "execution.failed",
+  "plan.invalidated",
+]);
+
+/**
+ * Canonical SSE `ExecutionEvent` aligned with Developer A's
+ * `backend/app/chief/coordinator.py` and `docs/API_CONTRACTS.md` §2.7.
+ */
+export interface ChiefExecutionEvent {
   event_id: string;
   execution_id: string;
-  sequence: number;
-  type: ChiefSseEventType;
-  plan_id: string;
-  agent_id?: AgentRoleId;
-  division_id?: DivisionId | "CHIEF" | "INDEPENDENT_GATE" | "BRIEFING_APPROVAL";
-  summary: string;
-  tool_name?: string;
-  calculation_ref?: string;
+  event_type: string;
+  state: CoordinatorExecutionState;
+  task_id: string | null;
+  agent_id: AgentRoleId | null;
   timestamp: string;
+  payload: Record<string, unknown>;
+  sequence?: number;
 }
 
 export type StreamIntegrityStatus =
   | "IDLE"
+  | "CONNECTING"
   | "SYNCHRONIZED"
   | "PARTIAL_STREAM_RESYNC_REQUIRED"
   | "CONFLICT_DETECTED"
   | "DISCONNECTED";
 
 export interface ChiefStreamCallbacks {
-  onEvent: (event: ChiefSseEvent) => void;
-  onPlanInvalidated?: (event: ChiefSseEvent) => void;
+  onEvent: (event: ChiefExecutionEvent) => void;
+  onPlanInvalidated?: (event: ChiefExecutionEvent) => void;
   onResyncRequired: (reason: string) => void;
   onIntegrityChange?: (status: StreamIntegrityStatus) => void;
 }
 
-export function validateChiefSseEvent(raw: unknown): ChiefSseEvent | null {
+export function validateChiefExecutionEvent(
+  raw: unknown
+): ChiefExecutionEvent | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const candidate = raw as Partial<ChiefSseEvent>;
+  const c = raw as Partial<ChiefExecutionEvent>;
   if (
-    typeof candidate.event_id !== "string" ||
-    candidate.event_id.trim().length === 0 ||
-    typeof candidate.execution_id !== "string" ||
-    candidate.execution_id.trim().length === 0 ||
-    typeof candidate.sequence !== "number" ||
-    !Number.isInteger(candidate.sequence) ||
-    candidate.sequence <= 0 ||
-    typeof candidate.type !== "string" ||
-    !VALID_EVENT_TYPES.has(candidate.type as ChiefSseEventType) ||
-    typeof candidate.plan_id !== "string" ||
-    candidate.plan_id.trim().length === 0 ||
-    typeof candidate.summary !== "string" ||
-    typeof candidate.timestamp !== "string"
+    typeof c.event_id !== "string" ||
+    c.event_id.trim().length === 0 ||
+    typeof c.execution_id !== "string" ||
+    c.execution_id.trim().length === 0 ||
+    typeof c.event_type !== "string" ||
+    !VALID_EVENT_TYPES.has(c.event_type) ||
+    typeof c.state !== "string" ||
+    !VALID_STATES.has(c.state as CoordinatorExecutionState) ||
+    typeof c.timestamp !== "string" ||
+    c.timestamp.trim().length === 0 ||
+    (c.payload !== undefined &&
+      (typeof c.payload !== "object" || c.payload === null)) ||
+    (c.sequence !== undefined &&
+      (typeof c.sequence !== "number" ||
+        !Number.isInteger(c.sequence) ||
+        c.sequence <= 0))
   ) {
     return null;
   }
-  return candidate as ChiefSseEvent;
+  return {
+    event_id: c.event_id,
+    execution_id: c.execution_id,
+    event_type: c.event_type,
+    state: c.state as CoordinatorExecutionState,
+    task_id: typeof c.task_id === "string" ? c.task_id : null,
+    agent_id: typeof c.agent_id === "string" ? (c.agent_id as AgentRoleId) : null,
+    timestamp: c.timestamp,
+    payload: c.payload ?? {},
+    sequence: c.sequence,
+  };
 }
 
 const MAX_BUFFERED_EVENTS = 200;
 
 /**
- * Hardened SSE stream processor (`Step 5`):
- * - Runtime payload validation
- * - Execution ID isolation
- * - Stable sequence ordering + duplicate suppression
- * - Missing-event gap detection + conflicting sequence detection
+ * Hardened SSE stream processor (`Step 5` & `Step 6`):
+ * - Runtime validation against `ExecutionEvent` contract
+ * - Strict `execution_id` isolation
+ * - Duplicate-event suppression by `event_id`
+ * - Sequence ordering, gap detection, and conflict detection (when `sequence` present)
  * - Bounded buffering
  */
 export class ChiefEventStreamProcessor {
   private readonly seenEventIds = new Set<string>();
-  private readonly appliedBySeq = new Map<number, ChiefSseEvent>();
-  private readonly buffer = new Map<number, ChiefSseEvent>();
+  private readonly appliedBySeq = new Map<number, ChiefExecutionEvent>();
+  private readonly buffer = new Map<number, ChiefExecutionEvent>();
   private activeExecutionId: string | null = null;
   private lastAppliedSequence = 0;
 
@@ -102,13 +124,13 @@ export class ChiefEventStreamProcessor {
   }
 
   ingest(raw: unknown): {
-    orderedEvents: ChiefSseEvent[];
+    orderedEvents: ChiefExecutionEvent[];
     gapDetected: boolean;
     conflictDetected: boolean;
     invalidPayload: boolean;
     ignoredForeignExecution: boolean;
   } {
-    const event = validateChiefSseEvent(raw);
+    const event = validateChiefExecutionEvent(raw);
     if (!event) {
       return {
         orderedEvents: [],
@@ -131,9 +153,29 @@ export class ChiefEventStreamProcessor {
       };
     }
 
-    const existingAtApplied = this.appliedBySeq.get(event.sequence);
-    if (existingAtApplied) {
-      if (existingAtApplied.event_id === event.event_id) {
+    if (event.sequence === undefined) {
+      if (this.seenEventIds.has(event.event_id)) {
+        return {
+          orderedEvents: [],
+          gapDetected: false,
+          conflictDetected: false,
+          invalidPayload: false,
+          ignoredForeignExecution: false,
+        };
+      }
+      this.seenEventIds.add(event.event_id);
+      return {
+        orderedEvents: [event],
+        gapDetected: false,
+        conflictDetected: false,
+        invalidPayload: false,
+        ignoredForeignExecution: false,
+      };
+    }
+
+    const existingApplied = this.appliedBySeq.get(event.sequence);
+    if (existingApplied) {
+      if (existingApplied.event_id === event.event_id) {
         return {
           orderedEvents: [],
           gapDetected: false,
@@ -151,9 +193,9 @@ export class ChiefEventStreamProcessor {
       };
     }
 
-    const bufferedAtSeq = this.buffer.get(event.sequence);
-    if (bufferedAtSeq) {
-      if (bufferedAtSeq.event_id === event.event_id) {
+    const existingBuffered = this.buffer.get(event.sequence);
+    if (existingBuffered) {
+      if (existingBuffered.event_id === event.event_id) {
         return {
           orderedEvents: [],
           gapDetected: false,
@@ -191,7 +233,7 @@ export class ChiefEventStreamProcessor {
     this.seenEventIds.add(event.event_id);
     this.buffer.set(event.sequence, event);
 
-    const orderedEvents: ChiefSseEvent[] = [];
+    const orderedEvents: ChiefExecutionEvent[] = [];
     while (this.buffer.has(this.lastAppliedSequence + 1)) {
       const nextSeq = this.lastAppliedSequence + 1;
       const nextEvt = this.buffer.get(nextSeq)!;
@@ -201,10 +243,9 @@ export class ChiefEventStreamProcessor {
       orderedEvents.push(nextEvt);
     }
 
-    const gapDetected = this.buffer.size > 0;
     return {
       orderedEvents,
-      gapDetected,
+      gapDetected: this.buffer.size > 0,
       conflictDetected: false,
       invalidPayload: false,
       ignoredForeignExecution: false,
@@ -213,7 +254,8 @@ export class ChiefEventStreamProcessor {
 }
 
 /**
- * Reconnecting Server-Sent Events client for CHIEF live telemetry.
+ * Reconnecting Server-Sent Events subscriber targeting
+ * `GET /api/v1/executions/{execution_id}/events` (`docs/API_CONTRACTS.md` §2.7).
  */
 export class ChiefSseSubscriber {
   private readonly url: string;
@@ -240,7 +282,9 @@ export class ChiefSseSubscriber {
       return;
     }
 
+    this.callbacks.onIntegrityChange?.("CONNECTING");
     this.source = new EventSource(this.url);
+
     this.source.onopen = () => {
       const wasReconnect = this.attempt > 0;
       this.attempt = 0;
@@ -249,12 +293,12 @@ export class ChiefSseSubscriber {
       );
       if (wasReconnect) {
         this.callbacks.onResyncRequired(
-          "SSE reconnected; verifying authoritative plan snapshot."
+          "SSE connection restored; fetching authoritative plan snapshot."
         );
       }
     };
 
-    this.source.onmessage = (msg) => {
+    const handleIncomingFrame = (msg: MessageEvent<string>) => {
       let parsed: unknown;
       try {
         parsed = JSON.parse(msg.data);
@@ -267,13 +311,13 @@ export class ChiefSseSubscriber {
       const result = this.processor.ingest(parsed);
       if (result.invalidPayload) {
         this.callbacks.onIntegrityChange?.("PARTIAL_STREAM_RESYNC_REQUIRED");
-        this.callbacks.onResyncRequired("Invalid SSE event schema received.");
+        this.callbacks.onResyncRequired("Invalid SSE ExecutionEvent schema.");
         return;
       }
       if (result.conflictDetected) {
         this.callbacks.onIntegrityChange?.("CONFLICT_DETECTED");
         this.callbacks.onResyncRequired(
-          "Conflicting SSE sequence number detected; refreshing snapshot."
+          "Conflicting SSE sequence detected; resyncing authoritative plan."
         );
         return;
       }
@@ -288,11 +332,27 @@ export class ChiefSseSubscriber {
 
       for (const evt of result.orderedEvents) {
         this.callbacks.onEvent(evt);
-        if (evt.type === "plan_invalidated") {
+        if (evt.event_type === "plan.invalidated") {
           this.callbacks.onPlanInvalidated?.(evt);
+        }
+        if (
+          evt.event_type === "execution.completed" ||
+          evt.event_type === "execution.failed" ||
+          evt.event_type === "safety.verified"
+        ) {
+          this.callbacks.onResyncRequired(
+            `Terminal or gate SSE event (${evt.event_type}) received; syncing snapshot.`
+          );
         }
       }
     };
+
+    this.source.onmessage = handleIncomingFrame;
+    for (const namedType of VALID_EVENT_TYPES) {
+      this.source.addEventListener(namedType, (ev) =>
+        handleIncomingFrame(ev as MessageEvent<string>)
+      );
+    }
 
     this.source.onerror = () => {
       this.source?.close();
