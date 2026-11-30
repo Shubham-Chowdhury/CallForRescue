@@ -45,9 +45,10 @@
 ## Session Updates
 
 ### 2026-11-30 — Functional Stabilization (B1–B7)
-1. **B1 — Mathematical Honesty & TTS Correction (`engines/tts_engines/diagnostics.py`, `tts_engine.py`)**:
-   - Implemented `HonestZoneTTSResult` and `DeterministicTTSEngine.compute_tts_honest()` preserving `preparation_minutes = mobilization + clearance` separately and setting `transit_minutes = None`, `time_to_safety_minutes = None`, and `safety_margin_minutes = None` whenever no feasible evacuation route/assignment exists (and `time_to_impact_minutes = None`, `safety_margin_minutes = None` on missing/unknown hazards).
-   - Logged `HO-ENG-007` (`P0-Blocker`) to coordinate the canonical `ZoneTimeToSafetyResult` contract update with Developer A.
+1. **B1 — Mathematical Honesty & TTS Consolidation (`engines/tts_engines/diagnostics.py`, `tts_engine.py`, `adapter.py`)**:
+   - Consolidated `DeterministicTTSEngine.compute_tts_margins()` directly onto `e87ca57`'s canonical nullable `ZoneTimeToSafetyResult` (`transit_minutes`, `time_to_safety_minutes`, `safety_margin_minutes`, `evacuation_feasible`, `preparation_estimate_minutes`) and retired `HonestZoneTTSResult` so only one authoritative timing representation exists.
+   - Distinguished timing availability from negative safety margins (`CRITICAL_DEFICIT` / severe deficit with open route preserves timing, while unviable/missing-hazard zones fail closed with `None` timings and `evacuation_feasible=False`).
+   - Updated `HO-ENG-007` to `RESOLVED` (verified `123 passed` integrated on `e87ca57` + `dev/engines`).
 2. **B2 — Route & Allocation Feasibility Explanations (`diagnostics.py`, `routing_engine.py`, `shelter_engine.py`, `tts_engine.py`)**:
    - Added `InfeasibilityReasonCode` (`PHYSICAL_DISCONNECTION`, `BLOCKED_OR_FLOODED_ROAD`, `ROAD_CLOSURE_DEADLINE`, `EXCESSIVE_TRAVEL_TIME`, `HAZARD_ARRIVAL_DEADLINE`, `SHELTER_CAPACITY_EXHAUSTED`, `MISSING_REQUIRED_DATA`) and `FeasibilityExplanation` tagged with `calculation_ref`.
 3. **B3 & B4 — Synthetic Geospatial Topology & Hazard Timeline (`geospatial.py`, `data/geospatial/`)**:

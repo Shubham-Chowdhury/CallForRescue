@@ -110,11 +110,6 @@ class EngineAdapter(EngineAdapterPort):
         return list(getattr(self._shelter_engine, "last_explanations", []))
 
     @property
-    def last_tts_honest_results(self) -> list[object]:
-        """Mathematically honest TTS results (unavailable transit/margin as None)."""
-        return list(getattr(self._tts_engine, "last_honest_results", []))
-
-    @property
     def last_tts_explanations(self) -> list[object]:
         """Structured TTS feasibility explanations from the latest TTS run."""
         return list(getattr(self._tts_engine, "last_explanations", []))

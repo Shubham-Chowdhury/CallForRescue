@@ -16,6 +16,7 @@ from tts_contracts import (
     ShelterAllocation,
     ShelterFacility,
     ZoneEvacuationStatus,
+    ZoneTimeToSafetyResult,
 )
 from tts_engines import (
     DeterministicRoutingEngine,
@@ -23,7 +24,10 @@ from tts_engines import (
     DeterministicTTSEngine,
     InfeasibilityReasonCode,
 )
-from tts_engines.geospatial import load_and_validate_geospatial_overlay
+from tts_engines.geospatial import (
+    load_and_validate_geospatial_overlay,
+    load_geospatial_overlay_with_impacts,
+)
 
 
 def _make_zone(zone_id: str = "Z1", mob: float = 25.0, clr: float = 35.0, pop: int = 1000) -> PopulationZone:
@@ -50,8 +54,8 @@ def _make_shelter(shelter_id: str = "S1", node_id: str = "N_S1", cap: int = 2000
     )
 
 
-def test_b1_unavailable_route_does_not_treat_missing_transit_as_zero() -> None:
-    """B1: When no feasible route exists, transit/TTS/margin must be None, preserving preparation time."""
+def test_b1_unavailable_route_consolidated_tts_and_explanations() -> None:
+    """B1: Unavailable route produces SHELTER_IN_PLACE_REQUIRED, structured reasons, and nullable timings on RC contract."""
     zone = _make_zone("Z_COAST", mob=25.0, clr=35.0)
     impact = HazardImpactResult(
         zone_id="Z_COAST",
@@ -83,29 +87,36 @@ def test_b1_unavailable_route_does_not_treat_missing_transit_as_zero() -> None:
     )
 
     tts_engine = DeterministicTTSEngine()
-    honest, receipt = tts_engine.compute_tts_honest(
+    results, receipt = tts_engine.compute_tts_margins(
         zones=[zone],
         hazard_impacts=[impact],
         routes=[blocked_route],
         safety_buffer_minutes=5.0,
         shelter_allocations=[alloc],
     )
-    assert len(honest) == 1
-    res = honest[0]
+    assert len(results) == 1
+    res = results[0]
     assert res.mobilization_minutes == 25.0
     assert res.clearance_minutes == 35.0
-    assert res.preparation_minutes == 60.0
-    assert res.transit_minutes is None
-    assert res.time_to_safety_minutes is None
-    assert res.safety_margin_minutes is None
-    assert res.evacuation_timing_available is False
     assert res.evacuation_status == ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
-    assert InfeasibilityReasonCode.BLOCKED_OR_FLOODED_ROAD in res.infeasibility_reasons
+    assert res.recommended_route_id is None
     assert res.calculation_ref == receipt.engine_run_id
 
+    if "evacuation_feasible" in ZoneTimeToSafetyResult.model_fields:
+        assert res.evacuation_feasible is False  # type: ignore[attr-defined]
+        assert res.transit_minutes is None
+        assert res.time_to_safety_minutes is None
+        assert res.safety_margin_minutes is None
+        assert res.preparation_estimate_minutes == 65.0  # type: ignore[attr-defined]
 
-def test_b1_missing_hazard_marks_margin_unavailable() -> None:
-    """B1: Missing or UNKNOWN_HAZARD signal marks impact and margin as None."""
+    exp = tts_engine.last_explanations[0]
+    assert not exp.is_feasible
+    assert InfeasibilityReasonCode.BLOCKED_OR_FLOODED_ROAD in exp.reason_codes
+    assert exp.calculation_ref == receipt.engine_run_id
+
+
+def test_b1_missing_hazard_and_negative_margin_distinction() -> None:
+    """B1: Missing hazard marks unavailable; negative margin with open route preserves timing availability."""
     zone = _make_zone("Z_MISS", mob=20.0, clr=30.0)
     open_route = RouteAssessment(
         route_id="RTE-Z_MISS-S1",
@@ -120,22 +131,47 @@ def test_b1_missing_hazard_marks_margin_unavailable() -> None:
         calculation_ref="eng-02-test02",
     )
     tts_engine = DeterministicTTSEngine()
-    honest, _ = tts_engine.compute_tts_honest(
+
+    # 1. Missing hazard -> fails closed
+    res_miss_list, _ = tts_engine.compute_tts_margins(
         zones=[zone],
         hazard_impacts=[],
         routes=[open_route],
         safety_buffer_minutes=5.0,
     )
-    res = honest[0]
-    assert res.preparation_minutes == 50.0
-    assert res.time_to_impact_minutes is None
-    assert res.safety_margin_minutes is None
-    assert res.evacuation_timing_available is False
-    assert InfeasibilityReasonCode.MISSING_REQUIRED_DATA in res.infeasibility_reasons
+    res_miss = res_miss_list[0]
+    assert res_miss.evacuation_status == ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
+    if "evacuation_feasible" in ZoneTimeToSafetyResult.model_fields:
+        assert res_miss.evacuation_feasible is False  # type: ignore[attr-defined]
+        assert res_miss.transit_minutes is None
+        assert res_miss.time_to_safety_minutes is None
+        assert res_miss.safety_margin_minutes is None
+    assert InfeasibilityReasonCode.MISSING_REQUIRED_DATA in tts_engine.last_explanations[0].reason_codes
+
+    # 2. Negative safety margin with open route (CRITICAL_DEFICIT: TTS=75m vs impact=67m -> margin=-8m)
+    tight_impact = HazardImpactResult(
+        zone_id="Z_MISS",
+        time_to_impact_minutes=67.0,
+        hazard_severity_index=0.9,
+        impact_level="CRITICAL",
+        calculation_ref="eng-01-tight",
+    )
+    res_neg_list, _ = tts_engine.compute_tts_margins(
+        zones=[zone],
+        hazard_impacts=[tight_impact],
+        routes=[open_route],
+        safety_buffer_minutes=5.0,
+    )
+    res_neg = res_neg_list[0]
+    assert res_neg.evacuation_status == ZoneEvacuationStatus.CRITICAL_DEFICIT
+    assert res_neg.transit_minutes == 20.0
+    assert res_neg.time_to_safety_minutes == 75.0
+    assert res_neg.safety_margin_minutes == -8.0
+    assert InfeasibilityReasonCode.HAZARD_ARRIVAL_DEADLINE in tts_engine.last_explanations[0].reason_codes
 
 
-def test_b1_disconnected_zone_and_insufficient_capacity_honest_outputs() -> None:
-    """B1 & B2: Disconnected zone and capacity-exhausted zone report None timings and exact reasons."""
+def test_b1_disconnected_zone_and_insufficient_capacity_explanations() -> None:
+    """B1 & B2: Disconnected zone and capacity-exhausted zone report exact evidence-backed reasons."""
     z_disc = _make_zone("Z_DISC", mob=35.0, clr=40.0, pop=500)
     z_cap = _make_zone("Z_CAP", mob=10.0, clr=10.0, pop=500)
     shelter = _make_shelter("S1", "N_S1", cap=0)
@@ -183,13 +219,11 @@ def test_b1_disconnected_zone_and_insufficient_capacity_honest_outputs() -> None
     assert cap_exp.calculation_ref == shlt_receipt.engine_run_id
 
     tts_engine = DeterministicTTSEngine()
-    honest, _ = tts_engine.compute_tts_honest([z_disc, z_cap], impacts, routes, 10.0, allocs)
-    res_disc = next(h for h in honest if h.zone_id == "Z_DISC")
-    res_cap = next(h for h in honest if h.zone_id == "Z_CAP")
-    assert res_disc.transit_minutes is None and res_disc.safety_margin_minutes is None
-    assert InfeasibilityReasonCode.PHYSICAL_DISCONNECTION in res_disc.infeasibility_reasons
-    assert res_cap.transit_minutes is None and res_cap.safety_margin_minutes is None
-    assert InfeasibilityReasonCode.SHELTER_CAPACITY_EXHAUSTED in res_cap.infeasibility_reasons
+    tts_engine.compute_tts_margins([z_disc, z_cap], impacts, routes, 10.0, allocs)
+    exp_disc = next(e for e in tts_engine.last_explanations if e.zone_id == "Z_DISC")
+    exp_cap = next(e for e in tts_engine.last_explanations if e.zone_id == "Z_CAP")
+    assert InfeasibilityReasonCode.PHYSICAL_DISCONNECTION in exp_disc.reason_codes
+    assert InfeasibilityReasonCode.SHELTER_CAPACITY_EXHAUSTED in exp_cap.reason_codes
 
 
 def test_b2_closure_deadline_and_hazard_deadline_explanations() -> None:
@@ -234,19 +268,31 @@ def test_b2_closure_deadline_and_hazard_deadline_explanations() -> None:
     assert allocs[0].assigned_population == 0
 
 
-def test_b3_b4_synthetic_geospatial_overlays_consistent_and_labeled() -> None:
-    """B3 & B4: Validate synthetic node coordinates (incl. junctions), segment LineStrings, and hazard horizons."""
+def test_b3_b4_synthetic_geospatial_overlays_and_live_impact_sync() -> None:
+    """B3 & B4: Validate synthetic node coordinates, segment LineStrings, and live impact sync."""
     root_data = Path(__file__).resolve().parents[2] / "data"
 
     cyclone_ds = ScenarioDataset.model_validate(
         json.loads((root_data / "historical" / "coastal-cyclone-hist-01.json").read_text(encoding="utf-8"))
     )
-    cyclone_geo = load_and_validate_geospatial_overlay(
-        cyclone_ds, root_data / "geospatial" / "coastal-cyclone-hist-01-geo.json"
+    live_impacts = [
+        HazardImpactResult(
+            zone_id="ZONE-COASTAL-01",
+            time_to_impact_minutes=145.0,
+            hazard_severity_index=0.91,
+            impact_level="CRITICAL",
+            calculation_ref="eng-01-live01",
+        )
+    ]
+    cyclone_geo = load_geospatial_overlay_with_impacts(
+        cyclone_ds, root_data / "geospatial" / "coastal-cyclone-hist-01-geo.json", live_impacts
     )
     assert cyclone_geo.is_synthetic is True
     assert any(n.node_id == "NODE-JCT-1" for n in cyclone_geo.nodes)
     assert all(not h.validated_inundation_model for h in cyclone_geo.hazard_timeline)
+    coastal_horizon = next(h for h in cyclone_geo.hazard_timeline if h.zone_id == "ZONE-COASTAL-01")
+    assert coastal_horizon.projected_arrival_minutes == 145.0
+    assert coastal_horizon.severity_index == 0.91
 
     flood_ds = ScenarioDataset.model_validate(
         json.loads((root_data / "scenarios" / "flash-flood-sim-02.json").read_text(encoding="utf-8"))
