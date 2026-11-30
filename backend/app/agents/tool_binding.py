@@ -383,6 +383,7 @@ class TTSEngineInput(StrictContractModel):
     hazard_impacts: list[HazardImpactResult]
     routes: list[RouteAssessment]
     safety_buffer_minutes: float = Field(default=10.0, ge=0.0, le=60.0)
+    shelter_allocations: list[ShelterAllocation] | None = None
 
 
 class TTSEngineOutput(StrictContractModel):
@@ -452,6 +453,7 @@ def register_engine_adapter_tools(
                         inp.hazard_impacts,
                         inp.routes,
                         inp.safety_buffer_minutes,
+                        inp.shelter_allocations,
                     )
                 )[0],
                 "receipt": res[1],

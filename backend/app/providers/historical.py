@@ -36,24 +36,27 @@ class HistoricalReplayProvider(BasePredictionProvider):
 
     @property
     def data_provenance(self) -> DataProvenance:
-        return DataProvenance.HISTORICAL_REPLAY
+        return DataProvenance.SIMULATED
 
     @property
     def provenance_label(self) -> str:
-        return "Historical Replay (Verified Meteorological Archive)"
+        return "Synthetic Benchmark (Historical-Style Calibration, Not Live Forecast)"
 
     def list_scenarios(self) -> list[ScenarioMetadata]:
         return [
             ScenarioMetadata(
                 scenario_id=DEFAULT_HISTORICAL_SCENARIO_ID,
-                title="Cyclone Storm Surge Replay — Subansiri Coastal Basin",
+                title="Subansiri Basin Storm Surge Drill 01 (Synthetic Calibration)",
                 hazard_type="coastal_surge",
-                region_name="Subansiri Coastal Basin",
+                region_name="Subansiri Coastal Basin (Synthetic Calibration)",
                 provider_type=self.provider_type,
                 data_provenance=self.data_provenance,
                 is_simulated=True,
                 provenance_label=self.provenance_label,
-                summary="Archived coastal surge timeline with high tide inundation and secondary bridge blockage.",
+                summary=(
+                    "Synthetic benchmark calibrated on Subansiri embankment topology "
+                    "(CC0; not a verified historical archive or live telemetry)."
+                ),
             )
         ]
 

@@ -14,13 +14,13 @@ def test_historical_replay_provider_protocol() -> None:
     provider = HistoricalReplayProvider()
     assert isinstance(provider, PredictionProviderPort)
     assert provider.provider_type == ProviderType.HISTORICAL_REPLAY
-    assert provider.data_provenance == DataProvenance.HISTORICAL_REPLAY
+    assert provider.data_provenance == DataProvenance.SIMULATED
 
     scenarios = provider.list_scenarios()
     assert len(scenarios) >= 1
     sc = scenarios[0]
     assert sc.is_simulated is True
-    assert sc.data_provenance == DataProvenance.HISTORICAL_REPLAY
+    assert sc.data_provenance == DataProvenance.SIMULATED
     assert len(sc.provenance_label) >= 5
 
     dataset = provider.load_dataset(sc.scenario_id)
@@ -31,7 +31,7 @@ def test_historical_replay_provider_protocol() -> None:
 
     snapshot = provider.fetch_snapshot(sc.scenario_id, severity_multiplier=1.2)
     assert snapshot.is_simulated is True
-    assert snapshot.data_provenance == DataProvenance.HISTORICAL_REPLAY
+    assert snapshot.data_provenance == DataProvenance.SIMULATED
     assert snapshot.provider_type == ProviderType.HISTORICAL_REPLAY
     assert len(snapshot.zone_signals) >= 1
     for sig in snapshot.zone_signals:

@@ -65,9 +65,10 @@ class EnvironmentalIntelligenceDivision:
     ) -> tuple[ScenarioDataset, HazardFeedSnapshot, list[HazardImpactResult], EngineCalculationReceipt, DivisionAssessment]:
         dataset = self._providers.resolve_dataset(request.scenario_id, request.provider_type)
         provider = self._providers.get_by_type(request.provider_type)
+        # Fetch baseline unscaled snapshot; ENG-01 applies severity_multiplier exactly once.
         snapshot = provider.fetch_snapshot(
             request.scenario_id,
-            severity_multiplier=request.severity_multiplier,
+            severity_multiplier=1.0,
             blocked_road_segment_ids=request.blocked_road_segment_ids,
         )
 
@@ -159,6 +160,21 @@ class HumanEvacuationDivision:
         )
         allocations: list[ShelterAllocation] = shelter_res.output.allocations
         shelter_receipt: EngineCalculationReceipt = shelter_res.receipt  # type: ignore[assignment]
+
+        # Step 7: Final assigned-route timing verification aligned to allocated shelters
+        final_tts_res = self._tools.invoke(
+            AgentRoleId.SHELTER_ALLOCATOR,
+            "engine.tts.compute",
+            {
+                "dataset": dataset,
+                "hazard_impacts": hazard_impacts,
+                "routes": routes,
+                "safety_buffer_minutes": safety_buffer_minutes,
+                "shelter_allocations": allocations,
+            },
+        )
+        tts_results = final_tts_res.output.zone_tts_results
+        tts_receipt = final_tts_res.receipt  # type: ignore[assignment]
 
         warnings: list[str] = []
         available_pairs = {

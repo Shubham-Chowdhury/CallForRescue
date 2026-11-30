@@ -2,18 +2,29 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import FastAPI
 from tts_contracts import CANONICAL_SIMULATION_NOTICE, HealthResponse
 
 from app.api import router as api_v1_router
+from app.chief import CHIEFCoordinator
 from app.core import AppSettings, install_middlewares, register_exception_handlers
+from app.engine_adapters.adapter import EngineAdapter
+from app.persistence import (
+    SqlAlchemyPersistenceStore,
+    create_sqlite_engine,
+    init_db,
+)
+from app.providers import GeminiLLMProvider
 from app.services import (
     InMemoryPlanRepository,
     PlanRepositoryPort,
     ScenarioOrchestrationPort,
     ScenarioOrchestrationService,
+    SqlAlchemyPlanRepository,
     SqlitePlanRepository,
 )
 
@@ -68,4 +79,28 @@ def create_app(
     return application
 
 
-app = create_app()
+def create_integrated_app(
+    settings: AppSettings | None = None,
+    db_path: Path | str | None = None,
+) -> FastAPI:
+    """Create the integrated Time-to-Safety V3.0 FastAPI app wired to EngineAdapter,
+    CHIEFCoordinator, SafetyVerifier, and SQLAlchemy persistence.
+    """
+    cfg = settings or AppSettings()
+    resolved_db = db_path or cfg.sqlite_db_path or (Path(__file__).resolve().parents[1] / "data" / "tts_runtime.db")
+    store = SqlAlchemyPersistenceStore(init_db(create_sqlite_engine(resolved_db)))
+    repo = SqlAlchemyPlanRepository(store)
+    llm_provider = GeminiLLMProvider() if os.getenv("GEMINI_API_KEY") else None
+    chief = CHIEFCoordinator(
+        engine_adapter=EngineAdapter(),
+        persistence_store=store,
+        llm_provider=llm_provider,
+    )
+    return create_app(
+        settings=cfg,
+        orchestration_port=chief,
+        plan_repository=repo,
+    )
+
+
+app = create_integrated_app()

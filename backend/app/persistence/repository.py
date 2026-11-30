@@ -7,6 +7,7 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from threading import RLock
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -20,7 +21,8 @@ from tts_contracts import (
     PlanLifecycleStatus,
 )
 
-from app.chief.coordinator import ExecutionRecord
+if TYPE_CHECKING:
+    from app.chief.coordinator import ExecutionRecord
 
 from .database import transactional_session
 from .models import (

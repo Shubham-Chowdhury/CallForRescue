@@ -10,6 +10,8 @@ from typing import Protocol, runtime_checkable
 
 from tts_contracts import EvacuationPlanResponse
 
+from app.persistence import SqlAlchemyPersistenceStore, compute_plan_digest
+
 
 @runtime_checkable
 class PlanRepositoryPort(Protocol):
@@ -156,3 +158,52 @@ class SqlitePlanRepository:
             except Exception:
                 conn.execute("ROLLBACK;")
                 raise
+
+
+class SqlAlchemyPlanRepository:
+    """Canonical SQLAlchemy-backed `PlanRepositoryPort` consolidating persistence."""
+
+    def __init__(self, store: SqlAlchemyPersistenceStore) -> None:
+        self._store = store
+        self._lock = RLock()
+
+    @property
+    def store(self) -> SqlAlchemyPersistenceStore:
+        return self._store
+
+    def save_plan(self, plan: EvacuationPlanResponse) -> None:
+        with self._lock:
+            ws_version = self._store.get_active_world_state_version(plan.scenario_id)
+            if ws_version is None:
+                ws_version = self._store.create_world_state_snapshot(
+                    plan.scenario_id, {"scenario_id": plan.scenario_id}
+                )
+            self._store.save_plan(
+                plan,
+                world_state_version=ws_version,
+                execution_mode="chief_orchestrated",
+                is_fixture_backed=False,
+            )
+
+    def get_plan(self, plan_id: str) -> EvacuationPlanResponse | None:
+        return self._store.get_plan(plan_id)
+
+    def atomic_update_plan(
+        self,
+        plan_id: str,
+        updater: Callable[[EvacuationPlanResponse], EvacuationPlanResponse],
+    ) -> EvacuationPlanResponse | None:
+        with self._lock:
+            existing = self._store.get_plan(plan_id)
+            if existing is None:
+                return None
+            updated = updater(existing)
+            ws_version = self._store.get_active_world_state_version(updated.scenario_id) or 1
+            self._store.save_plan(
+                updated,
+                world_state_version=ws_version,
+                execution_mode="chief_orchestrated",
+                is_fixture_backed=False,
+            )
+            compute_plan_digest(updated)
+            return updated

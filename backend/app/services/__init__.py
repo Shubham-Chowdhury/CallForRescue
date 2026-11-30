@@ -6,6 +6,7 @@ from .orchestration_service import ScenarioOrchestrationService, compute_plan_di
 from .plan_repository import (
     InMemoryPlanRepository,
     PlanRepositoryPort,
+    SqlAlchemyPlanRepository,
     SqlitePlanRepository,
 )
 
@@ -15,6 +16,7 @@ __all__ = [
     "PlanRepositoryPort",
     "ScenarioOrchestrationPort",
     "ScenarioOrchestrationService",
+    "SqlAlchemyPlanRepository",
     "SqlitePlanRepository",
     "compute_plan_digest",
 ]

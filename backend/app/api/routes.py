@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from tts_contracts import (
     CANONICAL_SIMULATION_NOTICE,
     EvacuationPlanResponse,
@@ -73,6 +75,7 @@ async def list_scenarios(
 @router.post("/scenarios/run", response_model=EvacuationPlanResponse, tags=["scenarios"])
 async def run_scenario(
     request: Request,
+    response: Response,
     payload: ScenarioRunRequest,
     orchestration: Annotated[
         ScenarioOrchestrationService, Depends(get_orchestration_service)
@@ -83,6 +86,8 @@ async def run_scenario(
     request.state.is_simulated = plan.is_simulated
     request.state.execution_mode = orchestration.execution_mode
     request.state.plan_digest = compute_plan_digest(plan)
+    if orchestration.last_execution_id:
+        response.headers["X-TTS-Execution-Id"] = orchestration.last_execution_id
     return plan
 
 
@@ -148,3 +153,56 @@ async def submit_official_approval(
     request.state.is_simulated = response.is_simulated
     request.state.execution_mode = orchestration.execution_mode
     return response
+
+
+@router.get("/executions/{execution_id}", tags=["executions"])
+async def get_execution_status(
+    execution_id: str,
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Retrieve deterministic Coordinator execution status."""
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return orchestration.get_execution_status(execution_id)
+
+
+@router.get("/executions/{execution_id}/events", tags=["executions"])
+async def stream_execution_events(
+    execution_id: str,
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    after_sequence: Annotated[int, Query(ge=0)] = 0,
+) -> StreamingResponse:
+    """Stream monotonic SSE telemetry events with replay & reconnection support."""
+    cursor = after_sequence
+    if last_event_id and last_event_id.isdigit():
+        cursor = max(cursor, int(last_event_id))
+
+    # Validate execution exists
+    orchestration.get_execution_status(execution_id)
+    events = orchestration.get_execution_events(execution_id, after_sequence=cursor)
+
+    def _event_generator():
+        for seq, evt in events:
+            payload = json.dumps(
+                {"sequence": seq, **evt.model_dump(mode="json")},
+                sort_keys=True,
+            )
+            yield f"id: {seq}\nevent: {evt.event_type}\ndata: {payload}\n\n"
+
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-TTS-Execution-Mode": orchestration.execution_mode,
+        },
+    )

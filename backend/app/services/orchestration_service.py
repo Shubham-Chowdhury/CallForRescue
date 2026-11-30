@@ -6,7 +6,6 @@ import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
 from uuid import uuid4
 
 from tts_contracts import (
@@ -77,9 +76,36 @@ class ScenarioOrchestrationService:
             self._seed_fixture_plans()
 
     @property
-    def execution_mode(self) -> Literal["fixture_backed", "chief_orchestrated"]:
-        """Identify whether orchestration runs via Phase 01 fixtures or live CHIEF."""
-        return "chief_orchestrated" if self._delegate is not None else "fixture_backed"
+    def execution_mode(self) -> str:
+        """Identify whether orchestration runs via fixtures, deterministic CHIEF, or Gemini CHIEF."""
+        if self._delegate is None:
+            return "fixture_backed"
+        mode = getattr(self._delegate, "last_execution_mode", None)
+        return str(mode) if mode else "chief_orchestrated"
+
+    @property
+    def last_execution_id(self) -> str | None:
+        """Return latest Coordinator execution_id when backed by CHIEFCoordinator."""
+        return getattr(self._delegate, "last_execution_id", None)
+
+    def get_execution_status(self, execution_id: str) -> dict[str, object]:
+        """Retrieve execution status from CHIEFCoordinator delegate."""
+        getter = getattr(self._delegate, "get_execution_status", None)
+        if getter is None:
+            raise PlanNotFoundError(execution_id)
+        try:
+            return getter(execution_id)
+        except KeyError as exc:
+            raise PlanNotFoundError(execution_id) from exc
+
+    def get_execution_events(
+        self, execution_id: str, after_sequence: int = 0
+    ) -> list[tuple[int, object]]:
+        """Retrieve monotonic execution telemetry events for SSE streaming."""
+        getter = getattr(self._delegate, "get_execution_events", None)
+        if getter is None:
+            return []
+        return getter(execution_id, after_sequence=after_sequence)
 
     def _load_fixture_plan(self, filename: str) -> EvacuationPlanResponse:
         path = self._fixtures_dir / filename

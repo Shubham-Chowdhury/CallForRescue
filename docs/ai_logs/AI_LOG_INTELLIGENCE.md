@@ -39,3 +39,10 @@
   - Hardened `INT-103`/`INT-104`/`INT-105` (timeout input isolation + abort commit guard, `MappingProxyType` context snapshot, cycle detection test, Gemini unavailable key & malformed JSON tests).
   - Implemented `INT-106` (`backend/app/persistence/{models,database,security,repository}.py`) with SQLAlchemy 2 + SQLite WAL, versioned world-state snapshots, env-configured `TokenAuthenticator`, atomic approval locking, and expiry/digest/stale-version guards.
   - Implemented `INT-201` (`backend/app/divisions/pipeline.py`) and `INT-202` (`backend/app/chief/orchestrator.py`) satisfying `CHIEFCoordinatorPort` and `ScenarioOrchestrationPort`.
+
+### 2026-11-30 — Phase A4 Full Cross-Track Integration (`integrate/phase-a4`) (Developer A)
+- **Scope**:
+  - Assembled `integrate/phase-a4` from `dev/intelligence` (`97545fc`), `origin/dev/engines` (`5814b1b`), and `origin/dev/product` (`d390e17`) with zero merge conflicts.
+  - Consolidated `SqlAlchemyPlanRepository` (`backend/app/services/plan_repository.py`), wired `create_integrated_app()` (`backend/app/main.py`) with `EngineAdapter` + `CHIEFCoordinator`, and added `/api/v1/executions/{execution_id}` + SSE `/events` (`backend/app/api/routes.py`).
+  - Fixed double-scaling of `severity_multiplier` (applied once in `ENG-01`), aligned `HistoricalReplayProvider` provenance to `DataProvenance.SIMULATED` per `data/PROVENANCE.md`, added 2-pass `ENG-03` (`shelter_allocations`) verification, and strengthened `SAFE-05` route-to-shelter consistency.
+  - Added 3 end-to-end real-engine integration tests in `backend/tests/integration/test_phase_a4_integrated.py`.

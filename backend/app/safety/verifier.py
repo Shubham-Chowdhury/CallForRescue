@@ -350,6 +350,21 @@ class SafetyVerifier(SafetyVerifierPort):
                         f"Zone {z.zone_id} recommends unavailable route {z.recommended_route_id} (blocked segments: {rec_route.blocked_segments})"
                     )
 
+        # 3. Verify route-to-shelter consistency (no population assigned to unreachable shelter)
+        available_zone_shelter_pairs = {
+            (r.zone_id, r.destination_shelter_id)
+            for r in plan.route_assessments
+            if r.is_available
+        }
+        for alloc in plan.shelter_allocations:
+            if (
+                alloc.assigned_population > 0
+                and (alloc.zone_id, alloc.shelter_id) not in available_zone_shelter_pairs
+            ):
+                route_violations.append(
+                    f"Shelter allocation {alloc.zone_id} -> {alloc.shelter_id} ({alloc.assigned_population} evacuees) has no available evacuation route."
+                )
+
         if route_violations:
             return SafetyInvariantResult(
                 rule_id=rule_id,

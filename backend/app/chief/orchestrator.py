@@ -75,7 +75,9 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         self._store = persistence_store
         self._coordinator = DeterministicCoordinator(max_workers=3)
         self._plans_cache: dict[str, EvacuationPlanResponse] = {}
+        self._execution_records: dict[str, Any] = {}
         self._execution_events: dict[str, list[ExecutionEvent]] = {}
+        self.last_execution_id: str | None = None
         self.last_execution_mode: str = "chief_deterministic_fallback"
 
     def list_scenarios(
@@ -100,8 +102,30 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
     def get_safety_report(self, plan_id: str) -> SafetyVerificationReport:
         return self.get_plan(plan_id).safety_verification
 
-    def get_execution_events(self, execution_id: str) -> list[ExecutionEvent]:
-        return list(self._execution_events.get(execution_id, []))
+    def get_execution_events(
+        self, execution_id: str, after_sequence: int = 0
+    ) -> list[tuple[int, ExecutionEvent]]:
+        """Return (sequence, event) pairs for execution_id strictly after after_sequence."""
+        events = self._execution_events.get(execution_id, [])
+        return [
+            (seq, evt)
+            for seq, evt in enumerate(events, start=1)
+            if seq > after_sequence
+        ]
+
+    def get_execution_status(self, execution_id: str) -> dict[str, Any]:
+        """Return execution status summary without exposing hidden reasoning or secrets."""
+        record = self._execution_records.get(execution_id)
+        if record is None:
+            raise KeyError(f"Execution '{execution_id}' not found.")
+        return {
+            "execution_id": record.execution_id,
+            "state": record.state.value,
+            "execution_mode": self.last_execution_mode,
+            "event_count": len(record.events),
+            "started_at": record.started_at.isoformat(),
+            "completed_at": record.completed_at.isoformat() if record.completed_at else None,
+        }
 
     def submit_official_approval(
         self,
@@ -109,20 +133,60 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         approval: OfficialApprovalRequest,
         principal: AuthenticatedPrincipal | None = None,
     ) -> OfficialApprovalResponse:
-        if self._store is None:
-            raise PersistenceConflictError(
-                "PERSISTENCE_REQUIRED",
-                "Official approval requires configured SQLAlchemy persistence store.",
+        if principal is not None and self._store is not None:
+            return self._store.approve_plan_atomically(
+                plan_id=plan_id,
+                principal=principal,
+                request=approval,
             )
-        if principal is None:
+
+        plan = self.get_plan(plan_id)
+        if (
+            plan.lifecycle_status == PlanLifecycleStatus.SAFETY_CHECK_BLOCKED
+            or not plan.safety_verification.passed
+        ):
             raise PersistenceConflictError(
-                "UNAUTHORIZED_OFFICIAL",
-                "Server-verified AuthenticatedPrincipal is required for approval.",
+                "SAFETY_GATE_BLOCKED",
+                f"Plan '{plan_id}' failed safety verification and cannot be approved.",
             )
-        return self._store.approve_plan_atomically(
+        if plan.lifecycle_status != PlanLifecycleStatus.PENDING_OFFICIAL_APPROVAL:
+            raise PersistenceConflictError(
+                "PLAN_ALREADY_FINALIZED",
+                f"Plan '{plan_id}' is already in '{plan.lifecycle_status.value}'.",
+            )
+
+        now = datetime.now(UTC)
+        new_status = (
+            PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
+            if approval.decision.value == "APPROVE"
+            else PlanLifecycleStatus.REJECTED_BY_OFFICIAL
+        )
+        from tts_contracts import OfficialApprovalRecord
+
+        from app.persistence import compute_plan_digest
+
+        record = OfficialApprovalRecord(
+            approval_id=f"APR-{uuid.uuid4().hex[:10]}",
             plan_id=plan_id,
-            principal=principal,
-            request=approval,
+            official_id=approval.official_id,
+            official_name=approval.official_name,
+            official_role=approval.official_role,
+            decision=approval.decision,
+            rationale=approval.rationale,
+            acknowledges_simulation_prototype=True,
+            decided_at=now,
+            plan_digest=compute_plan_digest(plan),
+        )
+        updated = plan.model_copy(
+            update={"lifecycle_status": new_status, "official_approval": record}
+        )
+        self._plans_cache[plan_id] = updated
+        return OfficialApprovalResponse(
+            plan_id=plan_id,
+            lifecycle_status=new_status,
+            is_simulated=updated.is_simulated,
+            simulation_notice=updated.simulation_notice,
+            approval_record=record,
         )
 
     def execute_scenario(self, request: ScenarioRunRequest) -> EvacuationPlanResponse:
@@ -343,6 +407,8 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         )
 
         record = self._coordinator.execute_plan(event_key, tasks, safety_task)
+        self.last_execution_id = record.execution_id
+        self._execution_records[record.execution_id] = record
         self._execution_events[record.execution_id] = record.events
         if self._store is not None:
             self._store.save_execution_record(record, self.last_execution_mode)
