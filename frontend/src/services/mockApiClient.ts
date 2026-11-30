@@ -13,13 +13,32 @@ import type {
   ScenarioCatalogResponse,
   ScenarioRunRequest,
 } from "../types/contracts";
-import type { TimeToSafetyApiClient } from "./apiClient";
+import type {
+  ApprovalRequestOptions,
+  TimeToSafetyApiClient,
+} from "./apiClient";
 import { TimeToSafetyApiError } from "./httpApiClient";
 
 const CRITICAL_BLOCK_SEGMENTS = new Set([
   "SEG-NORTH-OVERPASS",
   "SEG-HIGHLAND-RISE",
 ]);
+
+const MOCK_OFFICIAL_CREDENTIALS: Record<
+  string,
+  { official_id: string; official_role: string; can_approve: boolean }
+> = {
+  "dev-official-token-ic-104": {
+    official_id: "OFF-IC-104",
+    official_role: "Incident Commander",
+    can_approve: true,
+  },
+  "dev-analyst-token-01": {
+    official_id: "eoc-analyst-01",
+    official_role: "EOC Simulation Analyst",
+    can_approve: false,
+  },
+};
 
 export interface FixtureMockOptions {
   simulatedDelayMs?: number;
@@ -31,9 +50,8 @@ function cloneJson<T>(value: T): T {
 }
 
 /**
- * Clearly isolated Phase 01 fixture-backed mock adapter implementing
- * `TimeToSafetyApiClient` using canonical Phase 00 JSON fixtures.
- * Never replaces backend safety enforcement; mirrors `409 Conflict` rules locally.
+ * Clearly isolated Phase 01/03 fixture-backed mock adapter implementing
+ * `TimeToSafetyApiClient` using canonical JSON fixtures.
  */
 export class FixtureMockApiClient implements TimeToSafetyApiClient {
   private readonly plans = new Map<string, EvacuationPlanResponse>();
@@ -45,10 +63,11 @@ export class FixtureMockApiClient implements TimeToSafetyApiClient {
     this.simulatedDelayMs = options.simulatedDelayMs ?? 0;
     this.simulateNetworkFailure = options.simulateNetworkFailure ?? false;
 
+    const now = new Date().toISOString();
     const verified = cloneJson(verifiedPlanFixture as EvacuationPlanResponse);
     const blocked = cloneJson(blockedPlanFixture as EvacuationPlanResponse);
-    this.plans.set(verified.plan_id, verified);
-    this.plans.set(blocked.plan_id, blocked);
+    this.plans.set(verified.plan_id, { ...verified, created_at: now });
+    this.plans.set(blocked.plan_id, { ...blocked, created_at: now });
   }
 
   setSimulateNetworkFailure(enabled: boolean): void {
@@ -165,9 +184,39 @@ export class FixtureMockApiClient implements TimeToSafetyApiClient {
 
   async submitOfficialApproval(
     planId: string,
-    payload: OfficialApprovalRequest
+    payload: OfficialApprovalRequest,
+    options: ApprovalRequestOptions = {}
   ): Promise<OfficialApprovalResponse> {
     await this.waitAndGuard();
+
+    if (options.officialToken !== undefined) {
+      const cred = MOCK_OFFICIAL_CREDENTIALS[options.officialToken];
+      if (!cred) {
+        throw new TimeToSafetyApiError({
+          status: 401,
+          code: "UNAUTHORIZED_OFFICIAL",
+          message: "Invalid or expired official authentication token.",
+        });
+      }
+      if (!cred.can_approve) {
+        throw new TimeToSafetyApiError({
+          status: 403,
+          code: "FORBIDDEN_OFFICIAL_ROLE",
+          message: `Role '${cred.official_role}' is not authorized to approve plans.`,
+        });
+      }
+      if (
+        cred.official_id !== payload.official_id ||
+        cred.official_role !== payload.official_role
+      ) {
+        throw new TimeToSafetyApiError({
+          status: 403,
+          code: "OFFICIAL_IDENTITY_MISMATCH",
+          message: "Submitted official identity does not match credential.",
+        });
+      }
+    }
+
     const plan = this.plans.get(planId);
     if (!plan) {
       throw new TimeToSafetyApiError({

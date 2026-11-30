@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import blockedPlanFixture from "../../../fixtures/api/safety_blocked_plan_response.sample.json";
 import verifiedPlanFixture from "../../../fixtures/api/evacuation_plan_response.sample.json";
 import { App } from "../App";
-import { HouseholdPortalPreview } from "../features/household/HouseholdPortalPreview";
-import { FieldOpsPreview } from "../features/volunteer/FieldOpsPreview";
+import { FieldOpsPortal } from "../features/volunteer/FieldOpsPortal";
+import { HouseholdPortal } from "../features/household/HouseholdPortal";
+import { SYNTHETIC_DISTRICT_MAP_FIXTURE } from "../fixtures/districtMapFixture";
 import type { EvacuationPlanResponse } from "../types/contracts";
 
-describe("PRD-103 Frontend Shell & Prototype Guardrails", () => {
-  it("renders persistent simulation disclaimer, workspace tabs, and launcher shell", () => {
+describe("PRD-103 & Shell Guardrails", () => {
+  it("renders persistent simulation disclaimer, workspace tabs, and command sub-tabs", () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain("PROTOTYPE DECISION-SUPPORT:");
     expect(html).toContain("SIMULATED / REPLAY DATA");
@@ -16,8 +17,9 @@ describe("PRD-103 Frontend Shell & Prototype Guardrails", () => {
     expect(html).toContain("District Command Centre");
     expect(html).toContain("Household Portal (Preview)");
     expect(html).toContain("Field Operations (Preview)");
-    expect(html).toContain("Scenario Catalog &amp; Launcher");
-    expect(html).toContain("Launch Simulation Scenario");
+    expect(html).toContain("Operational Map");
+    expect(html).toContain("CHIEF Console");
+    expect(html).toContain("Safety &amp; Approvals");
   });
 
   it("renders verified plan preview with calculation_ref lineage and AGT-07 status", () => {
@@ -40,16 +42,35 @@ describe("PRD-103 Frontend Shell & Prototype Guardrails", () => {
     expect(html).toContain("SAFE-05");
   });
 
-  it("renders Household and Field Operations previews with safety and multilingual support", () => {
+  it("renders Household and Field Operations portals with unapproved and offline guardrails", () => {
     const verified = verifiedPlanFixture as EvacuationPlanResponse;
     const householdHtml = renderToStaticMarkup(
-      <HouseholdPortalPreview plan={verified} />
+      <HouseholdPortal
+        activePlan={verified}
+        cachedPlan={null}
+        villagePacks={[]}
+        dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+        isOnline={true}
+        onCacheApprovedPlan={() => {}}
+        onClearOfflineData={() => {}}
+        onSubmitAssistanceRequest={() => {}}
+      />
     );
     expect(householdHtml).toContain("No Approved Public Evacuation Order");
     expect(householdHtml).toContain("অসমীয়া");
+    expect(householdHtml).toContain("बड़ो");
 
-    const fieldHtml = renderToStaticMarkup(<FieldOpsPreview />);
+    const fieldHtml = renderToStaticMarkup(
+      <FieldOpsPortal
+        dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+        reports={[]}
+        isOnline={false}
+        isSyncing={false}
+        onEnqueueReport={() => {}}
+        onSyncReports={() => {}}
+      />
+    );
     expect(fieldHtml).toContain("PENDING_VERIFICATION");
-    expect(fieldHtml).toContain("Reports Require Verification");
+    expect(fieldHtml).toContain("OFFLINE (QUEUING LOCALLY)");
   });
 });

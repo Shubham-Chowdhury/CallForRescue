@@ -6,6 +6,22 @@
 
 ## Log Entries
 
+### 2026-11-30 — Phase 02/03: PRD-301, PRD-302, Household, Field Ops & Offline PWA (Developer C)
+- **Task IDs**: `PRD-301` (fixture-backed), `PRD-302` (fixture-backed + SSE ready), Offline PWA & Household/Field Portals
+- **Scope**:
+  - `frontend/src/types/commandCenter.ts`, `frontend/src/fixtures/districtMapFixture.ts`: Documented synthetic GeoJSON district/village/river/flood/road/household/shelter/livestock/events/comms/benchmark fixture (`SYNTH-DISTRICT-BAY-HARBOR-01`).
+  - `frontend/src/features/operations-map/OperationalMap.tsx`: 12-layer interactive GeoJSON vector map with zoom/reset, search, scenario forecast timeline (`T+0`..`T+120m`), legend, and Shelter/Household/Zone/Segment detail drawers.
+  - `frontend/src/features/{command-center/OperationsOverview,evacuation/EvacuationView,shelters/SheltersLivestockView,events/EventsCommsAnalyticsView}.tsx`: Dynamic KPIs, `T_safety` vs `T_impact` visualization, calculation receipt inspector, searchable household registry, shelter capacity & livestock conflict views, EN/AS/BRX drafts, and benchmark comparison.
+  - `frontend/src/features/chief-console/ChiefConsole.tsx`, `frontend/src/services/sseClient.ts`: 8-agent/5-division interactive hierarchy, tool evidence, receipts, and sequence-ordered/deduplicated/resyncing SSE processor.
+  - `frontend/src/features/approvals/SafetyAndApprovalCentre.tsx`, `frontend/src/services/{apiClient,httpApiClient,mockApiClient}.ts`: Independent Safety Gate (`SAFE-01`..`SAFE-06`) + authenticated official approval form (`X-Official-Token`, `If-Match`, disabled controls when blocked/expired).
+  - `frontend/src/features/{household/HouseholdPortal,volunteer/FieldOpsPortal}.tsx`, `frontend/public/{sw.js,manifest.webmanifest}`, `frontend/src/offline/{indexedDbStore,serviceWorkerRegistration}.ts`: Offline PWA shell, approved-only plan caching, public village packs (no PII), expired-plan blocking, and idempotent offline report queuing.
+  - `frontend/src/test/{App.test.tsx,commandCenterViews.test.tsx,offlineAndSse.test.tsx,mockApiClient.test.ts}`: Added comprehensive Vitest coverage.
+- **API / Mock Status**: Operational map, directories, comms drafts, benchmarks, and CHIEF traces currently run against `FixtureMockApiClient` and `SYNTHETIC_DISTRICT_MAP_FIXTURE` with visible fixture labels; real `/api/v1` endpoints work via `FetchTimeToSafetyApiClient` for Phase 01 routes, while `PRD-201` awaits `INT-202`.
+- **Verification**:
+  - `npm run typecheck` (`tsc --noEmit`) -> Passed (`0` errors)
+  - `npm run lint` (`eslint src`) -> Passed (`0` errors)
+  - `npm test` (`vitest run`) -> `6 passed (6)` test files, `18 passed (18)` tests
+
 ### 2026-11-30 — Phase 02 Part 1: Independent Code Review Corrections & Handoffs (Developer C)
 - **Task IDs**: `PRD-102` Hardening (Findings 1–6)
 - **Scope**:

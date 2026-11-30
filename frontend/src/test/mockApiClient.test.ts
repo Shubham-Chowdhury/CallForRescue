@@ -78,4 +78,43 @@ describe("FixtureMockApiClient (PRD-103 mock adapter)", () => {
     const client = new FixtureMockApiClient({ simulateNetworkFailure: true });
     await expect(client.getHealth()).rejects.toBeInstanceOf(TimeToSafetyApiError);
   });
+
+  it("enforces official token authorization and identity matching in mock adapter", async () => {
+    const client = new FixtureMockApiClient();
+    const plan = await client.runScenario({
+      scenario_id: "coastal-cyclone-sim-01",
+      provider_type: "synthetic_simulation",
+      requested_by: "eoc-analyst-01",
+    });
+
+    await expect(
+      client.submitOfficialApproval(
+        plan.plan_id,
+        {
+          official_id: "OFF-IC-104",
+          official_name: "Capt. R. Nair",
+          official_role: "Incident Commander",
+          decision: "APPROVE",
+          rationale: "Testing unauthorized credential rejection.",
+          acknowledges_simulation_prototype: true,
+        },
+        { officialToken: "bad-token" }
+      )
+    ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED_OFFICIAL" });
+
+    await expect(
+      client.submitOfficialApproval(
+        plan.plan_id,
+        {
+          official_id: "eoc-analyst-01",
+          official_name: "EOC Simulation Analyst",
+          official_role: "EOC Simulation Analyst",
+          decision: "APPROVE",
+          rationale: "Analyst should not be permitted to approve plans.",
+          acknowledges_simulation_prototype: true,
+        },
+        { officialToken: "dev-analyst-token-01" }
+      )
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN_OFFICIAL_ROLE" });
+  });
 });

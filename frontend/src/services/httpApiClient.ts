@@ -9,7 +9,10 @@ import type {
   ScenarioCatalogResponse,
   ScenarioRunRequest,
 } from "../types/contracts";
-import type { TimeToSafetyApiClient } from "./apiClient";
+import type {
+  ApprovalRequestOptions,
+  TimeToSafetyApiClient,
+} from "./apiClient";
 
 export class TimeToSafetyApiError extends Error {
   readonly status: number;
@@ -193,15 +196,24 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
   submitOfficialApproval(
     planId: string,
     payload: OfficialApprovalRequest,
-    signal?: AbortSignal
+    options: ApprovalRequestOptions = {}
   ): Promise<OfficialApprovalResponse> {
+    const headers: Record<string, string> = {};
+    if (options.officialToken) {
+      headers["X-Official-Token"] = options.officialToken;
+    }
+    if (options.expectedPlanDigest) {
+      headers["If-Match"] = options.expectedPlanDigest;
+    }
+
     return this.request<OfficialApprovalResponse>(
       `/plans/${encodeURIComponent(planId)}/approval`,
       {
         method: "POST",
+        headers,
         body: JSON.stringify(payload),
       },
-      signal
+      options.signal
     );
   }
 }
