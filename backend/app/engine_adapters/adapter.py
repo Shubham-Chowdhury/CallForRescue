@@ -98,3 +98,23 @@ class EngineAdapter(EngineAdapterPort):
             hazard_impacts=hazard_impacts,
             safety_buffer_minutes=safety_buffer_minutes,
         )
+
+    @property
+    def last_routing_explanations(self) -> list[object]:
+        """Structured route feasibility explanations from the latest routing run."""
+        return list(getattr(self._routing_engine, "last_explanations", []))
+
+    @property
+    def last_shelter_explanations(self) -> list[object]:
+        """Structured shelter allocation explanations from the latest allocation run."""
+        return list(getattr(self._shelter_engine, "last_explanations", []))
+
+    @property
+    def last_tts_honest_results(self) -> list[object]:
+        """Mathematically honest TTS results (unavailable transit/margin as None)."""
+        return list(getattr(self._tts_engine, "last_honest_results", []))
+
+    @property
+    def last_tts_explanations(self) -> list[object]:
+        """Structured TTS feasibility explanations from the latest TTS run."""
+        return list(getattr(self._tts_engine, "last_explanations", []))

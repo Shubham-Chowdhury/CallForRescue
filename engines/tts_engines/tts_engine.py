@@ -131,9 +131,12 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
         explanations: list[FeasibilityExplanation] = []
 
         allocations_by_zone: dict[str, list[ShelterAllocation]] = {}
+        exhausted_shelters: set[str] = set()
         if shelter_allocations:
             for alloc in shelter_allocations:
                 allocations_by_zone.setdefault(alloc.zone_id, []).append(alloc)
+                if alloc.shelter_available_capacity == 0 or alloc.utilization_ratio >= 0.9999:
+                    exhausted_shelters.add(alloc.shelter_id)
 
         for zone in zones:
             impact = impact_map.get(zone.zone_id)
@@ -243,7 +246,10 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
                         if hazard_verified and min_avail_tts > time_to_impact:
                             zone_reasons.append(InfeasibilityReasonCode.HAZARD_ARRIVAL_DEADLINE)
                             zone_reasons.append(InfeasibilityReasonCode.EXCESSIVE_TRAVEL_TIME)
-                        elif z_allocs and all(a.shelter_available_capacity == 0 for a in z_allocs) or hazard_verified:
+                        elif (
+                            (z_allocs and all(a.shelter_available_capacity == 0 for a in z_allocs))
+                            or all(r.destination_shelter_id in exhausted_shelters for r in avail_zone_routes)
+                        ):
                             zone_reasons.append(InfeasibilityReasonCode.SHELTER_CAPACITY_EXHAUSTED)
                     else:
                         blocked_entries = [b for r in zone_routes_all for b in r.blocked_segments]

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30T15:42:59.972985+00:00",
+  "generated_at": "2026-11-30T15:49:03.598236+00:00",
   "data_provenance": "SIMULATED",
   "scenarios": {
     "coastal-cyclone-hist-01": {
@@ -15,7 +15,7 @@
         "shelter_capacity_violations": 0,
         "route_inconsistency_violations": 0,
         "population_conservation_violations": 0,
-        "calculation_latency_ms": 1.391,
+        "calculation_latency_ms": 1.398,
         "replanning_latency_ms": null
       },
       "time_to_safety_v3": {
@@ -27,8 +27,8 @@
         "shelter_capacity_violations": 0,
         "route_inconsistency_violations": 0,
         "population_conservation_violations": 0,
-        "calculation_latency_ms": 2.517,
-        "replanning_latency_ms": 0.838
+        "calculation_latency_ms": 2.309,
+        "replanning_latency_ms": 1.335
       }
     },
     "flash-flood-sim-02": {
@@ -42,7 +42,7 @@
         "shelter_capacity_violations": 0,
         "route_inconsistency_violations": 0,
         "population_conservation_violations": 0,
-        "calculation_latency_ms": 0.246,
+        "calculation_latency_ms": 0.252,
         "replanning_latency_ms": null
       },
       "time_to_safety_v3": {
@@ -54,8 +54,8 @@
         "shelter_capacity_violations": 0,
         "route_inconsistency_violations": 0,
         "population_conservation_violations": 0,
-        "calculation_latency_ms": 0.867,
-        "replanning_latency_ms": 0.867
+        "calculation_latency_ms": 0.67,
+        "replanning_latency_ms": 0.67
       }
     }
   }

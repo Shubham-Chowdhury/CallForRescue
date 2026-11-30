@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 from pydantic import BaseModel, Field
-from tts_contracts import GeoPoint, ScenarioDataset
+from tts_contracts import GeoPoint, HazardImpactResult, ScenarioDataset
 
 
 class NodeCoordinate(BaseModel):
@@ -114,3 +114,41 @@ def load_and_validate_geospatial_overlay(
             raise ValueError(f"Segment {seg.segment_id} geometry end != to_node {seg.to_node}")
 
     return overlay
+
+
+def sync_hazard_timeline_with_impacts(
+    overlay: SyntheticGeospatialOverlay,
+    hazard_impacts: list[HazardImpactResult],
+) -> SyntheticGeospatialOverlay:
+    """Update hazard_timeline horizons using current engine-calculated HazardImpactResult values.
+
+    Preserves `validated_inundation_model=False` and `visualization_type='SIMULATED_ZONE_IMPACT_HORIZON'`.
+    """
+    impact_by_zone = {h.zone_id: h for h in hazard_impacts}
+    updated_timeline: list[ZoneHazardHorizon] = []
+    for horizon in overlay.hazard_timeline:
+        impact = impact_by_zone.get(horizon.zone_id)
+        if impact is not None:
+            updated_timeline.append(
+                horizon.model_copy(
+                    update={
+                        "projected_arrival_minutes": impact.time_to_impact_minutes,
+                        "severity_index": impact.hazard_severity_index,
+                        "validated_inundation_model": False,
+                        "visualization_type": "SIMULATED_ZONE_IMPACT_HORIZON",
+                    }
+                )
+            )
+        else:
+            updated_timeline.append(horizon)
+    return overlay.model_copy(update={"hazard_timeline": updated_timeline})
+
+
+def load_geospatial_overlay_with_impacts(
+    dataset: ScenarioDataset,
+    geo_path: Path,
+    hazard_impacts: list[HazardImpactResult],
+) -> SyntheticGeospatialOverlay:
+    """Load, validate, and synchronize a synthetic geospatial overlay with live engine hazard impacts."""
+    overlay = load_and_validate_geospatial_overlay(dataset, geo_path)
+    return sync_hazard_timeline_with_impacts(overlay, hazard_impacts)
