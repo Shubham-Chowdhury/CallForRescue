@@ -35,9 +35,22 @@ class SyntheticScenarioProvider(BasePredictionProvider):
         self,
         dataset: ScenarioDataset,
         snapshot: HazardFeedSnapshot,
+        *,
+        allow_overwrite: bool = False,
     ) -> ScenarioMetadata:
         """Validate and register a custom synthetic scenario without hardcoding."""
         meta = dataset.metadata
+        if not allow_overwrite and meta.scenario_id in (
+            {DEFAULT_SYNTHETIC_SCENARIO_ID, DEMO_CYCLONE_V3_SCENARIO_ID, "coastal-cyclone-hist-01"}
+            | set(self._custom_scenarios.keys())
+        ):
+            raise ValueError(f"Duplicate scenario_id '{meta.scenario_id}' is already registered.")
+        if len({z.zone_id for z in dataset.zones}) != len(dataset.zones):
+            raise ValueError("Duplicate zone_id detected in scenario zones.")
+        if len({s.shelter_id for s in dataset.shelters}) != len(dataset.shelters):
+            raise ValueError("Duplicate shelter_id detected in scenario shelters.")
+        if len({r.segment_id for r in dataset.road_segments}) != len(dataset.road_segments):
+            raise ValueError("Duplicate segment_id detected in scenario road_segments.")
         if not meta.is_simulated or meta.data_provenance != DataProvenance.SIMULATED:
             raise ValueError("Custom scenarios must declare is_simulated=True and data_provenance='simulated'.")
         if snapshot.scenario_id != meta.scenario_id:

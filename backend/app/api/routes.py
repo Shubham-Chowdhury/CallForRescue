@@ -520,3 +520,53 @@ async def ingest_custom_scenario(
         "registered": True,
         "is_simulated": True,
     }
+
+
+@router.get("/scenarios/{scenario_id}/geospatial", tags=["scenarios"])
+async def get_scenario_geospatial(
+    scenario_id: str,
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Return scenario-specific GeoJSON overlay from data/geospatial or synthesized from dataset."""
+    from pathlib import Path
+
+    from app.providers import get_default_provider_registry
+
+    geo_dir = Path(__file__).resolve().parents[3] / "data" / "geospatial"
+    for candidate in (geo_dir / f"{scenario_id}.geojson", geo_dir / f"{scenario_id}-geo.json"):
+        if candidate.exists():
+            request.state.is_simulated = True
+            request.state.execution_mode = orchestration.execution_mode
+            return dict(json.loads(candidate.read_text(encoding="utf-8")))
+
+    try:
+        dataset = get_default_provider_registry().resolve_dataset(scenario_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Scenario '{scenario_id}' not found.") from exc
+
+    features = [
+        {
+            "type": "Feature",
+            "properties": {"id": z.zone_id, "name": z.name, "kind": "zone"},
+            "geometry": {"type": "Point", "coordinates": [z.centroid.lon, z.centroid.lat]},
+        }
+        for z in dataset.zones
+    ] + [
+        {
+            "type": "Feature",
+            "properties": {"id": s.shelter_id, "name": s.name, "kind": "shelter"},
+            "geometry": {"type": "Point", "coordinates": [s.location.lon, s.location.lat]},
+        }
+        for s in dataset.shelters
+    ]
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return {
+        "type": "FeatureCollection",
+        "scenario_id": scenario_id,
+        "is_simulated": True,
+        "features": features,
+    }

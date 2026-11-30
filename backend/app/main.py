@@ -90,6 +90,17 @@ def create_integrated_app(
     resolved_db = db_path or cfg.sqlite_db_path or (Path(__file__).resolve().parents[1] / "data" / "tts_runtime.db")
     store = SqlAlchemyPersistenceStore(init_db(create_sqlite_engine(resolved_db)))
     repo = SqlAlchemyPlanRepository(store)
+    from tts_contracts import ProviderType
+
+    from app.providers import get_default_provider_registry
+
+    synth = get_default_provider_registry().get_by_type(ProviderType.SYNTHETIC_SIMULATION)
+    register_fn = getattr(synth, "register_custom_scenario", None)
+    if register_fn is not None:
+        for meta in store.list_custom_scenarios():
+            loaded = store.get_custom_scenario(meta.scenario_id)
+            if loaded is not None:
+                register_fn(loaded[0], loaded[1], allow_overwrite=True)
     llm_provider = GeminiLLMProvider() if os.getenv("GEMINI_API_KEY") else None
     chief = CHIEFCoordinator(
         engine_adapter=EngineAdapter(),
