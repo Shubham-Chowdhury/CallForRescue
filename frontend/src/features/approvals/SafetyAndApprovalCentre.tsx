@@ -305,15 +305,17 @@ export function SafetyAndApprovalCentre({
           </div>
         ) : null}
 
-        <form className="tts-stack" onSubmit={handleSubmit}>
+        <form className="tts-stack" onSubmit={handleSubmit} autoComplete="off">
           <div className="tts-form-group">
             <label className="tts-label" htmlFor="approval-token-input">
               Authenticated Official Credential (`X-Official-Token`)
             </label>
             <input
               id="approval-token-input"
+              name="tts-official-token"
               className="tts-input mono"
               type="password"
+              autoComplete="new-password"
               value={officialToken}
               onChange={(event) => setOfficialToken(event.target.value)}
               placeholder="Enter official authentication token"
@@ -331,8 +333,10 @@ export function SafetyAndApprovalCentre({
               </label>
               <input
                 id="approval-official-id"
+                name="tts-official-id"
                 className="tts-input mono"
                 type="text"
+                autoComplete="off"
                 value={officialId}
                 onChange={(event) => setOfficialId(event.target.value)}
                 placeholder="e.g. OFF-IC-104"
@@ -346,8 +350,10 @@ export function SafetyAndApprovalCentre({
               </label>
               <input
                 id="approval-official-role"
+                name="tts-official-role"
                 className="tts-input"
                 type="text"
+                autoComplete="off"
                 value={officialRole}
                 onChange={(event) => setOfficialRole(event.target.value)}
                 placeholder="e.g. Incident Commander"
@@ -363,8 +369,10 @@ export function SafetyAndApprovalCentre({
               </label>
               <input
                 id="approval-official-name"
+                name="tts-official-name"
                 className="tts-input"
                 type="text"
+                autoComplete="off"
                 value={officialName}
                 onChange={(event) => setOfficialName(event.target.value)}
                 placeholder="Authorized official full name"

@@ -13,13 +13,16 @@ import {
   evaluateHouseholdGuidanceEligibility,
   isRecordExpired,
   verifyPackIntegrity,
+  verifyPlanIntegrity,
   type ApprovedCommunicationArtifact,
   type CachedApprovedPlan,
   type OfflineVillagePack,
   type QueuedFieldReport,
 } from "../../offline/indexedDbStore";
+import type { OfflineShellReadiness } from "../../offline/serviceWorkerRegistration";
 import type { DistrictMapDataset } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
+import { evaluateZoneTimingSemantics } from "../../utils/timingSemantics";
 
 export interface HouseholdPortalProps {
   activePlan: EvacuationPlanResponse | null;
@@ -31,6 +34,7 @@ export interface HouseholdPortalProps {
   approvedCommunications?: ApprovedCommunicationArtifact[];
   invalidatedPlanIds?: string[];
   latestWorldStateVersion?: string | null;
+  offlineShellStatus?: OfflineShellReadiness | null;
   dataset: DistrictMapDataset | null;
   isMockMode: boolean;
   isOnline: boolean;
@@ -64,6 +68,7 @@ export function HouseholdPortal({
   approvedCommunications = [],
   invalidatedPlanIds = [],
   latestWorldStateVersion = null,
+  offlineShellStatus = null,
   dataset,
   isMockMode,
   isOnline,
@@ -157,6 +162,18 @@ export function HouseholdPortal({
       !isRecordExpired(pack.expires_at, now) &&
       !invalidatedPlanIds.includes(pack.bound_plan_id)
   );
+
+  const hasValidCachedPlan =
+    cachedPlan !== null &&
+    verifyPlanIntegrity(cachedPlan) &&
+    cachedPlan.approval_status === "APPROVED_FOR_PUBLICATION" &&
+    !isRecordExpired(cachedPlan.expires_at, now) &&
+    !invalidatedPlanIds.includes(cachedPlan.plan_id);
+
+  const offlineReloadVerified =
+    hasValidCachedPlan &&
+    validPacks.length > 0 &&
+    offlineShellStatus?.ready === true;
 
   const handleAssistanceSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -368,11 +385,20 @@ export function HouseholdPortal({
               </div>
             </div>
             <div className="tts-kpi">
-              <div className="tts-kpi__label">Zone Preparation Margin</div>
+              <div className="tts-kpi__label">
+                Zone Evacuation Margin (
+                {eligibility.zoneTts
+                  ? `Prep ${evaluateZoneTimingSemantics(
+                      eligibility.zoneTts,
+                      eligibility.plan!.route_assessments,
+                      eligibility.plan!.shelter_allocations
+                    ).preparationMinutes.toFixed(1)}m + Transit ${eligibility.zoneTts.transit_minutes.toFixed(1)}m`
+                  : "T_impact - T_safety"}
+                )
+              </div>
               <div className="tts-kpi__value tabular">
-                {eligibility.zoneTts!.safety_margin_minutes !== null
-                  ? `${eligibility.zoneTts!.safety_margin_minutes.toFixed(1)} min`
-                  : "Unavailable"}
+                {eligibility.zoneTts!.safety_margin_minutes >= 0 ? "+" : ""}
+                {eligibility.zoneTts!.safety_margin_minutes.toFixed(1)} min
               </div>
             </div>
             <div className="tts-kpi">
@@ -459,21 +485,45 @@ export function HouseholdPortal({
       </div>
 
       <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
-        <strong>Valid Offline Public Village Packs ({validPacks.length}):</strong>{" "}
-        {validPacks.length > 0
-          ? validPacks
-              .map(
-                (p) =>
-                  `${p.village_name} (${p.pack_version}, rev ${p.bound_plan_revision})`
-              )
-              .join(", ")
-          : "None cached/valid (private household data excluded)."}
+        <div>
+          <strong>Valid Offline Public Village Packs ({validPacks.length}):</strong>{" "}
+          {validPacks.length > 0
+            ? validPacks
+                .map(
+                  (p) =>
+                    `${p.village_name} (${p.pack_version}, rev ${p.bound_plan_revision})`
+                )
+                .join(", ")
+            : "None cached/valid (private household data excluded)."}
+        </div>
+        {offlineShellStatus ? (
+          <div style={{ marginTop: "0.4rem" }}>
+            {offlineReloadVerified ? (
+              <span className="tts-badge tts-badge--verified">
+                OFFLINE PWA READY ({offlineShellStatus.cacheName ?? "SW"} &middot;{" "}
+                {offlineShellStatus.cachedAssets.length} shell assets +{" "}
+                {validPacks.length} village packs)
+              </span>
+            ) : !offlineShellStatus.ready ? (
+              <span className="tts-badge tts-badge--critical">
+                OFFLINE RELOAD NOT READY: {offlineShellStatus.reason}
+              </span>
+            ) : (
+              <span className="tts-badge tts-badge--warning">
+                SHELL CACHED ({offlineShellStatus.cacheName ?? "SW"}) &mdash;{" "}
+                {hasValidCachedPlan && validPacks.length > 0
+                  ? "Plan verified"
+                  : "Save a valid approved plan offline before disconnecting"}
+              </span>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <form className="tts-stack" onSubmit={handleAssistanceSubmit}>
         <div className="tts-form-group">
           <label className="tts-label" htmlFor="hh-assist-note">
-            Report New Assistance Requirement (Offline-Queued)
+            Report New Assistance Requirement (Local Offline Queue &mdash; No Backend Assistance Endpoint Connected)
           </label>
           <input
             id="hh-assist-note"

@@ -277,6 +277,33 @@ export function EventsCommsAnalyticsView({
               0
             );
             const totalPop = totalAssigned + totalOverflow;
+            const reachableAllocs = activePlan.shelter_allocations.filter(
+              (a) => a.shelter_id !== "NONE"
+            );
+            const capByShelter = new Map<string, number>();
+            for (const a of reachableAllocs) {
+              capByShelter.set(
+                a.shelter_id,
+                Math.max(
+                  capByShelter.get(a.shelter_id) ?? 0,
+                  a.shelter_available_capacity
+                )
+              );
+            }
+            const totalReachableCap = Array.from(capByShelter.values()).reduce(
+              (sum, c) => sum + c,
+              0
+            );
+            const utilPct =
+              totalReachableCap > 0
+                ? Math.round((totalAssigned / totalReachableCap) * 100)
+                : 0;
+            const infeasibleZones = activePlan.zone_tts_results.filter(
+              (z) =>
+                z.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
+                z.recommended_route_id === null ||
+                z.safety_margin_minutes < 0
+            ).length;
             const availableRoutes = activePlan.route_assessments.filter(
               (r) => r.is_available
             ).length;
@@ -285,21 +312,29 @@ export function EventsCommsAnalyticsView({
             return (
               <div className="tts-kpi-strip" aria-label="Active plan measured metrics">
                 <div className="tts-kpi">
-                  <div className="tts-kpi__label">Active Plan Assigned / Pop</div>
+                  <div className="tts-kpi__label">
+                    Population Conservation (Assigned + Unresolved = Total)
+                  </div>
                   <div className="tts-kpi__value tabular">
-                    {totalAssigned.toLocaleString()} / {totalPop.toLocaleString()}
+                    {totalAssigned.toLocaleString()} +{" "}
+                    {totalOverflow.toLocaleString()} = {totalPop.toLocaleString()}
                   </div>
                 </div>
                 <div className="tts-kpi">
-                  <div className="tts-kpi__label">Unassigned / Escalated Pop</div>
+                  <div className="tts-kpi__label">
+                    Reachable Shelter Utilization ({capByShelter.size} shelters)
+                  </div>
                   <div className="tts-kpi__value tabular">
-                    {totalOverflow.toLocaleString()}
+                    {totalAssigned.toLocaleString()} /{" "}
+                    {totalReachableCap.toLocaleString()} ({utilPct}%)
                   </div>
                 </div>
                 <div className="tts-kpi">
-                  <div className="tts-kpi__label">Routes (Available / Blocked)</div>
+                  <div className="tts-kpi__label">
+                    Routes (Available / Blocked) &middot; Infeasible Zones
+                  </div>
                   <div className="tts-kpi__value tabular">
-                    {availableRoutes} / {blockedRoutes}
+                    {availableRoutes} / {blockedRoutes} &middot; {infeasibleZones} SIP
                   </div>
                 </div>
                 <div className="tts-kpi">

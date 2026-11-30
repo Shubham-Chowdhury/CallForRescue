@@ -301,6 +301,95 @@ describe("Step 3 & Step 4: Household Guidance Safety & Version-Bound Comms", () 
     expect(dup.inserted).toBe(false);
     expect((await store.listReports()).length).toBe(1);
   });
+
+  it("does not mislabel infeasible SHELTER_IN_PLACE_REQUIRED positive lead gaps as negative margins (C1)", () => {
+    const sipCoastalPlan: EvacuationPlanResponse = {
+      ...approvedPlan,
+      zone_tts_results: [
+        {
+          zone_id: "ZONE-COASTAL-01",
+          mobilization_minutes: 25,
+          clearance_minutes: 35,
+          transit_minutes: 0,
+          safety_buffer_minutes: 5,
+          time_to_safety_minutes: 65,
+          time_to_impact_minutes: 150,
+          safety_margin_minutes: 85,
+          evacuation_status: "SHELTER_IN_PLACE_REQUIRED",
+          recommended_route_id: null,
+          calculation_ref: "eng-03-run-coastal",
+        },
+      ],
+    };
+
+    const res = evaluateHouseholdGuidanceEligibility({
+      livePlan: sipCoastalPlan,
+      livePlanRevision: "rev-digest-1234567890",
+      liveWorldStateVersion: "ws-server-01",
+      livePlanExpiresAt: "2099-11-30T08:00:00Z",
+      cachedPlan: null,
+      zoneId: "ZONE-COASTAL-01",
+      invalidatedPlanIds: [],
+      now: new Date("2026-11-30T07:30:00Z"),
+    });
+    expect(res.status).toBe("UNAVAILABLE");
+    expect(res.reason).toContain("no viable evacuation route");
+    expect(res.reason).not.toContain("negative margin");
+  });
+
+  it("cleans up unsupported dev SW and tts-v3-shell-* caches without touching unrelated caches or IndexedDB", async () => {
+    const { cleanupUnsupportedDevServiceWorkers } = await import(
+      "../offline/serviceWorkerRegistration"
+    );
+    const deleted: string[] = [];
+    let unregistered = 0;
+
+    const origNav = globalThis.navigator;
+    const origCaches = globalThis.caches;
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        ...origNav,
+        serviceWorker: {
+          getRegistrations: async () => [
+            {
+              active: { scriptURL: "http://127.0.0.1:5173/sw.js" },
+              unregister: async () => {
+                unregistered += 1;
+                return true;
+              },
+            },
+          ],
+        },
+      },
+    });
+    Object.defineProperty(globalThis, "caches", {
+      configurable: true,
+      value: {
+        keys: async () => ["tts-v3-shell-v2", "unrelated-origin-app-cache"],
+        delete: async (k: string) => {
+          deleted.push(k);
+          return true;
+        },
+      },
+    });
+
+    try {
+      const res = await cleanupUnsupportedDevServiceWorkers();
+      expect(res.unregisteredCount).toBe(1);
+      expect(unregistered).toBe(1);
+      expect(deleted).toEqual(["tts-v3-shell-v2"]);
+    } finally {
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: origNav,
+      });
+      Object.defineProperty(globalThis, "caches", {
+        configurable: true,
+        value: origCaches,
+      });
+    }
+  });
 });
 
 describe("ChiefEventStreamProcessor (Developer A ExecutionEvent contract)", () => {

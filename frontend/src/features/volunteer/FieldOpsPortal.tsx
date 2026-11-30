@@ -103,10 +103,14 @@ export function FieldOpsPortal({
       </div>
 
       <div className="tts-callout">
-        <strong>Verification Policy:</strong> Citizen and volunteer submissions
-        enter as <span className="mono">PENDING_VERIFICATION</span> reports and
-        require verification before modifying road graphs or shelter capacities.
-        Duplicate <span className="mono">client_submission_id</span> values are
+        <strong>Verification &amp; Sync Policy:</strong> Citizen and volunteer
+        submissions enter as <span className="mono">PENDING_VERIFICATION</span>{" "}
+        reports in local IndexedDB (`QUEUED`) and require server verification
+        before modifying road graphs or shelter capacities. No field-report
+        submission endpoint is currently exposed on <span className="mono">/api/v1</span>,
+        so retry attempts keep reports safely queued (`QUEUED`, never marked
+        synced or delivered). Duplicate{" "}
+        <span className="mono">client_submission_id</span> values are
         deduplicated automatically.
       </div>
 

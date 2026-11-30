@@ -25,7 +25,9 @@ interface AgentCatalogSpec {
   role_key: string;
   title: string;
   scope: DivisionId | "CHIEF" | "INDEPENDENT_GATE" | "BRIEFING_APPROVAL";
+  lead_division_id?: DivisionId;
   division_label: string;
+  execution_nature: "Deterministic" | "Deterministic / LLM-assisted";
   upstream_dependencies: AgentRoleId[];
 }
 
@@ -36,63 +38,76 @@ const CORE_AGENTS: AgentCatalogSpec[] = [
     title: "CHIEF Master Orchestrator",
     scope: "CHIEF",
     division_label: "CHIEF Apex Supervisor",
+    execution_nature: "Deterministic",
     upstream_dependencies: [],
   },
   {
     agent_id: "AGT-02",
-    role_key: "coordinator",
-    title: "Coordinator / Hazard Analyst",
+    role_key: "hazard_analyst",
+    title: "Hazard Analyst",
     scope: "DIV-01",
     division_label: "DIV-01 · Environmental Intelligence",
+    execution_nature: "Deterministic",
     upstream_dependencies: ["AGT-01"],
   },
   {
     agent_id: "AGT-03",
     role_key: "exposure_assessor",
-    title: "Sensing & Exposure Assessor",
-    scope: "DIV-02",
-    division_label: "DIV-02 · Human Evacuation",
-    upstream_dependencies: ["AGT-01", "AGT-02"],
+    title: "Sensing & Exposure Assessor (DIV-01 Lead)",
+    scope: "DIV-01",
+    lead_division_id: "DIV-01",
+    division_label: "DIV-01 · Environmental Intelligence",
+    execution_nature: "Deterministic",
+    upstream_dependencies: ["AGT-01"],
   },
   {
     agent_id: "AGT-04",
     role_key: "route_strategist",
-    title: "Forecast & Route Strategist",
-    scope: "DIV-03",
-    division_label: "DIV-03 · Routing & Accessibility",
-    upstream_dependencies: ["AGT-02", "AGT-03"],
+    title: "Route Strategist",
+    scope: "DIV-02",
+    division_label: "DIV-02 · Human Evacuation",
+    execution_nature: "Deterministic",
+    upstream_dependencies: ["AGT-03"],
   },
   {
     agent_id: "AGT-05",
     role_key: "shelter_allocator",
-    title: "Shelter & Livestock Allocator",
-    scope: "DIV-04",
-    division_label: "DIV-04 · Livestock & Resources",
+    title: "Human Evacuation & Shelter Allocator (DIV-02 Lead)",
+    scope: "DIV-02",
+    lead_division_id: "DIV-02",
+    division_label: "DIV-02 · Human Evacuation",
+    execution_nature: "Deterministic",
     upstream_dependencies: ["AGT-03"],
   },
   {
     agent_id: "AGT-06",
     role_key: "operations_planner",
-    title: "Operations & Livestock Planner",
-    scope: "DIV-05",
-    division_label: "DIV-05 · Operations Synthesis",
-    upstream_dependencies: ["AGT-02", "AGT-03", "AGT-04", "AGT-05"],
-  },
-  {
-    agent_id: "AGT-07",
-    role_key: "safety_verifier",
-    title: "Independent Safety Critic",
-    scope: "INDEPENDENT_GATE",
-    division_label: "Non-Overridable Safety & Verification",
-    upstream_dependencies: ["AGT-06"],
+    title: "Livestock & Resources Planner (DIV-03 Lead)",
+    scope: "DIV-03",
+    lead_division_id: "DIV-03",
+    division_label: "DIV-03 · Livestock & Resources",
+    execution_nature: "Deterministic",
+    upstream_dependencies: ["AGT-03"],
   },
   {
     agent_id: "AGT-08",
     role_key: "public_briefing_liaison",
-    title: "Communication & Approval Liaison",
+    title: "Communication & Briefing Liaison (DIV-04 Lead)",
     scope: "BRIEFING_APPROVAL",
-    division_label: "Communication & Accessibility",
-    upstream_dependencies: ["AGT-07"],
+    lead_division_id: "DIV-04",
+    division_label: "DIV-04 · Communication & Accessibility",
+    execution_nature: "Deterministic / LLM-assisted",
+    upstream_dependencies: ["AGT-03", "AGT-05", "AGT-06"],
+  },
+  {
+    agent_id: "AGT-07",
+    role_key: "safety_verifier",
+    title: "Independent Safety Verifier (DIV-05 Lead)",
+    scope: "INDEPENDENT_GATE",
+    lead_division_id: "DIV-05",
+    division_label: "DIV-05 · Independent Safety & Verification",
+    execution_nature: "Deterministic",
+    upstream_dependencies: ["AGT-03", "AGT-05", "AGT-06", "AGT-08"],
   },
 ];
 
@@ -163,10 +178,10 @@ export function ChiefConsole({
                 {isMockMode
                   ? "FIXTURE EXECUTION TRACE (SIMULATED)"
                   : streamIntegrity === "REPLAY_OF_COMPLETED_EXECUTION"
-                  ? "COMPLETED EXECUTION REPLAY (SSE)"
-                  : liveEvents.length > 0
-                  ? `LIVE SSE STREAM (${streamIntegrity})`
-                  : `BACKEND SNAPSHOT TRACE (SSE: ${streamIntegrity})`}
+                    ? "COMPLETED EXECUTION REPLAY (SSE)"
+                    : liveEvents.length > 0
+                      ? `LIVE SSE STREAM (${streamIntegrity})`
+                      : `BACKEND SNAPSHOT TRACE (SSE: ${streamIntegrity})`}
               </span>
             </div>
           </div>
@@ -177,7 +192,7 @@ export function ChiefConsole({
         </div>
 
         {streamIntegrity === "PARTIAL_STREAM_RESYNC_REQUIRED" ||
-        streamIntegrity === "CONFLICT_DETECTED" ? (
+          streamIntegrity === "CONFLICT_DETECTED" ? (
           <div className="tts-callout tts-callout--critical" role="alert">
             <strong>SSE Stream Warning ({streamIntegrity}):</strong> Event
             stream continuity was interrupted; authoritative plan snapshot
@@ -186,12 +201,27 @@ export function ChiefConsole({
         ) : null}
 
         <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
-          <strong>Execution Topology:</strong>{" "}
-          <span className="mono">
-            CHIEF (AGT-01) &rarr; [DIV-01..DIV-04 + ENG-01..04] &rarr; DIV-05
-            (AGT-06) &rarr; Independent Safety Gate (AGT-07) &rarr; Liaison
-            (AGT-08) &rarr; Human Official
-          </span>
+          <div>
+            <strong>Execution Topology:</strong>{" "}
+            <span className="mono">
+              CHIEF (AGT-01) &rarr; [DIV-01 (AGT-03 / ENG-01) &rarr; DIV-02
+              (AGT-05 / ENG-02..04) &amp; DIV-03 (AGT-06) &rarr; DIV-04
+              (AGT-08)] &rarr; DIV-05 Safety Gate (AGT-07) &rarr; Human Official
+            </span>
+          </div>
+          <div style={{ marginTop: "0.25rem", color: "var(--tts-text-muted)" }}>
+            <strong>Plan Execution Mode:</strong>{" "}
+            <span className="tts-badge tts-badge--info">
+              {activePlan.execution_mode?.startsWith("chief_llm:")
+                ? `LLM-ASSISTED BRIEFING (${activePlan.execution_mode})`
+                : "DETERMINISTIC"}
+            </span>{" "}
+            {streamIntegrity === "REPLAY_OF_COMPLETED_EXECUTION" ? (
+              <span className="tts-badge tts-badge--neutral">
+                COMPLETED-EXECUTION REPLAY
+              </span>
+            ) : null}
+          </div>
         </div>
 
         <div className="tts-stack">
@@ -203,37 +233,91 @@ export function ChiefConsole({
               (evt) => evt.agent_id === agent.agent_id
             );
             const divisionAssessment = activePlan.division_assessments.find(
-              (d) => d.lead_agent === agent.agent_id
+              (d) =>
+                (agent.lead_division_id !== undefined &&
+                  d.division_id === agent.lead_division_id) ||
+                (agent.lead_division_id !== undefined &&
+                  d.lead_agent === agent.agent_id &&
+                  d.division_id === agent.lead_division_id)
             );
-            const hasCoordinatorRuntime =
-              agent.agent_id === "AGT-02" &&
-              (Boolean(activeExecutionId) || liveEvents.length > 0);
-            const hasRoutingEngineReceipt =
-              agent.agent_id === "AGT-04" &&
-              activePlan.engine_receipts.some((r) => r.engine_id === "ENG-02");
             const isExpanded = expandedAgentId === agent.agent_id;
             const isGateBlocked =
               agent.agent_id === "AGT-07" &&
               !activePlan.safety_verification.passed;
+
+            const latestSse =
+              sseForAgent.length > 0
+                ? sseForAgent[sseForAgent.length - 1]
+                : null;
+            const hasFailed =
+              sseForAgent.some(
+                (evt) =>
+                  evt.state === "FAILED" ||
+                  evt.event_type === "task.failed" ||
+                  evt.event_type === "execution.failed"
+              );
+            const isUnavailable = Boolean(
+              divisionAssessment &&
+                (divisionAssessment.warnings.some((w) =>
+                  w.toUpperCase().includes("UNAVAILABLE")
+                ) ||
+                  divisionAssessment.summary.toLowerCase().includes("unavailable"))
+            );
+            const taskCompleted =
+              Boolean(divisionAssessment) ||
+              traceEntries.length > 0 ||
+              sseForAgent.some(
+                (evt) =>
+                  evt.event_type === "task.completed" ||
+                  evt.event_type === "division.completed" ||
+                  evt.event_type === "safety.verified"
+              ) ||
+              (sseForAgent.length > 0 &&
+                liveEvents.some(
+                  (evt) => evt.event_type === "execution.completed"
+                ));
+            const isRunning =
+              !hasFailed &&
+              !isGateBlocked &&
+              !taskCompleted &&
+              latestSse !== null &&
+              (latestSse.event_type === "task.started" ||
+                latestSse.state === "RUNNING" ||
+                latestSse.state === "PENDING" ||
+                latestSse.state === "SAFETY_PENDING");
             const hasActivity =
               traceEntries.length > 0 ||
               sseForAgent.length > 0 ||
-              Boolean(divisionAssessment) ||
-              hasCoordinatorRuntime ||
-              hasRoutingEngineReceipt;
+              Boolean(divisionAssessment);
+
+            const effectiveModeLabel =
+              agent.agent_id === "AGT-08" &&
+              activePlan.execution_mode?.startsWith("chief_llm:")
+                ? "LLM-assisted"
+                : "Deterministic";
 
             const statusBadge = isGateBlocked ? (
               <span className="tts-badge tts-badge--critical">
                 <ShieldAlert size={12} aria-hidden="true" />
                 BLOCKED PLAN
               </span>
+            ) : hasFailed ? (
+              <span className="tts-badge tts-badge--critical">FAILED</span>
+            ) : isUnavailable ? (
+              <span className="tts-badge tts-badge--warning">
+                UNAVAILABLE (DEFERRED)
+              </span>
+            ) : isRunning ? (
+              <span className="tts-badge tts-badge--info">RUNNING</span>
             ) : hasActivity ? (
               <span className="tts-badge tts-badge--verified">
                 <CheckCircle2 size={12} aria-hidden="true" />
-                COMPLETED
+                COMPLETED ({effectiveModeLabel})
               </span>
             ) : (
-              <span className="tts-badge tts-badge--neutral">NOT INVOKED</span>
+              <span className="tts-badge tts-badge--neutral">
+                SKIPPED / NOT INVOKED
+              </span>
             );
 
             return (

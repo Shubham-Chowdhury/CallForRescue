@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, FileText, ShieldAlert, ShieldCheck } from 
 import { EmptyState } from "../../components/StatePanels";
 import { LifecycleStatusBadge, ZoneStatusBadge } from "../../components/StatusBadge";
 import type { EvacuationPlanResponse } from "../../types/contracts";
+import { evaluateZoneTimingSemantics } from "../../utils/timingSemantics";
 
 export interface PlanPreviewPanelProps {
   plan: EvacuationPlanResponse | null;
@@ -117,34 +118,61 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
             <thead>
               <tr>
                 <th>Zone</th>
-                <th>T_safety (min)</th>
-                <th>T_impact (min)</th>
-                <th>Margin (min)</th>
+                <th>Prep / T_safety</th>
+                <th>Transit</th>
+                <th>T_impact</th>
+                <th>Margin / Feasibility</th>
                 <th>Status</th>
                 <th>Calculation Ref</th>
               </tr>
             </thead>
             <tbody>
-              {plan.zone_tts_results.map((zone) => (
-                <tr key={zone.zone_id}>
-                  <td className="mono">{zone.zone_id}</td>
-                  <td className="tabular">
-                    {zone.time_to_safety_minutes !== null
-                      ? zone.time_to_safety_minutes.toFixed(1)
-                      : "N/A (No route)"}
-                  </td>
-                  <td className="tabular">{zone.time_to_impact_minutes.toFixed(1)}</td>
-                  <td className="tabular">
-                    {zone.safety_margin_minutes !== null
-                      ? `${zone.safety_margin_minutes >= 0 ? "+" : ""}${zone.safety_margin_minutes.toFixed(1)}`
-                      : "N/A"}
-                  </td>
-                  <td>
-                    <ZoneStatusBadge status={zone.evacuation_status} />
-                  </td>
-                  <td className="mono">{zone.calculation_ref}</td>
-                </tr>
-              ))}
+              {plan.zone_tts_results.map((zone) => {
+                const timing = evaluateZoneTimingSemantics(
+                  zone,
+                  plan.route_assessments,
+                  plan.shelter_allocations
+                );
+                return (
+                  <tr key={zone.zone_id}>
+                    <td className="mono">{zone.zone_id}</td>
+                    <td className="tabular">
+                      {timing.hasViableRoute ? (
+                        <span>
+                          {zone.time_to_safety_minutes.toFixed(1)} min total
+                          <div style={{ fontSize: "0.74rem", color: "var(--tts-text-muted)" }}>
+                            Prep {timing.preparationMinutes.toFixed(1)}m + Transit{" "}
+                            {zone.transit_minutes.toFixed(1)}m
+                          </div>
+                        </span>
+                      ) : (
+                        <span>
+                          Prep only: {timing.preparationMinutes.toFixed(1)} min
+                          <div style={{ fontSize: "0.74rem", color: "var(--tts-critical)" }}>
+                            Full evacuation duration N/A (transit excluded)
+                          </div>
+                        </span>
+                      )}
+                    </td>
+                    <td className="tabular">{timing.transitLabel}</td>
+                    <td className="tabular">
+                      {zone.time_to_impact_minutes.toFixed(1)} min
+                    </td>
+                    <td className="tabular">
+                      <strong>{timing.marginDisplayLabel}</strong>
+                      {timing.infeasibilityReason ? (
+                        <div style={{ fontSize: "0.74rem", color: "var(--tts-critical)" }}>
+                          {timing.infeasibilityReason}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td>
+                      <ZoneStatusBadge status={zone.evacuation_status} />
+                    </td>
+                    <td className="mono">{zone.calculation_ref}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
