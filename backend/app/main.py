@@ -1,16 +1,19 @@
-"""Phase 00 FastAPI entrypoint shell (full routing deferred to Phase 01 PRD-101)."""
+"""FastAPI application factory and entrypoint (`dev/product`)."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from fastapi import FastAPI
 from tts_contracts import CANONICAL_SIMULATION_NOTICE, HealthResponse
 
-from app.core import AppSettings
+from app.api import router as api_v1_router
+from app.core import AppSettings, install_middlewares, register_exception_handlers
+from app.services import FixtureCatalogRepository, ScenarioOrchestrationPort
 
 
 def build_phase00_health(settings: AppSettings | None = None) -> HealthResponse:
-    """Return canonical Phase 00 health contract payload without launching full app."""
+    """Return canonical health contract payload without launching full ASGI server."""
     cfg = settings or AppSettings()
     return HealthResponse(
         status="ok",
@@ -21,3 +24,30 @@ def build_phase00_health(settings: AppSettings | None = None) -> HealthResponse:
         simulation_notice=CANONICAL_SIMULATION_NOTICE,
         timestamp=datetime.now(UTC),
     )
+
+
+def create_app(
+    settings: AppSettings | None = None,
+    orchestration_port: ScenarioOrchestrationPort | None = None,
+) -> FastAPI:
+    """Create and configure the Time-to-Safety V3.0 FastAPI application."""
+    cfg = settings or AppSettings()
+    application = FastAPI(
+        title="Time-to-Safety V3.0 API",
+        version=cfg.contract_version,
+        description=(
+            "Decision-support evacuation planning API (Prototype: historical/simulated "
+            "data only; independent safety gate and human approval required)."
+        ),
+    )
+    application.state.settings = cfg
+    application.state.orchestration_port = orchestration_port
+    application.state.catalog_repository = FixtureCatalogRepository(cfg.fixtures_dir)
+
+    install_middlewares(application, cfg)
+    register_exception_handlers(application)
+    application.include_router(api_v1_router, prefix=cfg.api_prefix)
+    return application
+
+
+app = create_app()
