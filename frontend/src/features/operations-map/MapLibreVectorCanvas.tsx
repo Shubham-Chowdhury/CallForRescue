@@ -3,10 +3,15 @@ import {
   Map as MapLibreMap,
   setWorkerUrl,
   type GeoJSONSource,
-  type StyleSpecification,
 } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useRef, useState } from "react";
+import {
+  createOfflineFallbackStyle,
+  createOpenFreeMapCarbonStyle,
+  createOpenFreeMapWarmLightStyle,
+  type BasemapTheme,
+} from "./osmVectorStyle";
 
 export interface GeoJsonFeatureCollection {
   type: "FeatureCollection";
@@ -68,24 +73,21 @@ export interface MapLibreVectorCanvasProps {
     blocked?: boolean
   ) => void;
   fullBleed?: boolean;
+  basemapTheme?: BasemapTheme;
+  compactHeight?: number;
   ariaLabel: string;
 }
 
-function createOfflineVectorStyle(): StyleSpecification {
-  return {
-    version: 8,
-    name: "tts-carbon-cartographic-style",
-    sources: {},
-    layers: [
-      {
-        id: "tts-bg",
-        type: "background",
-        paint: {
-          "background-color": "#111211",
-        },
-      },
-    ],
-  };
+function resolveBasemapStyle(
+  useOnlineOsm: boolean,
+  theme: BasemapTheme
+) {
+  if (!useOnlineOsm) {
+    return createOfflineFallbackStyle(theme);
+  }
+  return theme === "warm-light"
+    ? createOpenFreeMapWarmLightStyle()
+    : createOpenFreeMapCarbonStyle();
 }
 
 export function isWebGLSupported(): boolean {
@@ -360,6 +362,8 @@ export function MapLibreVectorCanvas({
   onWebGLUnsupported,
   onSelectFeature,
   fullBleed = false,
+  basemapTheme = "carbon",
+  compactHeight,
   ariaLabel,
 }: MapLibreVectorCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -368,9 +372,23 @@ export function MapLibreVectorCanvas({
   const selectFeatureRef = useRef(onSelectFeature);
   const annotationsRef = useRef<MapAnnotation[]>(annotations);
   const [mapReady, setMapReady] = useState(false);
+  const [useOnlineOsm, setUseOnlineOsm] = useState<boolean>(
+    () => typeof navigator === "undefined" || navigator.onLine !== false
+  );
   const [projectedLabels, setProjectedLabels] = useState<ProjectedAnnotation[]>(
     []
   );
+
+  useEffect(() => {
+    const handleOffline = () => setUseOnlineOsm(false);
+    const handleOnline = () => setUseOnlineOsm(true);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, []);
 
   useEffect(() => {
     selectFeatureRef.current = onSelectFeature;
@@ -412,7 +430,7 @@ export function MapLibreVectorCanvas({
       setWorkerUrl(maplibreWorkerUrl);
       const map = new MapLibreMap({
         container,
-        style: createOfflineVectorStyle(),
+        style: resolveBasemapStyle(useOnlineOsm, basemapTheme),
         center: [
           (bounds.minLon + bounds.maxLon) / 2,
           (bounds.minLat + bounds.maxLat) / 2,
@@ -498,15 +516,17 @@ export function MapLibreVectorCanvas({
           data: sheltersGeoJson as unknown as GeoJSON.FeatureCollection,
         });
 
-        // 1. Mathematical WGS84 graticule (cartographic depth without fake terrain)
+        // 1. Mathematical WGS84 graticule (full opacity offline; ultra-subtle over live OSM)
+        const graticuleOpacity = useOnlineOsm ? 0.2 : 1.0;
         map.addLayer({
           id: "tts-graticule-minor",
           type: "line",
           source: "tts-graticule",
           filter: ["==", ["get", "major"], false],
           paint: {
-            "line-color": "#181a17",
+            "line-color": basemapTheme === "warm-light" ? "#d5d2c7" : "#181a17",
             "line-width": 0.7,
+            "line-opacity": graticuleOpacity,
           },
         });
         map.addLayer({
@@ -518,14 +538,22 @@ export function MapLibreVectorCanvas({
             "line-color": [
               "case",
               ["==", ["get", "frame"], true],
-              "rgba(147, 150, 142, 0.24)",
-              "#222521",
+              basemapTheme === "warm-light"
+                ? "rgba(17, 18, 17, 0.22)"
+                : "rgba(147, 150, 142, 0.28)",
+              basemapTheme === "warm-light" ? "#cbc8bc" : "#222521",
             ],
             "line-width": [
               "case",
               ["==", ["get", "frame"], true],
               1.1,
               0.9,
+            ],
+            "line-opacity": [
+              "case",
+              ["==", ["get", "frame"], true],
+              0.85,
+              graticuleOpacity,
             ],
             "line-dasharray": [
               "case",
@@ -774,15 +802,17 @@ export function MapLibreVectorCanvas({
         });
 
         // 7. Recommended evacuation corridors (Safe Green glow + line + directional chevrons)
+        const primaryRouteColor =
+          basemapTheme === "warm-light" ? "#1c643a" : "#86c99b";
         map.addLayer({
           id: "tts-routes-glow",
           type: "line",
           source: "tts-routes",
           filter: ["==", ["get", "primary"], true],
           paint: {
-            "line-color": "#86c99b",
+            "line-color": primaryRouteColor,
             "line-width": 10,
-            "line-opacity": 0.16,
+            "line-opacity": basemapTheme === "warm-light" ? 0.22 : 0.16,
           },
         });
         map.addLayer({
@@ -797,13 +827,13 @@ export function MapLibreVectorCanvas({
             "line-color": [
               "case",
               ["==", ["get", "primary"], true],
-              "#86c99b",
+              primaryRouteColor,
               "#525650",
             ],
             "line-width": [
               "case",
               ["==", ["get", "primary"], true],
-              3.6,
+              basemapTheme === "warm-light" ? 4.4 : 3.6,
               1.6,
             ],
             "line-opacity": [
@@ -1013,8 +1043,17 @@ export function MapLibreVectorCanvas({
         setMapReady(true);
       });
 
-      map.on("error", () => {
-        if (!disposed) {
+      map.on("error", (evt) => {
+        if (disposed) return;
+        const errMsg = String(
+          (evt as { error?: { message?: string } })?.error?.message ?? ""
+        ).toLowerCase();
+        // Gracefully fall back to bundled offline vector base if OpenFreeMap tiles are unreachable
+        if (useOnlineOsm) {
+          setUseOnlineOsm(false);
+          return;
+        }
+        if (errMsg.includes("webgl") || errMsg.includes("context")) {
           onWebGLUnsupported();
         }
       });
@@ -1038,6 +1077,8 @@ export function MapLibreVectorCanvas({
     bounds.minLat,
     bounds.maxLat,
     fullBleed,
+    basemapTheme,
+    useOnlineOsm,
     onWebGLUnsupported,
   ]);
 
@@ -1115,7 +1156,7 @@ export function MapLibreVectorCanvas({
           : {
               position: "relative",
               width: "100%",
-              height: "440px",
+              height: compactHeight ? `${compactHeight}px` : "440px",
               border: "1px solid var(--tts-border-strong)",
               borderRadius: "var(--tts-radius-sm)",
               overflow: "hidden",
@@ -1129,6 +1170,50 @@ export function MapLibreVectorCanvas({
         data-testid="maplibre-vector-canvas"
         style={{ width: "100%", height: "100%" }}
       />
+
+      {/* OpenStreetMap Attribution & Synthetic Operational Overlay Disclosure */}
+      <div
+        aria-label="Map attribution and overlay provenance"
+        style={{
+          position: "absolute",
+          right: fullBleed ? "0.9rem" : "0.6rem",
+          ...(fullBleed ? { top: "3.45rem" } : { bottom: "0.4rem" }),
+          zIndex: 16,
+          padding: "0.18rem 0.48rem",
+          background:
+            basemapTheme === "warm-light"
+              ? "rgba(242, 241, 235, 0.9)"
+              : "rgba(17, 18, 17, 0.86)",
+          border:
+            basemapTheme === "warm-light"
+              ? "1px solid rgba(17, 18, 17, 0.18)"
+              : "1px solid rgba(242, 241, 235, 0.16)",
+          color:
+            basemapTheme === "warm-light" ? "#343631" : "var(--tts-muted-grey)",
+          fontFamily: "var(--tts-font-mono)",
+          fontSize: "0.64rem",
+          letterSpacing: "0.03em",
+          pointerEvents: "auto",
+        }}
+      >
+        {useOnlineOsm ? (
+          <>
+            &copy;{" "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: "inherit", textDecoration: "underline" }}
+            >
+              OpenStreetMap
+            </a>{" "}
+            contributors &middot; OpenFreeMap &middot; Synthetic operational
+            overlay (not snapped to OSM roads)
+          </>
+        ) : (
+          "Bundled offline vector base · Synthetic operational overlay"
+        )}
+      </div>
 
       {/* Projected Contextual Cartographic Labels (100% Offline, synchronized to MapLibre camera) */}
       {projectedLabels.length > 0 ? (

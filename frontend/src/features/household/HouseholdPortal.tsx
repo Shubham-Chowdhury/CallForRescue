@@ -11,7 +11,7 @@ import {
   Volume2,
   WifiOff,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
 import {
   LifecycleStatusBadge,
@@ -21,6 +21,11 @@ import {
   getScenarioTopology,
   resolveRoutePolyline,
 } from "../../fixtures/scenarioTopologies";
+import {
+  isWebGLSupported,
+  MapLibreVectorCanvas,
+  type GeoJsonFeatureCollection,
+} from "../operations-map/MapLibreVectorCanvas";
 import {
   evaluateHouseholdGuidanceEligibility,
   isRecordExpired,
@@ -113,6 +118,12 @@ export function HouseholdPortal({
     string | null
   >(null);
   const [now, setNow] = useState<Date>(() => new Date());
+  const [useMapLibrePreview, setUseMapLibrePreview] = useState<boolean>(() =>
+    isWebGLSupported()
+  );
+  const handlePreviewWebGLFallback = useCallback(() => {
+    setUseMapLibrePreview(false);
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 15_000);
@@ -230,6 +241,75 @@ export function HouseholdPortal({
         id: seg.segment_id,
         points: seg.exact_coordinates.map(project).map((p) => p.join(",")).join(" "),
       }));
+      const zoneNode = topology.zones.find((z) => z.zone_id === route.zone_id);
+      const shelterNode = topology.shelters.find(
+        (s) => s.shelter_id === route.destination_shelter_id
+      );
+      const mapGeoJson: {
+        bounds: typeof topology.bounds;
+        zonesGeoJson: GeoJsonFeatureCollection;
+        roadsGeoJson: GeoJsonFeatureCollection;
+        routesGeoJson: GeoJsonFeatureCollection;
+        hazardsGeoJson: GeoJsonFeatureCollection;
+        sheltersGeoJson: GeoJsonFeatureCollection;
+        contextGeoJson?: GeoJsonFeatureCollection;
+      } = {
+        bounds: topology.bounds,
+        zonesGeoJson: {
+          type: "FeatureCollection",
+          features: zoneNode
+            ? [
+                {
+                  type: "Feature",
+                  geometry: { type: "Point", coordinates: zoneNode.centroid },
+                  properties: { id: zoneNode.zone_id, infeasible: false },
+                },
+              ]
+            : [],
+        },
+        roadsGeoJson: {
+          type: "FeatureCollection",
+          features: topology.road_segments.map((seg) => ({
+            type: "Feature",
+            geometry: {
+              type: "LineString",
+              coordinates: seg.exact_coordinates,
+            },
+            properties: {
+              id: seg.segment_id,
+              blocked: seg.status === "CLOSED" || seg.status === "FLOODED",
+              scheduled: false,
+            },
+          })),
+        },
+        routesGeoJson: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: { type: "LineString", coordinates: rawCoords },
+              properties: { id: route.route_id, primary: true, available: true },
+            },
+          ],
+        },
+        hazardsGeoJson: { type: "FeatureCollection", features: [] },
+        sheltersGeoJson: {
+          type: "FeatureCollection",
+          features: shelterNode
+            ? [
+                {
+                  type: "Feature",
+                  geometry: { type: "Point", coordinates: shelterNode.coordinates },
+                  properties: {
+                    id: shelterNode.shelter_id,
+                    utilization_pct: 50,
+                  },
+                },
+              ]
+            : [],
+        },
+        contextGeoJson: topology.context_geojson,
+      };
       return {
         isMapped: true,
         bgRoads,
@@ -237,6 +317,7 @@ export function HouseholdPortal({
         polyline: routePts.map((p) => p.join(",")).join(" "),
         start: routePts[0],
         end: routePts[routePts.length - 1],
+        mapGeoJson,
       };
     }
 
@@ -254,6 +335,7 @@ export function HouseholdPortal({
       polyline: fallbackPts.map((p) => p.join(",")).join(" "),
       start: fallbackPts[0],
       end: fallbackPts[fallbackPts.length - 1],
+      mapGeoJson: null,
     };
   }, [eligibility]);
 
@@ -549,9 +631,25 @@ export function HouseholdPortal({
               </div>
             </div>
 
-            {/* Light-Mode Cartographic Corridor Preview (Derived from Approved Plan Only) */}
+            {/* Light-Mode Cartographic Corridor Preview (OpenFreeMap Warm-Light + Offline Fallback) */}
             {routeVisual ? (
               <div className="tts-citizen-route-map">
+                {useMapLibrePreview && routeVisual.mapGeoJson ? (
+                  <MapLibreVectorCanvas
+                    bounds={routeVisual.mapGeoJson.bounds}
+                    zonesGeoJson={routeVisual.mapGeoJson.zonesGeoJson}
+                    roadsGeoJson={routeVisual.mapGeoJson.roadsGeoJson}
+                    routesGeoJson={routeVisual.mapGeoJson.routesGeoJson}
+                    hazardsGeoJson={routeVisual.mapGeoJson.hazardsGeoJson}
+                    sheltersGeoJson={routeVisual.mapGeoJson.sheltersGeoJson}
+                    contextGeoJson={routeVisual.mapGeoJson.contextGeoJson}
+                    basemapTheme="warm-light"
+                    compactHeight={215}
+                    zoomScale={1}
+                    onWebGLUnsupported={handlePreviewWebGLFallback}
+                    ariaLabel={`Approved zone-level evacuation corridor from ${effectiveZoneId} to ${eligibility.assignedRoute?.destination_shelter_id ?? "shelter"}`}
+                  />
+                ) : (
                 <svg
                   viewBox="0 0 560 210"
                   style={{ width: "100%", height: "195px", display: "block" }}
@@ -655,6 +753,7 @@ export function HouseholdPortal({
                     {eligibility.assignedRoute?.destination_shelter_id ?? "SHELTER"}
                   </text>
                 </svg>
+                )}
 
                 <div
                   className="mono"

@@ -6,6 +6,18 @@
 
 ## Log Entries
 
+### 2026-12-01 — Final Cartographic Upgrade: OpenStreetMap / OpenFreeMap Vector Basemap (Developer C)
+- **Task IDs**: Final Cartographic Upgrade (`OpenFreeMap` + `MapLibre GL JS` Carbon & Warm-Light Basemaps)
+- **Scope**:
+  - Created `frontend/src/features/operations-map/osmVectorStyle.ts` with custom Swiss editorial Carbon (`#111211`, Graphite buildings `#20221F`, dark rivers `#090B0B`, muted grey local roads `#2C2F2A`, warm-grey major roads `#55544D`, minimal place labels) and Warm-Light (`#F2F1EB`) OpenFreeMap (`https://tiles.openfreemap.org/planet`) vector styles plus bundled offline fallback styles.
+  - Updated `frontend/src/features/operations-map/MapLibreVectorCanvas.tsx` and `frontend/src/features/household/HouseholdPortal.tsx`: rendered live OpenStreetMap vector basemap beneath CallForRescue's synthetic operational layers (never snapping synthetic routes onto OSM roads, zero bulk tile downloading, automatic offline/unreachable fallback to bundled vector base, persistent `© OpenStreetMap contributors · OpenFreeMap · Synthetic operational overlay` attribution) consistently across Command Centre, Operational Map, and Citizen mobile route previews.
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 4.60s (`dist/assets/index-Cepbf7gS.js`, `dist/assets/index-D1tjCWEh.css`, `dist/precache-manifest.json`)
+  - `npm run test:e2e` -> `2 passed (5.3s)`
+  - `npm run test:e2e:integrated` -> `3 passed (16.2s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), verifying live OpenFreeMap rendering across Command Centre (`1920x1080`, `1440x900`), Operational Map, and Citizen mobile (`390x844`), plus Session-1 offline reload with zero OSM tiles cached in Cache Storage.
+
 ### 2026-12-01 — Final Frontend Integration Sprint (`8bb187d` 27-Feature GeoJSON & Canonical `hackathon_demo_results.json`) (Developer C)
 - **Task IDs**: Final Frontend Integration Tasks 1–9 (`HO-PRD-011` resolved, `HO-PRD-010` updated for RC merge)
 - **Scope**:

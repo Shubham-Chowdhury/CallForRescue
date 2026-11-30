@@ -630,7 +630,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
 
     // Capture UI-01 screenshots at 1440x900, 1920x1080, Tablet (1024x768), and Mobile (390x844)
     await page.getByRole("button", { name: "Reset map view" }).click();
-    await page.waitForTimeout(450);
+    await page.waitForTimeout(1400);
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/ui01-desktop-recalculated-1440x900.png`,
       fullPage: false,
@@ -638,7 +638,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
 
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.getByRole("button", { name: "Reset map view" }).click();
-    await page.waitForTimeout(450);
+    await page.waitForTimeout(1200);
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/ui01-desktop-recalculated-1920x1080.png`,
       fullPage: false,
