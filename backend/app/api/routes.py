@@ -1,0 +1,150 @@
+"""FastAPI v1 endpoints owned by Product (`dev/product`)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Query, Request
+from tts_contracts import (
+    CANONICAL_SIMULATION_NOTICE,
+    EvacuationPlanResponse,
+    HealthResponse,
+    OfficialApprovalRequest,
+    OfficialApprovalResponse,
+    ProviderType,
+    SafetyVerificationReport,
+    ScenarioCatalogResponse,
+    ScenarioRunRequest,
+)
+
+from app.core import AppSettings
+from app.services import ScenarioOrchestrationService, compute_plan_digest
+
+from .auth import OfficialPrincipal, require_authorized_official
+from .dependencies import (
+    get_orchestration_service,
+    get_settings,
+    reject_prohibited_override_params,
+)
+
+router = APIRouter(dependencies=[Depends(reject_prohibited_override_params)])
+
+
+@router.get("/health", response_model=HealthResponse, tags=["health"])
+async def get_health(
+    request: Request,
+    settings: Annotated[AppSettings, Depends(get_settings)],
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> HealthResponse:
+    """Return service readiness, contract version, and prototype mode declaration."""
+    if settings.prototype_mode:
+        request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return HealthResponse(
+        status="ok",
+        service=settings.service_name,
+        version=settings.contract_version,
+        contract_version=settings.contract_version,
+        prototype_mode=settings.prototype_mode,
+        simulation_notice=CANONICAL_SIMULATION_NOTICE,
+        timestamp=datetime.now(UTC),
+    )
+
+
+@router.get("/scenarios", response_model=ScenarioCatalogResponse, tags=["scenarios"])
+async def list_scenarios(
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    provider_type: Annotated[ProviderType | None, Query()] = None,
+) -> ScenarioCatalogResponse:
+    """List available historical replay and synthetic simulation scenarios."""
+    catalog = orchestration.list_scenarios(provider_type=provider_type)
+    if any(item.is_simulated for item in catalog.scenarios) or catalog.total == 0:
+        request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return catalog
+
+
+@router.post("/scenarios/run", response_model=EvacuationPlanResponse, tags=["scenarios"])
+async def run_scenario(
+    request: Request,
+    payload: ScenarioRunRequest,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> EvacuationPlanResponse:
+    """Execute CHIEF analysis, deterministic engines, and AGT-07 safety verification."""
+    plan = orchestration.run_scenario(payload)
+    request.state.is_simulated = plan.is_simulated
+    request.state.execution_mode = orchestration.execution_mode
+    request.state.plan_digest = compute_plan_digest(plan)
+    return plan
+
+
+@router.get("/plans/{plan_id}", response_model=EvacuationPlanResponse, tags=["plans"])
+async def get_plan(
+    plan_id: str,
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> EvacuationPlanResponse:
+    """Retrieve a generated evacuation plan and its current lifecycle status."""
+    plan = orchestration.get_plan(plan_id)
+    request.state.is_simulated = plan.is_simulated
+    request.state.execution_mode = orchestration.execution_mode
+    request.state.plan_digest = compute_plan_digest(plan)
+    return plan
+
+
+@router.get(
+    "/plans/{plan_id}/safety",
+    response_model=SafetyVerificationReport,
+    tags=["plans"],
+)
+async def get_safety_report(
+    plan_id: str,
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> SafetyVerificationReport:
+    """Retrieve the standalone AGT-07 safety verification report for a plan."""
+    plan = orchestration.get_plan(plan_id)
+    request.state.is_simulated = plan.is_simulated
+    request.state.execution_mode = orchestration.execution_mode
+    return orchestration.get_safety_report(plan_id)
+
+
+@router.post(
+    "/plans/{plan_id}/approval",
+    response_model=OfficialApprovalResponse,
+    tags=["plans"],
+)
+async def submit_official_approval(
+    plan_id: str,
+    payload: OfficialApprovalRequest,
+    request: Request,
+    principal: Annotated[OfficialPrincipal, Depends(require_authorized_official)],
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
+) -> OfficialApprovalResponse:
+    """Record mandatory authorized human official APPROVE/REJECT decision."""
+    response = orchestration.submit_official_approval(
+        plan_id,
+        payload,
+        verified_official_id=principal.official_id,
+        verified_official_name=principal.official_name,
+        verified_official_role=principal.official_role,
+        expected_plan_digest=if_match,
+    )
+    request.state.is_simulated = response.is_simulated
+    request.state.execution_mode = orchestration.execution_mode
+    return response

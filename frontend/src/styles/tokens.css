@@ -1,0 +1,55 @@
+:root {
+  /* Surfaces */
+  --tts-bg-canvas: #f1f5f9;
+  --tts-bg-surface: #ffffff;
+  --tts-bg-subtle: #f8fafc;
+  --tts-bg-command: #0f172a;
+  --tts-bg-command-elevated: #1e293b;
+
+  /* Borders */
+  --tts-border-subtle: #cbd5e1;
+  --tts-border-strong: #94a3b8;
+
+  /* Text */
+  --tts-text-primary: #0f172a;
+  --tts-text-secondary: #334155;
+  --tts-text-muted: #475569;
+  --tts-text-on-dark: #f8fafc;
+
+  /* Operational Semantics (never color alone; always paired with icon + text) */
+  --tts-critical: #b91c1c;
+  --tts-critical-bg: #fef2f2;
+  --tts-critical-border: #fecaca;
+
+  --tts-warning: #b45309;
+  --tts-warning-bg: #fffbeb;
+  --tts-warning-border: #fcd34d;
+
+  --tts-verified: #0f766e;
+  --tts-verified-bg: #f0fdfa;
+  --tts-verified-border: #99f6e4;
+
+  --tts-info: #1d4ed8;
+  --tts-info-bg: #eff6ff;
+  --tts-info-border: #bfdbfe;
+
+  /* Typography */
+  --tts-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Noto Sans Bengali", "Noto Sans Devanagari", sans-serif;
+  --tts-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+
+  /* Radii & Spacing */
+  --tts-radius-sm: 4px;
+  --tts-radius-md: 8px;
+  --tts-radius-lg: 10px;
+  --tts-space-1: 0.25rem;
+  --tts-space-2: 0.5rem;
+  --tts-space-3: 0.75rem;
+  --tts-space-4: 1rem;
+  --tts-space-5: 1.25rem;
+  --tts-space-6: 1.5rem;
+
+  /* Focus */
+  --tts-focus-ring: 0 0 0 3px rgba(29, 78, 216, 0.35);
+}

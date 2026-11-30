@@ -6,6 +6,97 @@
 
 ## Log Entries
 
+### 2026-11-30 — Prompt 03: Architect Review Corrections & Integration Readiness (Developer C)
+- **Task IDs**: Prompt 03 Corrections (`PRD-102`, `PRD-301`, `PRD-302`, Offline PWA, `HO-PRD-005`)
+- **Scope**:
+  - `backend/app/core/{config,middleware}.py`, `backend/app/services/orchestration_service.py`, `backend/app/api/routes.py`, `backend/tests/api/test_orchestration_and_approval.py`: Removed hardcoded `DEFAULT_PROTOTYPE_OFFICIAL_TOKENS`, required mandatory `If-Match` `plan_digest` (`409 STALE_OR_EXPIRED_PLAN`), derived `OfficialApprovalRecord` fields from authenticated `OfficialPrincipal`, and exposed `X-Plan-Digest`.
+  - `frontend/src/offline/indexedDbStore.ts`, `frontend/src/features/household/HouseholdPortal.tsx`: Implemented `evaluateHouseholdGuidanceEligibility` (7 checks, no `zone_id` route fallback, no silent fallback to invalidated/superseded cache, explicit `ZONE-LEVEL ASSIGNMENT`, version-bound comms gating), integrity hashes, `invalidated_plans` store, and PII guard.
+  - `frontend/src/features/operations-map/OperationalMap.tsx`, `frontend/src/{types/commandCenter,fixtures/districtMapFixture}.ts`: Added `Critical Infrastructure` & `Fallback Routes` (all 12 layers), keyboard navigation, and live-mode `GEOGRAPHIC LAYERS UNAVAILABLE` isolation.
+  - `frontend/src/services/sseClient.ts`, `frontend/src/features/chief-console/ChiefConsole.tsx`: Added runtime SSE schema validation, `execution_id` isolation, conflicting sequence detection, bounded buffering, `plan_invalidated` handling, and `streamIntegrity` alerts.
+  - `frontend/src/features/approvals/SafetyAndApprovalCentre.tsx`, `frontend/src/services/{apiClient,httpApiClient,mockApiClient}.ts`: Removed pre-populated privileged credentials from integrated mode, wired `X-Plan-Digest` / `X-TTS-Execution-Mode` tracking, and refreshed authoritative plan state after every approval attempt.
+  - `frontend/vite.config.ts`, `frontend/public/sw.js`, `frontend/src/{App,features/command-center/ScenarioLauncher,components/SimulationDisclaimerBanner,layouts/AppShell}.tsx`: Added build-time `precache-manifest.json`, v2 SW security rules, 3-way execution mode banner, honest offline report queuing, and 3 demo presets.
+  - `docs/handoffs/HANDOFF_PRODUCT.md`: Logged `HO-PRD-005` for Developer A / Shared Contracts coordination.
+- **API / Mock Status**: Integrated `/api/v1` fails closed (`401`) without `TTS_OFFICIAL_TOKENS_JSON`; live backend currently runs `fixture_backed` until `INT-202` delivers `chief_orchestrated`. Frontend mock mode remains explicitly isolated and labeled `FRONTEND FIXTURE MOCK`.
+- **Verification**:
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `.\.venv\Scripts\pytest backend/tests` -> `26 passed, 1 warning in 1.31s`
+  - `.\.venv\Scripts\ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` test files, `19 passed (19)` tests
+  - `npm run build` -> Built cleanly + emitted `dist/precache-manifest.json` (`tts-v3-shell-v2`)
+
+### 2026-11-30 — Phase 02/03: PRD-301, PRD-302, Household, Field Ops & Offline PWA (Developer C)
+- **Task IDs**: `PRD-301` (fixture-backed), `PRD-302` (fixture-backed + SSE ready), Offline PWA & Household/Field Portals
+- **Scope**:
+  - `frontend/src/types/commandCenter.ts`, `frontend/src/fixtures/districtMapFixture.ts`: Documented synthetic GeoJSON district/village/river/flood/road/household/shelter/livestock/events/comms/benchmark fixture (`SYNTH-DISTRICT-BAY-HARBOR-01`).
+  - `frontend/src/features/operations-map/OperationalMap.tsx`: 12-layer interactive GeoJSON vector map with zoom/reset, search, scenario forecast timeline (`T+0`..`T+120m`), legend, and Shelter/Household/Zone/Segment detail drawers.
+  - `frontend/src/features/{command-center/OperationsOverview,evacuation/EvacuationView,shelters/SheltersLivestockView,events/EventsCommsAnalyticsView}.tsx`: Dynamic KPIs, `T_safety` vs `T_impact` visualization, calculation receipt inspector, searchable household registry, shelter capacity & livestock conflict views, EN/AS/BRX drafts, and benchmark comparison.
+  - `frontend/src/features/chief-console/ChiefConsole.tsx`, `frontend/src/services/sseClient.ts`: 8-agent/5-division interactive hierarchy, tool evidence, receipts, and sequence-ordered/deduplicated/resyncing SSE processor.
+  - `frontend/src/features/approvals/SafetyAndApprovalCentre.tsx`, `frontend/src/services/{apiClient,httpApiClient,mockApiClient}.ts`: Independent Safety Gate (`SAFE-01`..`SAFE-06`) + authenticated official approval form (`X-Official-Token`, `If-Match`, disabled controls when blocked/expired).
+  - `frontend/src/features/{household/HouseholdPortal,volunteer/FieldOpsPortal}.tsx`, `frontend/public/{sw.js,manifest.webmanifest}`, `frontend/src/offline/{indexedDbStore,serviceWorkerRegistration}.ts`: Offline PWA shell, approved-only plan caching, public village packs (no PII), expired-plan blocking, and idempotent offline report queuing.
+  - `frontend/src/test/{App.test.tsx,commandCenterViews.test.tsx,offlineAndSse.test.tsx,mockApiClient.test.ts}`: Added comprehensive Vitest coverage.
+- **API / Mock Status**: Operational map, directories, comms drafts, benchmarks, and CHIEF traces currently run against `FixtureMockApiClient` and `SYNTHETIC_DISTRICT_MAP_FIXTURE` with visible fixture labels; real `/api/v1` endpoints work via `FetchTimeToSafetyApiClient` for Phase 01 routes, while `PRD-201` awaits `INT-202`.
+- **Verification**:
+  - `npm run typecheck` (`tsc --noEmit`) -> Passed (`0` errors)
+  - `npm run lint` (`eslint src`) -> Passed (`0` errors)
+  - `npm test` (`vitest run`) -> `6 passed (6)` test files, `18 passed (18)` tests
+
+### 2026-11-30 — Phase 02 Part 1: Independent Code Review Corrections & Handoffs (Developer C)
+- **Task IDs**: `PRD-102` Hardening (Findings 1–6)
+- **Scope**:
+  - `backend/app/api/auth.py`: Added `require_authorized_official` (`Authorization: Bearer` / `X-Official-Token` via `hmac.compare_digest`), verifying `can_approve` and `AUTHORIZED_APPROVAL_ROLES`, plus `OFFICIAL_IDENTITY_MISMATCH` (`403`) when payload `official_id`/`official_role` disagrees with authenticated principal.
+  - `backend/app/services/plan_repository.py`: Added `PlanRepositoryPort`, `InMemoryPlanRepository`, and `SqlitePlanRepository` (`BEGIN IMMEDIATE` WAL-mode atomic transitions).
+  - `backend/app/services/orchestration_service.py`: Enforced single critical-section atomic transitions, `plan_max_age_minutes` freshness + `If-Match` digest verification (`409 STALE_OR_EXPIRED_PLAN`), and `execution_mode` (`fixture_backed` vs `chief_orchestrated`).
+  - `backend/app/core/{config,errors,middleware}.py`, `backend/app/api/routes.py`, `backend/app/main.py`: Added `X-TTS-Execution-Mode` header and new security/freshness error envelopes.
+  - `backend/tests/api/test_orchestration_and_approval.py`: Added regression tests for `401` missing/invalid credentials, `403` forbidden role, `403` identity spoofing, 6-thread concurrent approval race condition, `409` stale/expired plans, and `409` safety gate blocks.
+  - `docs/handoffs/HANDOFF_PRODUCT.md`: Logged `HO-PRD-002` (manifest approval for MapLibre/jsdom/Playwright/PWA), `HO-PRD-003` (`world_state_version` + `expires_at` contract addition), and `HO-PRD-004` (persistent storage + auth coordination with Developer A).
+- **Verification**:
+  - `.\.venv\Scripts\pytest backend/tests` -> `25 passed, 1 warning in 1.44s`
+  - `.\.venv\Scripts\ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+
+### 2026-11-30 — Phase 01: PRD-103 Frontend Shell, Design System & Scenario Launcher (Developer C)
+- **Task IDs**: `PRD-103`
+- **Scope**:
+  - `docs/design/DESIGN_SYSTEM.md`, `frontend/src/styles/{tokens,global}.css`: Operational color tokens (teal for verified, amber for warnings/prototype, red for critical/blocked; zero green route safety claims), tabular numeric precision, reduced-motion, and Assamese/Bodo Unicode font support.
+  - `frontend/src/services/httpApiClient.ts`: `FetchTimeToSafetyApiClient` implementing `TimeToSafetyApiClient` with timeout/AbortSignal and `ErrorResponse` normalization.
+  - `frontend/src/services/mockApiClient.ts`: Isolated `FixtureMockApiClient` backed by `fixtures/api/*.sample.json`, preserving `409 SAFETY_GATE_BLOCKED` / `409 PLAN_ALREADY_FINALIZED` rules.
+  - `frontend/src/components/{SimulationDisclaimerBanner,StatusBadge,StatePanels}.tsx`, `frontend/src/layouts/AppShell.tsx`, `frontend/src/features/{command-center,household,volunteer}/*.tsx`, `frontend/src/{App,main,vite-env.d}.tsx`.
+  - `frontend/src/test/{mockApiClient.test.ts,httpApiClient.test.ts,App.test.tsx}`: Unit, API normalization, and SSR markup tests.
+- **API / Mock Status**: UI defaults to `FixtureMockApiClient` (`FIXTURE MOCK ADAPTER` visibly indicated in the persistent banner) and supports switching to live `/api/v1` via `FetchTimeToSafetyApiClient`.
+- **Verification**:
+  - `npm run typecheck` (`tsc --noEmit`) -> Passed (`0` errors)
+  - `npm run lint` (`eslint src`) -> Passed (`0` errors)
+  - `npm test` (`vitest run`) -> `4 passed (4)` test files, `10 passed (10)` tests
+  - `npm run build` (`tsc -b && vite build`) -> Built cleanly (`dist/assets/index-CEkyBDc4.js`, `dist/assets/index-BHyJSojl.css`)
+
+### 2026-11-30 — Phase 01: PRD-102 ScenarioOrchestrationService & Official Approval Endpoints (Developer C)
+- **Task IDs**: `PRD-102`
+- **Scope**:
+  - `backend/app/services/orchestration_service.py`: `ScenarioOrchestrationService` implementing `ScenarioOrchestrationPort` with optional delegate injection, thread-safe in-memory plan store, SHA-256 `plan_digest` calculation, and non-overridable approval state machine.
+  - `backend/app/api/{dependencies,routes}.py`, `backend/app/main.py`: Added `POST /api/v1/scenarios/run`, `GET /api/v1/plans/{plan_id}`, `GET /api/v1/plans/{plan_id}/safety`, and `POST /api/v1/plans/{plan_id}/approval`.
+  - `backend/tests/api/test_orchestration_and_approval.py`: Verified JSON Schema alignment, `409 SAFETY_GATE_BLOCKED`, `409 PLAN_ALREADY_FINALIZED`, `APPROVE`/`REJECT` transitions, prohibited override rejection, and port delegation.
+- **API / Mock Status**: In Phase 01 (before `INT-202` is delivered), `ScenarioOrchestrationService` defaults to canonical fixtures (`fixtures/api/evacuation_plan_response.sample.json` and `safety_blocked_plan_response.sample.json`) unless an external `ScenarioOrchestrationPort` is injected into `create_app(...)`.
+- **Verification**:
+  - `.\.venv\Scripts\pytest backend/tests` -> `22 passed, 1 warning in 0.66s`
+  - `.\.venv\Scripts\ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+
+### 2026-11-30 — Phase 01: PRD-101 FastAPI Core, Health & Catalog Routes (Developer C)
+- **Task IDs**: `PRD-101`
+- **Scope**:
+  - `backend/app/core/config.py`: `AppSettings` (`BaseSettings`) with `TTS_` env loading, CORS list parsing, and prototype publish guard.
+  - `backend/app/core/errors.py`: `TTSApplicationError` hierarchy (`ScenarioNotFoundError`, `PlanNotFoundError`, `SafetyGateBlockedError`, `PlanAlreadyFinalizedError`, `InvalidPlanStateError`, `ProhibitedOverrideError`) and FastAPI handlers returning canonical `ErrorResponse`.
+  - `backend/app/core/middleware.py`: CORS + `X-TTS-Contract-Version`, `X-Request-Id`, and `X-TTS-Simulation-Mode` headers.
+  - `backend/app/services/fixture_catalog.py`, `backend/app/api/{dependencies,routes}.py`, `backend/app/main.py`: `create_app`, `GET /api/v1/health`, `GET /api/v1/scenarios` with override-flag rejection.
+  - `backend/tests/api/test_health_and_catalog.py`: JSON Schema + Pydantic contract tests against `contracts/json_schema/` and `fixtures/api/`.
+- **API / Mock Status**: `/api/v1/health` is live; `/api/v1/scenarios` uses `FixtureCatalogRepository` (`fixtures/api/scenario_catalog_response.sample.json`) unless a `ScenarioOrchestrationPort` is injected.
+- **Verification**:
+  - `.\.venv\Scripts\pytest backend/tests` -> `15 passed, 1 warning in 0.49s`
+  - `.\.venv\Scripts\ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+
 ### 2026-11-30 — Phase 00 Foundation Setup (Founding Architect)
 - **Task IDs**: `P0-001`..`P0-007`
 - **Scope**: Created Product track directory structure (`backend/app/{core,api,services,main.py}`, `backend/tests/api/`, `frontend/`), `ScenarioOrchestrationPort`, typed `apiClient.ts`, `contracts.ts`, progress tracker, and handoff log.

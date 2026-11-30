@@ -1,0 +1,359 @@
+import { Calculator, Clock, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { EmptyState } from "../../components/StatePanels";
+import { LifecycleStatusBadge, ZoneStatusBadge } from "../../components/StatusBadge";
+import type {
+  DerivedHouseholdPlanRow,
+  DistrictMapDataset,
+} from "../../types/commandCenter";
+import type { EvacuationPlanResponse } from "../../types/contracts";
+
+export interface EvacuationViewProps {
+  dataset: DistrictMapDataset;
+  activePlan: EvacuationPlanResponse | null;
+  isPlanExpired: boolean;
+}
+
+/**
+ * Evacuation Management View (`PRD-301`):
+ * - Time-to-Safety vs Time-to-Impact comparison bars (`ENG-03`)
+ * - Calculation Receipt Inspector (`ENG-01`..`ENG-04`)
+ * - Searchable/filterable Household Registry (no local deadline calculation)
+ */
+export function EvacuationView({
+  dataset,
+  activePlan,
+  isPlanExpired,
+}: EvacuationViewProps) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
+
+  const rows: DerivedHouseholdPlanRow[] = useMemo(() => {
+    return dataset.households.map((household) => {
+      const tts = activePlan?.zone_tts_results.find(
+        (item) => item.zone_id === household.zone_id
+      );
+      const route = activePlan?.route_assessments.find(
+        (item) =>
+          item.route_id === tts?.recommended_route_id ||
+          item.zone_id === household.zone_id
+      );
+      const allocation = activePlan?.shelter_allocations.find(
+        (item) => item.zone_id === household.zone_id
+      );
+
+      let planState: DerivedHouseholdPlanRow["plan_state_label"] = "UNKNOWN";
+      if (!activePlan || !tts) {
+        planState = "UNKNOWN";
+      } else if (isPlanExpired) {
+        planState = "EXPIRED";
+      } else if (activePlan.lifecycle_status === "SAFETY_CHECK_BLOCKED") {
+        planState = "BLOCKED";
+      } else if (
+        tts.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
+        route?.is_available === false
+      ) {
+        planState = "INFEASIBLE";
+      } else if (activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION") {
+        planState = "APPROVED";
+      } else {
+        planState = "PENDING_APPROVAL";
+      }
+
+      return {
+        household,
+        assigned_shelter_id:
+          allocation?.shelter_id ?? route?.destination_shelter_id ?? null,
+        route_id: route?.route_id ?? tts?.recommended_route_id ?? null,
+        route_feasible: route ? route.is_available : null,
+        estimated_travel_minutes: route ? route.estimated_transit_minutes : null,
+        preparation_margin_minutes: tts ? tts.safety_margin_minutes : null,
+        evacuation_status: tts ? tts.evacuation_status : "UNKNOWN",
+        plan_state_label: planState,
+        calculation_ref: tts?.calculation_ref ?? null,
+      };
+    });
+  }, [dataset.households, activePlan, isPlanExpired]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return rows.filter((row) => {
+      const matchesSearch =
+        !q ||
+        row.household.household_id.toLowerCase().includes(q) ||
+        row.household.village_name.toLowerCase().includes(q) ||
+        row.household.zone_id.toLowerCase().includes(q);
+      const matchesStatus =
+        statusFilter === "ALL" || row.plan_state_label === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [rows, searchTerm, statusFilter]);
+
+  const selectedReceipt = activePlan?.engine_receipts.find(
+    (r) => r.engine_run_id === selectedReceiptId
+  );
+
+  return (
+    <div className="tts-stack">
+      {/* T_safety vs T_impact Visualization + Receipt Inspector */}
+      <section className="tts-panel tts-stack" aria-label="Time-to-Safety comparison">
+        <div className="tts-panel__header">
+          <h2 className="tts-panel__title">
+            <Clock size={18} aria-hidden="true" />
+            Time-to-Safety vs Time-to-Impact (`ENG-03`)
+          </h2>
+          {activePlan ? (
+            <LifecycleStatusBadge status={activePlan.lifecycle_status} />
+          ) : null}
+        </div>
+
+        {!activePlan ? (
+          <EmptyState
+            title="No engine run loaded"
+            description="Launch a scenario to inspect deterministic Time-to-Safety breakdowns and calculation receipts."
+          />
+        ) : (
+          <div className="tts-stack">
+            {activePlan.zone_tts_results.map((zone) => {
+              const maxMin = Math.max(
+                zone.time_to_impact_minutes,
+                zone.time_to_safety_minutes,
+                100
+              );
+              const ttsPct = Math.min(100, (zone.time_to_safety_minutes / maxMin) * 100);
+              const impactPct = Math.min(
+                100,
+                (zone.time_to_impact_minutes / maxMin) * 100
+              );
+              return (
+                <div
+                  key={zone.zone_id}
+                  style={{
+                    padding: "0.7rem",
+                    border: "1px solid var(--tts-border-subtle)",
+                    borderRadius: "var(--tts-radius-sm)",
+                    background: "var(--tts-bg-subtle)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: "0.5rem",
+                      marginBottom: "0.4rem",
+                    }}
+                  >
+                    <span>
+                      <strong className="mono">{zone.zone_id}</strong> &middot;{" "}
+                      <span className="tabular">
+                        Margin:{" "}
+                        <strong>
+                          {zone.safety_margin_minutes >= 0 ? "+" : ""}
+                          {zone.safety_margin_minutes.toFixed(1)} min
+                        </strong>
+                      </span>
+                    </span>
+                    <div style={{ display: "flex", gap: "0.45rem", alignItems: "center" }}>
+                      <ZoneStatusBadge status={zone.evacuation_status} />
+                      <button
+                        type="button"
+                        className="tts-btn-secondary mono"
+                        onClick={() => setSelectedReceiptId(zone.calculation_ref)}
+                      >
+                        <Calculator size={13} aria-hidden="true" />
+                        {zone.calculation_ref}
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ display: "grid", gap: "0.3rem", fontSize: "0.78rem" }}>
+                    <div>
+                      <span>
+                        T_safety ({zone.time_to_safety_minutes}m = mob{" "}
+                        {zone.mobilization_minutes} + clr {zone.clearance_minutes} +
+                        tr {zone.transit_minutes} + buf {zone.safety_buffer_minutes})
+                      </span>
+                      <div
+                        style={{
+                          height: "8px",
+                          background: "#e2e8f0",
+                          borderRadius: "4px",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${ttsPct}%`,
+                            height: "100%",
+                            background:
+                              zone.safety_margin_minutes < 0 ? "#b91c1c" : "#1d4ed8",
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <span>T_impact ({zone.time_to_impact_minutes}m)</span>
+                      <div
+                        style={{
+                          height: "8px",
+                          background: "#e2e8f0",
+                          borderRadius: "4px",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${impactPct}%`,
+                            height: "100%",
+                            background: "#b45309",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {selectedReceipt ? (
+              <div className="tts-callout" role="region" aria-label="Calculation receipt inspector">
+                <strong>
+                  Calculation Receipt Inspector &mdash;{" "}
+                  <span className="mono">{selectedReceipt.engine_run_id}</span>
+                </strong>
+                <div className="mono" style={{ fontSize: "0.8rem", marginTop: "0.3rem" }}>
+                  Engine: {selectedReceipt.engine_id} (v{selectedReceipt.engine_version})
+                  &middot; Deterministic: {String(selectedReceipt.deterministic)}
+                  &middot; Computed: {selectedReceipt.computed_at}
+                  &middot; Input Digest: {selectedReceipt.input_digest}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </section>
+
+      {/* Household Evacuation Registry */}
+      <section className="tts-panel tts-stack" aria-label="Household evacuation registry">
+        <div className="tts-panel__header">
+          <h2 className="tts-panel__title">Household Evacuation Registry</h2>
+          <span className="tts-badge tts-badge--warning">
+            SYNTHETIC DIRECTORY + ENGINE LINEAGE
+          </span>
+        </div>
+
+        <div className="tts-form-row">
+          <div className="tts-form-group">
+            <label className="tts-label" htmlFor="hh-search-input">
+              <Search size={13} aria-hidden="true" /> Search Household or Village
+            </label>
+            <input
+              id="hh-search-input"
+              className="tts-input"
+              type="search"
+              placeholder="HH-BAY-101, Sonapur Char..."
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+            />
+          </div>
+
+          <div className="tts-form-group">
+            <label className="tts-label" htmlFor="hh-status-filter">
+              Plan Feasibility / State Filter
+            </label>
+            <select
+              id="hh-status-filter"
+              className="tts-select"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option value="ALL">All States</option>
+              <option value="PENDING_APPROVAL">Pending Approval</option>
+              <option value="APPROVED">Approved</option>
+              <option value="BLOCKED">Safety Blocked</option>
+              <option value="INFEASIBLE">Infeasible</option>
+              <option value="EXPIRED">Expired</option>
+              <option value="UNKNOWN">Unknown</option>
+            </select>
+          </div>
+        </div>
+
+        {filteredRows.length === 0 ? (
+          <EmptyState
+            title="No matching households"
+            description="Adjust your search query or state filter to view registered households."
+          />
+        ) : (
+          <div className="tts-table-wrap">
+            <table className="tts-table">
+              <thead>
+                <tr>
+                  <th>Household</th>
+                  <th>Village / Zone</th>
+                  <th>Size</th>
+                  <th>Assistance</th>
+                  <th>Shelter</th>
+                  <th>Route / Transit</th>
+                  <th>Prep Margin</th>
+                  <th>State</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRows.map((row) => (
+                  <tr key={row.household.household_id}>
+                    <td className="mono">{row.household.household_id}</td>
+                    <td>
+                      {row.household.village_name}
+                      <div className="mono" style={{ fontSize: "0.74rem" }}>
+                        {row.household.zone_id}
+                      </div>
+                    </td>
+                    <td className="tabular">{row.household.member_count}</td>
+                    <td>
+                      {row.household.assistance_requirements.length > 0
+                        ? row.household.assistance_requirements.join(", ")
+                        : "None"}
+                    </td>
+                    <td className="mono">{row.assigned_shelter_id ?? "UNASSIGNED"}</td>
+                    <td className="tabular">
+                      {row.route_id ? (
+                        <>
+                          <span className="mono">{row.route_id}</span> (
+                          {row.route_feasible ? "OPEN" : "BLOCKED"},{" "}
+                          {row.estimated_travel_minutes}m)
+                        </>
+                      ) : (
+                        "UNKNOWN"
+                      )}
+                    </td>
+                    <td className="tabular">
+                      {row.preparation_margin_minutes !== null
+                        ? `${row.preparation_margin_minutes.toFixed(1)} min`
+                        : "UNKNOWN"}
+                    </td>
+                    <td>
+                      <span
+                        className={`tts-badge ${
+                          row.plan_state_label === "APPROVED"
+                            ? "tts-badge--verified"
+                            : row.plan_state_label === "PENDING_APPROVAL"
+                            ? "tts-badge--warning"
+                            : row.plan_state_label === "UNKNOWN"
+                            ? "tts-badge--neutral"
+                            : "tts-badge--critical"
+                        }`}
+                      >
+                        {row.plan_state_label}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

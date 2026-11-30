@@ -9,18 +9,36 @@ import type {
   ScenarioRunRequest,
 } from "../types/contracts";
 
+export interface ApprovalRequestOptions {
+  officialToken?: string;
+  expectedPlanDigest?: string;
+  signal?: AbortSignal;
+}
+
 /**
  * Stable API client interface matching `docs/API_CONTRACTS.md` (`/api/v1`).
- * Concrete fetch implementation and React query bindings belong to Phase 01+ (`PRD-103`).
  */
 export interface TimeToSafetyApiClient {
-  getHealth(): Promise<HealthResponse>;
-  listScenarios(providerType?: ProviderType): Promise<ScenarioCatalogResponse>;
-  runScenario(payload: ScenarioRunRequest): Promise<EvacuationPlanResponse>;
-  getPlan(planId: string): Promise<EvacuationPlanResponse>;
-  getSafetyReport(planId: string): Promise<SafetyVerificationReport>;
+  getHealth(signal?: AbortSignal): Promise<HealthResponse>;
+  listScenarios(
+    providerType?: ProviderType,
+    signal?: AbortSignal
+  ): Promise<ScenarioCatalogResponse>;
+  runScenario(
+    payload: ScenarioRunRequest,
+    signal?: AbortSignal
+  ): Promise<EvacuationPlanResponse>;
+  getPlan(
+    planId: string,
+    signal?: AbortSignal
+  ): Promise<EvacuationPlanResponse>;
+  getSafetyReport(
+    planId: string,
+    signal?: AbortSignal
+  ): Promise<SafetyVerificationReport>;
   submitOfficialApproval(
     planId: string,
-    payload: OfficialApprovalRequest
+    payload: OfficialApprovalRequest,
+    options?: ApprovalRequestOptions
   ): Promise<OfficialApprovalResponse>;
 }
