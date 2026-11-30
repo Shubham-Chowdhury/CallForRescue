@@ -454,6 +454,9 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page.getByRole("button", { name: "3. Safety Gate Rejected" }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
     await expect(
+      page.getByRole("region", { name: "Evacuation plan preview" })
+    ).toContainText("flash-flood-sim-02");
+    await expect(
       page.getByText("SHELTER IN PLACE REQUIRED").first()
     ).toBeVisible();
     await page.getByRole("button", { name: "Operational Map" }).click();
