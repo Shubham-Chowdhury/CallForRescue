@@ -23,11 +23,17 @@ export interface ScenarioLauncherProps {
   onChangeSafetyBufferMinutes: (value: number) => void;
   blockedSegments: string[];
   onToggleBlockedSegment: (segmentId: string) => void;
+  segmentClosureTimes?: Record<string, number>;
+  onChangeSegmentClosureTime?: (
+    segmentId: string,
+    closureMinutes: number | null
+  ) => void;
   onApplyDemoPreset?: (preset: {
     scenarioId: string;
     severityMultiplier: number;
     safetyBufferMinutes?: number;
     blockedSegments: string[];
+    segmentClosureTimes?: Record<string, number>;
   }) => void;
   isLoadingCatalog: boolean;
   isRunningScenario: boolean;
@@ -53,6 +59,8 @@ export function ScenarioLauncher({
   onChangeSafetyBufferMinutes,
   blockedSegments,
   onToggleBlockedSegment,
+  segmentClosureTimes = {},
+  onChangeSegmentClosureTime,
   onApplyDemoPreset,
   isLoadingCatalog,
   isRunningScenario,
@@ -70,11 +78,21 @@ export function ScenarioLauncher({
   const usesIntegratedCatalog = scenarios.some(
     (s) => s.scenario_id === "coastal-cyclone-hist-01"
   );
+  const hasDemoV3Scenario = scenarios.some(
+    (s) => s.scenario_id === "coastal-cyclone-demo-v3"
+  );
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedScenario) {
       return;
+    }
+    const sanitizedClosures: Record<string, number> = {};
+    for (const segId of toggleableSegments) {
+      const val = segmentClosureTimes[segId];
+      if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+        sanitizedClosures[segId] = val;
+      }
     }
     onLaunchScenario({
       scenario_id: selectedScenario.scenario_id,
@@ -82,6 +100,9 @@ export function ScenarioLauncher({
       requested_by: requestedBy.trim() || "eoc-analyst-01",
       severity_multiplier: severityMultiplier,
       blocked_road_segment_ids: blockedSegments,
+      ...(Object.keys(sanitizedClosures).length > 0
+        ? { segment_closure_times: sanitizedClosures }
+        : {}),
       safety_buffer_minutes: safetyBufferMinutes,
     });
   };
@@ -180,6 +201,40 @@ export function ScenarioLauncher({
             >
               3. Safety Gate Rejected
             </button>
+            {hasDemoV3Scenario ? (
+              <>
+                <button
+                  type="button"
+                  className="tts-chip"
+                  onClick={() =>
+                    onApplyDemoPreset({
+                      scenarioId: "coastal-cyclone-demo-v3",
+                      severityMultiplier: 1.0,
+                      safetyBufferMinutes: 10,
+                      blockedSegments: [],
+                      segmentClosureTimes: {},
+                    })
+                  }
+                >
+                  Demo V3: Baseline (No Closures)
+                </button>
+                <button
+                  type="button"
+                  className="tts-chip"
+                  onClick={() =>
+                    onApplyDemoPreset({
+                      scenarioId: "coastal-cyclone-demo-v3",
+                      severityMultiplier: 1.0,
+                      safetyBufferMinutes: 10,
+                      blockedSegments: ["SEG-ESTUARY-BRIDGE-5"],
+                      segmentClosureTimes: { "SEG-DIRECT-ESCAPE-4": 180 },
+                    })
+                  }
+                >
+                  Demo V3: Closure @ T+180m + Estuary Block
+                </button>
+              </>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -333,6 +388,69 @@ export function ScenarioLauncher({
             })}
           </div>
         </div>
+
+        {onChangeSegmentClosureTime ? (
+          <div className="tts-form-group">
+            <span className="tts-label">
+              Scheduled Road Closure Times (segment_closure_times, T+min)
+            </span>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+                gap: "0.5rem",
+              }}
+            >
+              {toggleableSegments.map((segmentId) => {
+                const rawVal = segmentClosureTimes[segmentId];
+                const inputId = `closure-time-${segmentId}`;
+                return (
+                  <div
+                    key={segmentId}
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.2rem",
+                    }}
+                  >
+                    <label
+                      htmlFor={inputId}
+                      className="mono"
+                      style={{ fontSize: "0.74rem", color: "var(--tts-text-secondary)" }}
+                    >
+                      {segmentId}
+                    </label>
+                    <input
+                      id={inputId}
+                      className="tts-input tabular"
+                      type="number"
+                      min={0}
+                      step={5}
+                      placeholder="Open (no schedule)"
+                      aria-label={`Scheduled closure time for ${segmentId} in minutes`}
+                      value={
+                        typeof rawVal === "number" && Number.isFinite(rawVal)
+                          ? String(rawVal)
+                          : ""
+                      }
+                      onChange={(event) => {
+                        const txt = event.target.value.trim();
+                        if (!txt) {
+                          onChangeSegmentClosureTime(segmentId, null);
+                          return;
+                        }
+                        const parsed = Number(txt);
+                        if (Number.isFinite(parsed) && parsed >= 0) {
+                          onChangeSegmentClosureTime(segmentId, parsed);
+                        }
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
         <button
           type="submit"

@@ -33,7 +33,7 @@
   - **Verified Synthetic Benchmarks (Task 8)**: Replaced ungrounded benchmark fixture guesses in `districtMapFixture.ts` & `EventsCommsAnalyticsView.tsx` with actual measured outputs from Developer B's B6 evaluator and integrated `418cc9e` runs (`verifiedBenchmarks.ts`), explicitly showing `N/A (HO-INT-002)` for unavailable livestock metrics and zero real-world claims.
   - **Full-Stack Browser Verification & UI Polish (Tasks 3, 5, 6, 7, 9)**: Created unmocked `frontend/playwright.integrated.config.ts` & `frontend/e2e/integrated.spec.ts` driving live FastAPI `CHIEFCoordinator` + `EngineAdapter` + SQLite (`418cc9e`); verified scenario execution, SSE replay, dynamic road closures, unauthorized `401` + authorized approval, briefing publication gating, world-state invalidation (`409`), offline startup persistence (`localStorage` + IndexedDB), cached-data expiry, and desktop/mobile responsiveness across 10 captured interface screenshots.
 - **Remaining Release Action**:
-  - Merge `dev/product` (`C1`–`C18` + `BUG-012` + `7b0158f` `chief_reasoning` integration) and `origin/dev/engines` (`ae3e473`) into `rc/v3.0-integrated` (`HO-PRD-008` / `HO-PRD-009`) prior to the release PR into `main`.
+  - Merge `dev/product` (verified vs `origin/rc/v3.0-integrated` `202d8f0`, preserving `planGenerationRef`, `segment_closure_times`, Demo V3 controls/analytics, before/after comparison, and `WITHDRAWN` briefing safeguards) into `rc/v3.0-integrated` (`HO-PRD-010`) prior to the release PR into `main`.
 
 ---
 
@@ -47,8 +47,8 @@
 | `PRD-201` | Wire FastAPI service to live `CHIEFCoordinator` + `SafetyVerifier` | `DONE` (on `rc/v3.0-integrated`) | 2026-11-30 | Verified live on `origin/rc/v3.0-integrated` (`e87ca57`); PR merge into `main` pending (`HO-PRD-008`) |
 | `PRD-301` | Build Frontend Evacuation Dashboard (zones, routes, shelters, map, `calculation_ref`) | `DONE` | 2026-11-30 | Fixed MapLibre `ResizeObserver`, `579a33d` mapped junctions & 3-pt LineStrings (`C14`), dynamic hazard horizon, and `C10` nullable timing semantics |
 | `PRD-302` | Build Frontend Division Inspector, Safety Gate & Official Approval UI | `DONE` | 2026-11-30 | Added `C13` `chief.plan_proposed` bounded evidence, `C11` field-reports & PII redaction, `C12` `/api/v1/events` SSE replay, `C15` world-state invalidation & archived audit, and `C16` B6 vs live separation |
-| `PRD-401` | Full-stack integration & UI safety-block regression tests | `DONE` | 2026-11-30 | `28/28` Vitest + `2/2` `app.spec.ts` + `2/2` unmocked `integrated.spec.ts` (vs `7b0158f`) + `26/26` `dev/product` pytest + `123/123` `rc` pytest (`7b0158f`) passing |
-| `BUG-012` | Fix production offline PWA caching (`Vary: Origin`), dev SW guard, and first-session offline reload | `DONE` | 2026-11-30 | `tts-v3-shell-v3`, resolved `integrated.spec.ts:241` non-200 (`503` on offline `/precache-manifest.json` fetch in `serviceWorkerRegistration.ts`), verified session-1 offline reload + reconnect auto-sync against `7b0158f` |
+| `PRD-401` | Full-stack integration & UI safety-block regression tests | `DONE` | 2026-11-30 | `28/28` Vitest + `2/2` `app.spec.ts` + `3/3` unmocked `integrated.spec.ts` (vs `202d8f0`, including Demo V3 before/after + scheduled closures) + `26/26` `dev/product` pytest + `125/125` `rc` pytest (`202d8f0`) passing |
+| `BUG-012` | Fix production offline PWA caching (`Vary: Origin`), dev SW guard, and first-session offline reload | `DONE` | 2026-11-30 | `tts-v3-shell-v3`, resolved `integrated.spec.ts:241` non-200 (`503` on offline `/precache-manifest.json` fetch in `serviceWorkerRegistration.ts`), verified session-1 offline reload + reconnect auto-sync against `202d8f0` |
 
 ---
 

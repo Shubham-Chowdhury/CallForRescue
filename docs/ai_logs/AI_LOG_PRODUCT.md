@@ -6,6 +6,28 @@
 
 ## Log Entries
 
+### 2026-11-30 — Demo V3 Scheduled Closures, `202d8f0` Race Guard & Consistent `WITHDRAWN` Release (Developer C)
+- **Task IDs**: Final Integration Tasks 1–10 (`coastal-cyclone-demo-v3`, `segment_closure_times`, `hackathon_demo_results.json`, `planGenerationRef`)
+- **Scope**:
+  - Synced `origin/rc/v3.0-integrated` (`202d8f0`) and incorporated `planGenerationRef` monotonic race-condition guard in `frontend/src/App.tsx` plus `segment_closure_times?: Record<string, number>` in `frontend/src/types/contracts.ts` (`fabd98f`).
+  - Added Demo V3 Baseline & Scheduled+Blocked Closure presets plus per-segment `segment_closure_times` (`T+min`) numeric controls in `frontend/src/features/command-center/ScenarioLauncher.tsx` and scheduled closure labels (`CLOSES @ T+<min>m`) in `frontend/src/features/operations-map/OperationalMap.tsx`.
+  - Added genuine `Before vs After Recalculation Comparison` panels across `PlanPreviewPanel.tsx` and `EvacuationView.tsx` backed by live recalculations (`ZONE-INLAND-02` `+65.6m` -> `+30.6m` via `SEG-LOWER-CAUSEWAY-3 -> SEG-MAIN-HIGHWAY-2`, `ZONE-ESTUARY-03` `+53.0m` -> `Unavailable (Infeasible)`).
+  - Updated `LifecycleStatusBadge` (`StatusBadge.tsx`) and every view (`OperationsOverview`, `PlanPreviewPanel`, `EvacuationView`, `SheltersLivestockView`, `ChiefConsole`, `OperationalMap`, `SafetyAndApprovalCentre`, `EventsCommsAnalyticsView`, `HouseholdPortal`) to consistently display `WITHDRAWN` on invalidated plans and suppress invalidated/unapproved briefings as active operational guidance.
+  - Integrated canonical `data/hackathon_demo_results.json` rows into `frontend/src/fixtures/verifiedBenchmarks.ts` (`EventsCommsAnalyticsView.tsx`) and added full Demo V3 Playwright E2E + 2 new screenshots (`13-demo-v3-before-after-comparison.png`, `14-demo-v3-recalculated-map.png`).
+  - Logged `HO-PRD-010` in `HANDOFF_PRODUCT.md` coordinating RC merge with Developer A preserving `202d8f0` `planGenerationRef`.
+- **Verification (Post-Final Edit)**:
+  - `..\CallForRescue-rc` (`202d8f0`): `pytest engines/tests backend/tests -q` -> `125 passed, 1 warning in 4.18s`
+  - `scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `pytest backend/tests -q` (`dev/product`) -> `26 passed, 1 warning in 0.93s`
+  - `ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `mypy contracts/python/tts_contracts backend/app` -> `Success: no issues found in 35 source files`
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly (`dist/assets/index-CGLTFgx0.js`, `dist/assets/index-Dw_QxLAJ.css`, `dist/assets/maplibre-gl-worker-B9FtPRkf.mjs`, `dist/precache-manifest.json`)
+  - `npm run test:e2e` -> `2 passed (4.7s)` (`app.spec.ts`)
+  - `npm run test:e2e:integrated` -> `3 passed (10.2s)` (`integrated.spec.ts` unmocked vs `202d8f0`, 14 screenshots verified)
+
 ### 2026-11-30 — Final Prototype Sprint vs `rc/v3.0-integrated` (`7b0158f`) & Engines (`ae3e473`) (Developer C)
 - **Task IDs**: `C10`–`C18`, `BUG-012` offline `503` fix, `7b0158f` `chief_reasoning` wiring
 - **Scope**:

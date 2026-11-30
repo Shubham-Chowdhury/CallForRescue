@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
+import { LifecycleStatusBadge } from "../../components/StatusBadge";
 import { VERIFIED_SYNTHETIC_BENCHMARKS } from "../../fixtures/verifiedBenchmarks";
 import type { ApprovedCommunicationArtifact } from "../../offline/indexedDbStore";
 import type { DistrictMapDataset } from "../../types/commandCenter";
@@ -56,7 +57,9 @@ export function EventsCommsAnalyticsView({
       art.language === selectedLang &&
       activePlan !== null &&
       art.plan_id === activePlan.plan_id &&
-      !activePlan.invalidated_at
+      activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
+      !activePlan.invalidated_at &&
+      Boolean(art.approval_id)
   );
 
   return (
@@ -222,7 +225,14 @@ export function EventsCommsAnalyticsView({
             <MessageSquare size={18} aria-hidden="true" />
             Communication &amp; Alert Artifacts (EN / অসমীয়া / बड़ो)
           </h2>
-          <div className="tts-chip-group">
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+            {activePlan?.invalidated_at ? (
+              <LifecycleStatusBadge
+                status={activePlan.lifecycle_status}
+                invalidated={true}
+              />
+            ) : null}
+            <div className="tts-chip-group">
             {(
               [
                 ["en", "English"],
@@ -240,6 +250,7 @@ export function EventsCommsAnalyticsView({
                 {label}
               </button>
             ))}
+            </div>
           </div>
         </div>
 

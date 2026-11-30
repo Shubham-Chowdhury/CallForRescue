@@ -5,6 +5,7 @@ import verifiedPlanFixture from "../../../fixtures/api/evacuation_plan_response.
 import { SafetyAndApprovalCentre } from "../features/approvals/SafetyAndApprovalCentre";
 import { ChiefConsole } from "../features/chief-console/ChiefConsole";
 import { OperationsOverview } from "../features/command-center/OperationsOverview";
+import { PlanPreviewPanel } from "../features/command-center/PlanPreviewPanel";
 import { EvacuationView } from "../features/evacuation/EvacuationView";
 import { EventsCommsAnalyticsView } from "../features/events/EventsCommsAnalyticsView";
 import { OperationalMap } from "../features/operations-map/OperationalMap";
@@ -381,7 +382,7 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     const eventsHtml = renderToStaticMarkup(
       <EventsCommsAnalyticsView
         dataset={null}
-        activePlan={verified}
+        activePlan={{ ...verified, lifecycle_status: "APPROVED_FOR_PUBLICATION" }}
         approvedCommunications={[
           {
             artifact_id: `COMMS-${verified.plan_id}-EN`,
@@ -422,6 +423,36 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     expect(eventsHtml).toContain("SMS Delivery Unavailable");
     expect(eventsHtml).toContain("245 ms");
     expect(eventsHtml).toContain("Standalone Planning Strategy (B6)");
-    expect(eventsHtml).toContain("1.398 ms");
+    expect(eventsHtml).toContain("ms (engine)");
+    expect(eventsHtml).toContain("coastal-cyclone-demo-v3");
+    expect(eventsHtml).toContain("0.479 ms (engine)");
+
+    const invalidatedPlan: EvacuationPlanResponse = {
+      ...verified,
+      lifecycle_status: "APPROVED_FOR_PUBLICATION",
+      invalidated_at: "2026-11-30T08:00:00Z",
+    };
+    const withdrawnPreviewHtml = renderToStaticMarkup(
+      <PlanPreviewPanel plan={invalidatedPlan} />
+    );
+    expect(withdrawnPreviewHtml).toContain("WITHDRAWN");
+    expect(withdrawnPreviewHtml).not.toContain(verified.executive_briefing);
+
+    const withdrawnApprovalHtml = renderToStaticMarkup(
+      <SafetyAndApprovalCentre
+        activePlan={invalidatedPlan}
+        planDigest="d1"
+        worldStateVersion="2"
+        planExpiresAt="2099-11-30T09:00:00Z"
+        isMockMode={false}
+        isInvalidated={true}
+        isPlanExpired={false}
+        isSubmitting={false}
+        error={null}
+        onSubmitApproval={() => {}}
+      />
+    );
+    expect(withdrawnApprovalHtml).toContain("WITHDRAWN");
+    expect(withdrawnApprovalHtml).not.toContain(verified.executive_briefing);
   });
 });

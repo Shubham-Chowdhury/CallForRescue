@@ -1,5 +1,6 @@
 import { AlertTriangle, Building2, PawPrint } from "lucide-react";
 import { EmptyState } from "../../components/StatePanels";
+import { LifecycleStatusBadge } from "../../components/StatusBadge";
 import type { DistrictMapDataset } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
 
@@ -25,10 +26,26 @@ export function SheltersLivestockView({
             <Building2 size={18} aria-hidden="true" />
             Shelter Management (ENG-04 Capacity Allocations)
           </h2>
-          <span className="tts-badge tts-badge--info">
-            {isMockMode ? "MOCK DIRECTORY + ENG-04" : "API ALLOCATIONS ONLY"}
-          </span>
+          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
+            {activePlan ? (
+              <LifecycleStatusBadge
+                status={activePlan.lifecycle_status}
+                invalidated={Boolean(activePlan.invalidated_at)}
+              />
+            ) : null}
+            <span className="tts-badge tts-badge--info">
+              {isMockMode ? "MOCK DIRECTORY + ENG-04" : "API ALLOCATIONS ONLY"}
+            </span>
+          </div>
         </div>
+
+        {activePlan?.invalidated_at ? (
+          <div className="tts-callout tts-callout--critical" role="alert">
+            <strong>Plan WITHDRAWN ({activePlan.invalidated_at}):</strong>{" "}
+            Shelter assignments from this invalidated plan must not be used until
+            recalculated.
+          </div>
+        ) : null}
 
         {!isMockMode || !dataset ? (
           !activePlan ? (

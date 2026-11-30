@@ -155,9 +155,14 @@ export function App({
   const [blockedSegments, setBlockedSegments] = useState<string[]>([
     "SEG-BRIDGE-SOUTH",
   ]);
+  const [segmentClosureTimes, setSegmentClosureTimes] = useState<
+    Record<string, number>
+  >({});
   const [activePlan, setActivePlan] = useState<EvacuationPlanResponse | null>(
     initialPlan
   );
+  const [previousPlan, setPreviousPlan] =
+    useState<EvacuationPlanResponse | null>(null);
   const [activePlanDigest, setActivePlanDigest] = useState<string | null>(null);
   const [activeWorldStateVersion, setActiveWorldStateVersion] = useState<
     string | null
@@ -270,6 +275,7 @@ export function App({
 
   const activePlanId = activePlan?.plan_id ?? null;
   const activePlanIdRef = useRef<string | null>(activePlanId);
+  const planGenerationRef = useRef<number>(0);
   useEffect(() => {
     activePlanIdRef.current = activePlanId;
   }, [activePlanId]);
@@ -325,10 +331,12 @@ export function App({
       },
       onResyncRequired: () => {
         const planIdToRefresh = activePlanIdRef.current;
+        const capturedGen = planGenerationRef.current;
         if (!planIdToRefresh) return;
         void defaultLiveClient
           .getPlan(planIdToRefresh)
           .then((fresh) => {
+            if (planGenerationRef.current !== capturedGen) return;
             setActivePlan(fresh);
             syncMetadataForPlan(fresh.plan_id);
           })
@@ -500,10 +508,12 @@ export function App({
 
   const refreshActivePlanAuthoritative = useCallback(async () => {
     if (isMockMode || !isOnline) return;
+    const capturedGen = planGenerationRef.current;
     const planId = activePlanIdRef.current;
     if (planId) {
       try {
         const fresh = await defaultLiveClient.getPlan(planId);
+        if (planGenerationRef.current !== capturedGen) return;
         setActivePlan(fresh);
         syncMetadataForPlan(fresh.plan_id);
         if (fresh.invalidated_at) {
@@ -536,7 +546,7 @@ export function App({
     if (cachedPlanId && cachedPlanId !== planId) {
       try {
         const freshCached = await defaultLiveClient.getPlan(cachedPlanId);
-        if (!planId) {
+        if (!planId && planGenerationRef.current === capturedGen) {
           setActivePlan(freshCached);
           syncMetadataForPlan(freshCached.plan_id);
         }
@@ -775,7 +785,35 @@ export function App({
     );
   };
 
+  const handleChangeSegmentClosureTime = (
+    segmentId: string,
+    closureMinutes: number | null
+  ) => {
+    setSegmentClosureTimes((prev) => {
+      const next = { ...prev };
+      if (
+        closureMinutes === null ||
+        !Number.isFinite(closureMinutes) ||
+        closureMinutes < 0
+      ) {
+        delete next[segmentId];
+      } else {
+        next[segmentId] = closureMinutes;
+      }
+      return next;
+    });
+  };
+
   const handleLaunchScenario = async (request: ScenarioRunRequest) => {
+    const launchGeneration = ++planGenerationRef.current;
+    const baselineForCompare =
+      activePlan &&
+      activePlan.scenario_id === request.scenario_id &&
+      !activePlan.invalidated_at
+        ? activePlan
+        : previousPlan && previousPlan.scenario_id === request.scenario_id
+          ? previousPlan
+          : null;
     setIsRunningScenario(true);
     setError(null);
     setApprovalError(null);
@@ -784,6 +822,12 @@ export function App({
     setApprovedBriefings([]);
     try {
       const plan = await activeClient.runScenario(request);
+      if (planGenerationRef.current !== launchGeneration) return;
+      setPreviousPlan(
+        baselineForCompare && baselineForCompare.plan_id !== plan.plan_id
+          ? baselineForCompare
+          : null
+      );
       setActivePlan(plan);
       syncMetadataForPlan(plan.plan_id);
       if (
@@ -1142,6 +1186,8 @@ export function App({
         setExecutionStatus(null);
         setApprovedBriefings([]);
         setBlockedSegments(mode === "mock" ? ["SEG-BRIDGE-SOUTH"] : []);
+        setSegmentClosureTimes({});
+        setPreviousPlan(null);
         setApprovalError(null);
       }}
       health={health}
@@ -1203,6 +1249,8 @@ export function App({
                   onChangeSafetyBufferMinutes={setSafetyBufferMinutes}
                   blockedSegments={blockedSegments}
                   onToggleBlockedSegment={handleToggleBlockedSegment}
+                  segmentClosureTimes={segmentClosureTimes}
+                  onChangeSegmentClosureTime={handleChangeSegmentClosureTime}
                   onApplyDemoPreset={(preset) => {
                     setSelectedScenarioId(preset.scenarioId);
                     setSeverityMultiplier(preset.severityMultiplier);
@@ -1210,6 +1258,7 @@ export function App({
                       setSafetyBufferMinutes(preset.safetyBufferMinutes);
                     }
                     setBlockedSegments(preset.blockedSegments);
+                    setSegmentClosureTimes(preset.segmentClosureTimes ?? {});
                   }}
                   isLoadingCatalog={isLoadingCatalog}
                   isRunningScenario={isRunningScenario}
@@ -1221,7 +1270,7 @@ export function App({
                     void handleLaunchScenario(req);
                   }}
                 />
-                <PlanPreviewPanel plan={activePlan} />
+                <PlanPreviewPanel plan={activePlan} previousPlan={previousPlan} />
               </div>
             </div>
           ) : null}
@@ -1230,6 +1279,7 @@ export function App({
             <OperationalMap
               dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
               activePlan={activePlan}
+              scheduledClosures={segmentClosureTimes}
               isMockMode={isMockMode}
             />
           ) : null}
@@ -1250,6 +1300,7 @@ export function App({
             <EvacuationView
               dataset={activeDataset}
               activePlan={activePlan}
+              previousPlan={previousPlan}
               isPlanExpired={isPlanExpired}
               isMockMode={isMockMode}
             />

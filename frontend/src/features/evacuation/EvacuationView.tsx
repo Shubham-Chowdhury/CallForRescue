@@ -15,6 +15,7 @@ import {
 export interface EvacuationViewProps {
   dataset: DistrictMapDataset | null;
   activePlan: EvacuationPlanResponse | null;
+  previousPlan?: EvacuationPlanResponse | null;
   isPlanExpired: boolean;
   isMockMode: boolean;
 }
@@ -25,6 +26,7 @@ export interface EvacuationViewProps {
 export function EvacuationView({
   dataset,
   activePlan,
+  previousPlan = null,
   isPlanExpired,
   isMockMode,
 }: EvacuationViewProps) {
@@ -123,7 +125,10 @@ export function EvacuationView({
             Time-to-Safety vs Time-to-Impact (`ENG-03`)
           </h2>
           {activePlan ? (
-            <LifecycleStatusBadge status={activePlan.lifecycle_status} />
+            <LifecycleStatusBadge
+              status={activePlan.lifecycle_status}
+              invalidated={Boolean(activePlan.invalidated_at)}
+            />
           ) : null}
         </div>
 
@@ -136,9 +141,21 @@ export function EvacuationView({
           <div className="tts-stack">
             {activePlan.invalidated_at ? (
               <div className="tts-callout tts-callout--critical" role="alert">
-                <strong>Plan Invalidated ({activePlan.invalidated_at}):</strong>{" "}
+                <strong>Plan WITHDRAWN ({activePlan.invalidated_at}):</strong>{" "}
                 World state changed; recalculate scenario and obtain fresh official
                 approval before acting on these timelines.
+              </div>
+            ) : null}
+            {previousPlan &&
+            previousPlan.scenario_id === activePlan.scenario_id &&
+            previousPlan.plan_id !== activePlan.plan_id ? (
+              <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
+                <strong>
+                  Recalculation Delta ({previousPlan.plan_id} &rarr;{" "}
+                  {activePlan.plan_id}):
+                </strong>{" "}
+                Updated zone evacuation durations and rerouted corridors reflect
+                new closures and shelter capacity constraints.
               </div>
             ) : null}
             {activePlan.zone_tts_results.map((zone) => {

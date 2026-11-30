@@ -1,6 +1,6 @@
 export interface VerifiedBenchmarkRow {
   benchmark_id: string;
-  benchmark_scope: "STANDALONE_ENGINES_B6";
+  benchmark_scope: "STANDALONE_ENGINES_B6" | "HACKATHON_DEMO_V3";
   strategy: string;
   scenario_scope: string;
   feasible_assigned_population: number;
@@ -15,12 +15,59 @@ export interface VerifiedBenchmarkRow {
 }
 
 /**
- * Latest verified standalone engine benchmark results exported by Developer B
- * in `data/benchmark_results.json` (`origin/dev/engines` `579a33d`, `generated_at:
- * 2026-11-30T15:49:03Z`). Kept strictly distinct from live integrated API metrics,
- * which are computed dynamically per active plan and measured HTTP round-trip (`C16`).
+ * Canonical standalone benchmark results from:
+ * - `data/hackathon_demo_results.json` (`coastal-cyclone-demo-v3` before/after dynamic closure)
+ * - `data/benchmark_results.json` (`coastal-cyclone-hist-01`, `flash-flood-sim-02`)
+ * Kept strictly distinct from live integrated API metrics computed per active session run.
  */
 export const VERIFIED_SYNTHETIC_BENCHMARKS: VerifiedBenchmarkRow[] = [
+  {
+    benchmark_id: "DEMO-V3-BEFORE-CLOSURE",
+    benchmark_scope: "HACKATHON_DEMO_V3",
+    strategy: "Time-to-Safety V3.0 (Demo V3 Baseline Before Closure)",
+    scenario_scope: "coastal-cyclone-demo-v3 (no closures; dual shelters)",
+    feasible_assigned_population: 12500,
+    total_population: 12500,
+    unresolved_population: 0,
+    road_closure_violations: 0,
+    hazard_deadline_violations: 0,
+    shelter_capacity_violations: 0,
+    livestock_feasible_pct: null,
+    measured_latency_ms: "Deterministic baseline (eng-01..eng-04)",
+    safety_verdict: "PASSED (12,500 / 12,500 feasible; 0 violations)",
+  },
+  {
+    benchmark_id: "DEMO-V3-AFTER-CLOSURE-V3",
+    benchmark_scope: "HACKATHON_DEMO_V3",
+    strategy: "Time-to-Safety V3.0 (Demo V3 After Scheduled & Blocked Closures)",
+    scenario_scope:
+      "coastal-cyclone-demo-v3 (SEG-DIRECT-ESCAPE-4 @ T+180m, SEG-ESTUARY-BRIDGE-5 blocked)",
+    feasible_assigned_population: 10700,
+    total_population: 12500,
+    unresolved_population: 1800,
+    road_closure_violations: 0,
+    hazard_deadline_violations: 0,
+    shelter_capacity_violations: 0,
+    livestock_feasible_pct: null,
+    measured_latency_ms: "Deterministic replan (eng-03-run-62d2939d3d68)",
+    safety_verdict: "PASSED (ZONE-INLAND-02 detoured +30.6m; 1,800 isolated SIP)",
+  },
+  {
+    benchmark_id: "DEMO-V3-AFTER-CLOSURE-CONV",
+    benchmark_scope: "HACKATHON_DEMO_V3",
+    strategy: "Conventional Static Baseline (Demo V3 After Sudden Closure)",
+    scenario_scope:
+      "coastal-cyclone-demo-v3 (SEG-DIRECT-ESCAPE-4 @ T+180m, SEG-ESTUARY-BRIDGE-5 blocked)",
+    feasible_assigned_population: 4500,
+    total_population: 12500,
+    unresolved_population: 8000,
+    road_closure_violations: 6200,
+    hazard_deadline_violations: 0,
+    shelter_capacity_violations: 0,
+    livestock_feasible_pct: null,
+    measured_latency_ms: "0.479 ms (engine)",
+    safety_verdict: "UNSAFE (6,200 road closure violations; 8,000 unresolved)",
+  },
   {
     benchmark_id: "B6-CONV-CYCLONE-CLOSURE",
     benchmark_scope: "STANDALONE_ENGINES_B6",
@@ -33,7 +80,7 @@ export const VERIFIED_SYNTHETIC_BENCHMARKS: VerifiedBenchmarkRow[] = [
     hazard_deadline_violations: 0,
     shelter_capacity_violations: 0,
     livestock_feasible_pct: null,
-    measured_latency_ms: "1.398 ms (initial engine solve)",
+    measured_latency_ms: "1.398 ms (engine)",
     safety_verdict: "UNSAFE (6,200 road closure violations)",
   },
   {
@@ -48,7 +95,7 @@ export const VERIFIED_SYNTHETIC_BENCHMARKS: VerifiedBenchmarkRow[] = [
     hazard_deadline_violations: 0,
     shelter_capacity_violations: 0,
     livestock_feasible_pct: null,
-    measured_latency_ms: "2.309 ms initial / 1.335 ms replanning",
+    measured_latency_ms: "2.309 ms initial / 1.335 ms (engine)",
     safety_verdict: "PASSED (100% feasible, 0 violations)",
   },
   {
@@ -63,7 +110,7 @@ export const VERIFIED_SYNTHETIC_BENCHMARKS: VerifiedBenchmarkRow[] = [
     hazard_deadline_violations: 0,
     shelter_capacity_violations: 0,
     livestock_feasible_pct: null,
-    measured_latency_ms: "0.67 ms initial / 0.67 ms replanning",
+    measured_latency_ms: "0.67 ms initial / 0.67 ms (engine)",
     safety_verdict: "PASSED (3,100 isolated unresolved; 0 violations)",
   },
 ];

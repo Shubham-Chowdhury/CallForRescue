@@ -219,7 +219,10 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       analyticsSection.getByText("VERIFIED SYNTHETIC BENCHMARKS ONLY")
     ).toBeVisible();
     await expect(analyticsSection.getByText(/ms API/i).first()).toBeVisible();
-    await expect(analyticsSection.getByText(/1\.398 ms/i).first()).toBeVisible();
+    await expect(analyticsSection.getByText(/ms \(engine\)/i).first()).toBeVisible();
+    await expect(
+      analyticsSection.getByText(/coastal-cyclone-demo-v3/i).first()
+    ).toBeVisible();
     await analyticsSection.screenshot({
       path: `${SCREENSHOT_DIR}/08-analytics-benchmarks.png`,
     });
@@ -400,12 +403,15 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     );
     expect(dupVerify.status()).toBe(409);
 
-    // C15: Verify prior plan shows invalidated in Command Centre & archived official_approval preserved while stale approval blocked (409)
+    // C15: Verify prior plan shows WITHDRAWN in Command Centre & archived official_approval preserved while stale approval blocked (409)
     await page.getByRole("button", { name: "District Command Centre" }).click();
     await expect(
-      page.getByText(/INVALIDATED/i).first()
+      page.getByText(/WITHDRAWN/i).first()
     ).toBeVisible();
     await page.getByRole("button", { name: "Safety & Approvals" }).click();
+    await expect(
+      page.getByText("WITHDRAWN", { exact: true }).first()
+    ).toBeVisible();
     await expect(
       page.getByText(/Historical Official Approval Record \(Archived/i)
     ).toBeVisible();
@@ -537,6 +543,91 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page.getByRole("button", { name: "Household Portal" }).click();
     await page.getByLabel("Select Zone Assignment").selectOption("ZONE-INLAND-02");
     await expect(page.getByText("Guidance Status: EXPIRED")).toBeVisible();
+    await context.close();
+  });
+
+  test("Demo V3 workflow: baseline vs scheduled SEG-DIRECT-ESCAPE-4 @ T+180m + blocked SEG-ESTUARY-BRIDGE-5, before/after results, map corridors, and analytics", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Execution Mode").selectOption("live");
+
+    // 1. Apply Demo V3 preset (severity 1.0, buffer 10, no initial closures) & run Baseline
+    await page.getByRole("button", { name: /Demo V3: Baseline/i }).click();
+    await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
+    await expect(
+      page.getByRole("region", { name: "Evacuation plan preview" })
+    ).toContainText("coastal-cyclone-demo-v3");
+    await expect(page.getByText("+40.5 min").first()).toBeVisible();
+    await expect(page.getByText("+65.6 min").first()).toBeVisible();
+    await expect(page.getByText("+53.0 min").first()).toBeVisible();
+
+    // 2. Schedule SEG-DIRECT-ESCAPE-4 at T+180m AND immediately block SEG-ESTUARY-BRIDGE-5
+    await page
+      .getByLabel("Scheduled closure time for SEG-DIRECT-ESCAPE-4 in minutes")
+      .fill("180");
+    await page.getByRole("button", { name: "SEG-ESTUARY-BRIDGE-5" }).click();
+    await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
+
+    // Verify Before vs After Recalculation comparison & real recalculated outputs
+    const compareRegion = page.getByRole("region", {
+      name: "Before vs after scenario recalculation comparison",
+    });
+    await expect(compareRegion).toBeVisible();
+    await expect(compareRegion).toContainText("ZONE-INLAND-02");
+    await expect(compareRegion).toContainText("+65.6 min");
+    await expect(compareRegion).toContainText("+30.6 min");
+    await expect(compareRegion).toContainText("SEG-LOWER-CAUSEWAY-3 -> SEG-MAIN-HIGHWAY-2");
+    await expect(compareRegion).toContainText("ZONE-ESTUARY-03");
+    await expect(compareRegion).toContainText("Unavailable (Infeasible)");
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/13-demo-v3-before-after-comparison.png`,
+      fullPage: true,
+    });
+
+    // 3. Operational Map reflects updated corridors, scheduled closure, and blocked bridge
+    await page.getByRole("button", { name: "Operational Map" }).click();
+    await expect(
+      page.getByText("SCENARIO-CONSISTENT TOPOLOGY (coastal-cyclone-demo-v3")
+    ).toBeVisible();
+    await expect(
+      page.getByText(/SEG-ESTUARY-BRIDGE-5.*\[BLOCKED\]/i)
+    ).toBeVisible();
+    await expect(
+      page.getByText(/SEG-DIRECT-ESCAPE-4.*\[CLOSES @ T\+180m\]/i)
+    ).toBeVisible();
+    await expect(page.getByText("NODE-JCT-1").first()).toBeVisible();
+    expect(
+      await page.locator('[data-testid="maplibre-vector-canvas"] canvas').count()
+    ).toBeGreaterThanOrEqual(1);
+    await page.getByRole("button", { name: "Reset map view" }).click();
+    await page.waitForTimeout(450);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/14-demo-v3-recalculated-map.png`,
+      fullPage: true,
+    });
+
+    // 4. Analytics shows canonical hackathon_demo_results.json rows alongside live session KPIs
+    await page.getByRole("button", { name: "Events, Comms & Analytics" }).click();
+    const analyticsSection = page.getByRole("region", {
+      name: "Simulation benchmark analytics",
+    });
+    await analyticsSection.scrollIntoViewIfNeeded();
+    await expect(
+      analyticsSection.getByText(/DEMO V3|Demo V3 Baseline Before Closure/i).first()
+    ).toBeVisible();
+    await expect(analyticsSection.getByText("12,500 / 12,500").first()).toBeVisible();
+    await expect(analyticsSection.getByText("10,700 / 12,500").first()).toBeVisible();
+    await expect(analyticsSection.getByText("0.479 ms (engine)").first()).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
     await context.close();
   });
 });

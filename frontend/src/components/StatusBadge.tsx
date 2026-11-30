@@ -83,9 +83,22 @@ function renderIcon(icon: BadgeSpec["icon"]) {
 
 export function LifecycleStatusBadge({
   status,
+  invalidated = false,
 }: {
   status: PlanLifecycleStatus;
+  invalidated?: boolean;
 }) {
+  if (invalidated) {
+    return (
+      <span
+        className="tts-badge tts-badge--critical"
+        aria-label="Plan lifecycle status: WITHDRAWN (Invalidated)"
+      >
+        {renderIcon("shield-block")}
+        <span>WITHDRAWN</span>
+      </span>
+    );
+  }
   const spec = LIFECYCLE_MAP[status];
   return (
     <span

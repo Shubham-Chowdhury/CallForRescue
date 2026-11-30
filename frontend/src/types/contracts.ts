@@ -93,6 +93,7 @@ export interface ScenarioRunRequest {
   requested_by: string;
   severity_multiplier?: number;
   blocked_road_segment_ids?: string[];
+  segment_closure_times?: Record<string, number>;
   safety_buffer_minutes?: number;
 }
 

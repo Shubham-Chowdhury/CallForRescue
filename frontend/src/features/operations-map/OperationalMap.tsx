@@ -9,7 +9,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ZoneStatusBadge } from "../../components/StatusBadge";
+import { LifecycleStatusBadge, ZoneStatusBadge } from "../../components/StatusBadge";
 import {
   getScenarioTopology,
   resolveRoutePolyline,
@@ -100,6 +100,7 @@ function toPointsString(coords: LonLat[], bounds: MapBounds = BOUNDS): string {
 export interface OperationalMapProps {
   dataset: DistrictMapDataset;
   activePlan: EvacuationPlanResponse | null;
+  scheduledClosures?: Record<string, number>;
   isMockMode: boolean;
 }
 
@@ -114,6 +115,7 @@ export interface OperationalMapProps {
 export function OperationalMap({
   dataset,
   activePlan,
+  scheduledClosures = {},
   isMockMode,
 }: OperationalMapProps) {
   const [visibleLayers, setVisibleLayers] =
@@ -594,6 +596,12 @@ export function OperationalMap({
         </div>
 
         <div className="tts-topbar__controls">
+          {activePlan?.invalidated_at ? (
+            <LifecycleStatusBadge
+              status={activePlan.lifecycle_status}
+              invalidated={true}
+            />
+          ) : null}
           <button
             type="button"
             className="tts-btn-secondary"
@@ -1074,11 +1082,16 @@ export function OperationalMap({
                       seg.status === "CLOSED" ||
                       seg.status === "FLOODED" ||
                       blockedSegmentsInPlan.has(seg.segment_id);
+                    const scheduledMin = scheduledClosures[seg.segment_id];
                     return (
                       <li key={seg.segment_id} className="mono">
                         {seg.segment_id}: {seg.from_node} &rarr; {seg.to_node} [
-                        {isBlocked ? "BLOCKED" : seg.status}] &middot; complete
-                        LineString ({seg.exact_coordinates.length} pts, synthetic)
+                        {isBlocked
+                          ? "BLOCKED"
+                          : typeof scheduledMin === "number"
+                            ? `CLOSES @ T+${scheduledMin}m`
+                            : seg.status}
+                        ] &middot; complete LineString ({seg.exact_coordinates.length} pts, synthetic)
                       </li>
                     );
                   })}

@@ -336,7 +336,13 @@ export function HouseholdPortal({
               <AlertTriangle size={16} aria-hidden="true" />
               <strong>Guidance Status: {eligibility.status}</strong>
               {activePlan ? (
-                <LifecycleStatusBadge status={activePlan.lifecycle_status} />
+                <LifecycleStatusBadge
+                  status={activePlan.lifecycle_status}
+                  invalidated={
+                    Boolean(activePlan.invalidated_at) ||
+                    eligibility.status === "INVALIDATED"
+                  }
+                />
               ) : null}
             </div>
             <p style={{ margin: "0.4rem 0 0" }}>{eligibility.reason}</p>

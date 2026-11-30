@@ -9,13 +9,17 @@ import {
 
 export interface PlanPreviewPanelProps {
   plan: EvacuationPlanResponse | null;
+  previousPlan?: EvacuationPlanResponse | null;
 }
 
 /**
  * Phase 01 fixture & API plan preview displaying executive briefing, zone
  * Time-to-Safety calculations with `calculation_ref` tokens, and AGT-07 safety verdict.
  */
-export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
+export function PlanPreviewPanel({
+  plan,
+  previousPlan = null,
+}: PlanPreviewPanelProps) {
   if (!plan) {
     return (
       <section className="tts-panel" aria-label="Evacuation plan preview">
@@ -49,13 +53,10 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
             Simulated: <strong>{plan.is_simulated ? "true" : "false"}</strong>
           </div>
         </div>
-        {plan.invalidated_at ? (
-          <span className="tts-badge tts-badge--critical">
-            INVALIDATED (WITHDRAWN)
-          </span>
-        ) : (
-          <LifecycleStatusBadge status={plan.lifecycle_status} />
-        )}
+        <LifecycleStatusBadge
+          status={plan.lifecycle_status}
+          invalidated={Boolean(plan.invalidated_at)}
+        />
       </div>
 
       {plan.invalidated_at ? (
@@ -98,7 +99,11 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
             override_permitted: {String(plan.safety_verification.override_permitted)}
           </span>
         </div>
-        <p style={{ margin: "0.45rem 0 0" }}>{plan.executive_briefing}</p>
+        <p style={{ margin: "0.45rem 0 0" }}>
+          {plan.invalidated_at
+            ? `WITHDRAWN — Briefing for ${plan.plan_id} was invalidated at ${plan.invalidated_at} and must not be used as current operational guidance.`
+            : plan.executive_briefing}
+        </p>
         {plan.safety_verification.blocking_reasons.length > 0 ? (
           <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.2rem" }}>
             {plan.safety_verification.blocking_reasons.map((reason) => (
@@ -126,6 +131,64 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
           <div className="tts-kpi__value tabular">{plan.evacuation_waves.length}</div>
         </div>
       </div>
+
+      {previousPlan &&
+      previousPlan.scenario_id === plan.scenario_id &&
+      previousPlan.plan_id !== plan.plan_id ? (
+        <div
+          className="tts-callout"
+          style={{ fontSize: "0.8rem" }}
+          role="region"
+          aria-label="Before vs after scenario recalculation comparison"
+        >
+          <strong>
+            Before vs After Recalculation Comparison ({plan.scenario_id}):
+          </strong>{" "}
+          Previous <span className="mono">{previousPlan.plan_id}</span> &rarr;{" "}
+          Current <span className="mono">{plan.plan_id}</span>
+          <div className="tts-table-wrap" style={{ marginTop: "0.4rem" }}>
+            <table className="tts-table">
+              <thead>
+                <tr>
+                  <th>Zone</th>
+                  <th>Before Margin / Route</th>
+                  <th>After Margin / Route</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.zone_tts_results.map((curZ) => {
+                  const prevZ = previousPlan.zone_tts_results.find(
+                    (z) => z.zone_id === curZ.zone_id
+                  );
+                  const prevRoute = prevZ?.recommended_route_id
+                    ? previousPlan.route_assessments.find(
+                        (r) => r.route_id === prevZ.recommended_route_id
+                      )
+                    : null;
+                  const curRoute = curZ.recommended_route_id
+                    ? plan.route_assessments.find(
+                        (r) => r.route_id === curZ.recommended_route_id
+                      )
+                    : null;
+                  return (
+                    <tr key={curZ.zone_id}>
+                      <td className="mono">{curZ.zone_id}</td>
+                      <td className="mono">
+                        {prevZ
+                          ? `${formatNullableMinutes(prevZ.safety_margin_minutes, { signed: true, fallback: "Unavailable (Infeasible)" })} (${prevRoute ? prevRoute.segment_ids.join(" -> ") : "No feasible route"})`
+                          : "N/A"}
+                      </td>
+                      <td className="mono">
+                        {`${formatNullableMinutes(curZ.safety_margin_minutes, { signed: true, fallback: "Unavailable (Infeasible)" })} (${curRoute ? curRoute.segment_ids.join(" -> ") : "No feasible route / SIP"})`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
 
       <div>
         <h3 style={{ margin: "0 0 0.5rem", fontSize: "0.92rem" }}>

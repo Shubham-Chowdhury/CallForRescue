@@ -221,13 +221,10 @@ export function SafetyAndApprovalCentre({
             <UserCheck size={18} aria-hidden="true" />
             Official Approval Review
           </h2>
-          {isInvalidated || activePlan.invalidated_at ? (
-            <span className="tts-badge tts-badge--critical">
-              INVALIDATED (WITHDRAWN)
-            </span>
-          ) : (
-            <LifecycleStatusBadge status={activePlan.lifecycle_status} />
-          )}
+          <LifecycleStatusBadge
+            status={activePlan.lifecycle_status}
+            invalidated={Boolean(isInvalidated || activePlan.invalidated_at)}
+          />
         </div>
 
         <div className="tts-callout" style={{ fontSize: "0.84rem" }}>
@@ -261,7 +258,9 @@ export function SafetyAndApprovalCentre({
           </div>
           <div style={{ marginTop: "0.35rem" }}>
             <strong>Executive Briefing Summary:</strong>{" "}
-            {activePlan.executive_briefing}
+            {isInvalidated || activePlan.invalidated_at
+              ? `WITHDRAWN — Briefing for ${activePlan.plan_id} was invalidated by world-state change and cannot be used as current operational guidance.`
+              : activePlan.executive_briefing}
           </div>
         </div>
 

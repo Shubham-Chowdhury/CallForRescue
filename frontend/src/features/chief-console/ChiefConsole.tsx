@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
+import { LifecycleStatusBadge } from "../../components/StatusBadge";
 import type {
   ChiefExecutionEvent,
   StreamIntegrityStatus,
@@ -232,10 +233,16 @@ export function ChiefConsole({
               </span>
             </div>
           </div>
-          <span className="tts-badge tts-badge--info">
-            <GitBranch size={12} aria-hidden="true" />
-            5 Divisions &middot; 8 Agents
-          </span>
+          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
+            <LifecycleStatusBadge
+              status={activePlan.lifecycle_status}
+              invalidated={Boolean(activePlan.invalidated_at)}
+            />
+            <span className="tts-badge tts-badge--info">
+              <GitBranch size={12} aria-hidden="true" />
+              5 Divisions &middot; 8 Agents
+            </span>
+          </div>
         </div>
 
         {streamIntegrity === "PARTIAL_STREAM_RESYNC_REQUIRED" ||
