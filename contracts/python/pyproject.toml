@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tts-contracts"
+version = "3.0.0"
+description = "Canonical Pydantic v2 schemas and enums for Time-to-Safety V3.0 (CallForRescue)."
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.9,<3.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["tts_contracts*"]

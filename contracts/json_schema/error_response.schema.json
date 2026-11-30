@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "ErrorDetail": {
+      "additionalProperties": false,
+      "description": "Structured error information inside ErrorResponse.",
+      "properties": {
+        "code": {
+          "minLength": 3,
+          "title": "Code",
+          "type": "string"
+        },
+        "details": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Details",
+          "type": "object"
+        },
+        "message": {
+          "minLength": 5,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorDetail",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Standard error envelope returned on all 4xx/5xx responses.",
+  "properties": {
+    "contract_version": {
+      "default": "3.0.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "error": {
+      "$ref": "#/$defs/ErrorDetail"
+    },
+    "request_id": {
+      "minLength": 4,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    }
+  },
+  "required": [
+    "error",
+    "request_id",
+    "timestamp"
+  ],
+  "title": "ErrorResponse",
+  "type": "object"
+}

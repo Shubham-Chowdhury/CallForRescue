@@ -1,0 +1,111 @@
+{
+  "$defs": {
+    "SafetyInvariantResult": {
+      "additionalProperties": false,
+      "description": "Outcome of evaluating a single policy invariant (SAFE-01..SAFE-06).",
+      "properties": {
+        "details": {
+          "minLength": 5,
+          "title": "Details",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "rule_id": {
+          "pattern": "^SAFE-\\d{2}$",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "rule_name": {
+          "minLength": 3,
+          "title": "Rule Name",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/SafetyRuleSeverity"
+        }
+      },
+      "required": [
+        "rule_id",
+        "rule_name",
+        "passed",
+        "severity",
+        "details"
+      ],
+      "title": "SafetyInvariantResult",
+      "type": "object"
+    },
+    "SafetyRuleSeverity": {
+      "description": "Severity level for an independent safety check invariant.",
+      "enum": [
+        "INFO",
+        "WARNING",
+        "CRITICAL"
+      ],
+      "title": "SafetyRuleSeverity",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Non-overridable gate verdict emitted by AGT-07 (safety_verifier).",
+  "properties": {
+    "blocking_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Blocking Reasons",
+      "type": "array"
+    },
+    "invariant_results": {
+      "items": {
+        "$ref": "#/$defs/SafetyInvariantResult"
+      },
+      "minItems": 6,
+      "title": "Invariant Results",
+      "type": "array"
+    },
+    "override_permitted": {
+      "const": false,
+      "default": false,
+      "title": "Override Permitted",
+      "type": "boolean"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "plan_id": {
+      "minLength": 4,
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "report_id": {
+      "minLength": 4,
+      "title": "Report Id",
+      "type": "string"
+    },
+    "verified_at": {
+      "format": "date-time",
+      "title": "Verified At",
+      "type": "string"
+    },
+    "verified_by": {
+      "const": "AGT-07",
+      "default": "AGT-07",
+      "title": "Verified By",
+      "type": "string"
+    }
+  },
+  "required": [
+    "report_id",
+    "plan_id",
+    "passed",
+    "invariant_results",
+    "verified_at"
+  ],
+  "title": "SafetyVerificationReport",
+  "type": "object"
+}

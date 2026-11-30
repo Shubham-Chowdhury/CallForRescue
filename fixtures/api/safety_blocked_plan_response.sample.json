@@ -1,0 +1,219 @@
+{
+  "plan_id": "PLAN-SIM-20261130-002",
+  "scenario_id": "coastal-cyclone-sim-01",
+  "contract_version": "3.0.0",
+  "lifecycle_status": "SAFETY_CHECK_BLOCKED",
+  "data_provenance": "simulated",
+  "is_simulated": true,
+  "simulation_notice": "PROTOTYPE DECISION-SUPPORT OUTPUT: Generated from historical or simulated scenario data. Not a verified real-world emergency forecast. Requires independent safety verification and authorized human official approval before publication.",
+  "created_at": "2026-11-30T07:01:00Z",
+  "engine_receipts": [
+    {
+      "engine_run_id": "eng-01-run-20261130-002",
+      "engine_id": "ENG-01",
+      "engine_version": "3.0.0-alpha",
+      "input_digest": "e5f60718293a4b5c6d7e8f90a1b2c3d4",
+      "computed_at": "2026-11-30T07:00:51Z",
+      "deterministic": true
+    },
+    {
+      "engine_run_id": "eng-02-run-20261130-002",
+      "engine_id": "ENG-02",
+      "engine_version": "3.0.0-alpha",
+      "input_digest": "f60718293a4b5c6d7e8f90a1b2c3d4e5",
+      "computed_at": "2026-11-30T07:00:52Z",
+      "deterministic": true
+    },
+    {
+      "engine_run_id": "eng-03-run-20261130-002",
+      "engine_id": "ENG-03",
+      "engine_version": "3.0.0-alpha",
+      "input_digest": "0718293a4b5c6d7e8f90a1b2c3d4e5f6",
+      "computed_at": "2026-11-30T07:00:53Z",
+      "deterministic": true
+    },
+    {
+      "engine_run_id": "eng-04-run-20261130-002",
+      "engine_id": "ENG-04",
+      "engine_version": "3.0.0-alpha",
+      "input_digest": "18293a4b5c6d7e8f90a1b2c3d4e5f607",
+      "computed_at": "2026-11-30T07:00:54Z",
+      "deterministic": true
+    }
+  ],
+  "hazard_impacts": [
+    {
+      "zone_id": "ZONE-LOW-03",
+      "time_to_impact_minutes": 45.0,
+      "hazard_severity_index": 0.94,
+      "impact_level": "EXTREME_SURGE",
+      "calculation_ref": "eng-01-run-20261130-002"
+    }
+  ],
+  "route_assessments": [
+    {
+      "route_id": "RTE-LOW-SOUTH-03",
+      "zone_id": "ZONE-LOW-03",
+      "destination_shelter_id": "SHLT-NORTH-01",
+      "segment_ids": ["SEG-BRIDGE-SOUTH", "SEG-NORTH-OVERPASS"],
+      "total_distance_km": 18.5,
+      "estimated_transit_minutes": 40.0,
+      "congestion_factor": 1.6,
+      "is_available": false,
+      "blocked_segments": ["SEG-BRIDGE-SOUTH"],
+      "calculation_ref": "eng-02-run-20261130-002"
+    }
+  ],
+  "zone_tts_results": [
+    {
+      "zone_id": "ZONE-LOW-03",
+      "mobilization_minutes": 15.0,
+      "clearance_minutes": 15.0,
+      "transit_minutes": 40.0,
+      "safety_buffer_minutes": 10.0,
+      "time_to_safety_minutes": 80.0,
+      "time_to_impact_minutes": 45.0,
+      "safety_margin_minutes": -35.0,
+      "evacuation_status": "SAFE_MARGIN",
+      "recommended_route_id": "RTE-LOW-SOUTH-03",
+      "calculation_ref": "eng-03-run-20261130-002"
+    }
+  ],
+  "shelter_allocations": [
+    {
+      "shelter_id": "SHLT-NORTH-01",
+      "zone_id": "ZONE-LOW-03",
+      "assigned_population": 2400,
+      "shelter_available_capacity": 2400,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 600,
+      "calculation_ref": "eng-04-run-20261130-002"
+    }
+  ],
+  "evacuation_waves": [
+    {
+      "wave_number": 1,
+      "zone_ids": ["ZONE-LOW-03"],
+      "staging_start_offset_minutes": 0.0,
+      "target_shelter_ids": ["SHLT-NORTH-01"],
+      "instruction_summary": "BLOCKED DRAFT: Candidate routing proposed unavailable corridor RTE-LOW-SOUTH-03 with -35.0 min margin.",
+      "calculation_refs": ["eng-02-run-20261130-002", "eng-03-run-20261130-002"]
+    }
+  ],
+  "division_assessments": [
+    {
+      "division_id": "DIV-01",
+      "lead_agent": "AGT-02",
+      "summary": "ENG-01 projects extreme surge impact in ZONE-LOW-03 at 45.0 minutes.",
+      "referenced_calculation_ids": ["eng-01-run-20261130-002"],
+      "warnings": ["Rapid onset hazard window (< 50 minutes)."],
+      "completed_at": "2026-11-30T07:00:55Z"
+    },
+    {
+      "division_id": "DIV-02",
+      "lead_agent": "AGT-03",
+      "summary": "ZONE-LOW-03 contains 3000 residents requiring vertical refuge or staged movement.",
+      "referenced_calculation_ids": ["eng-01-run-20261130-002"],
+      "warnings": [],
+      "completed_at": "2026-11-30T07:00:56Z"
+    },
+    {
+      "division_id": "DIV-03",
+      "lead_agent": "AGT-04",
+      "summary": "ENG-02 reports RTE-LOW-SOUTH-03 unavailable due to SEG-BRIDGE-SOUTH blockage; ENG-03 shows -35.0 min margin.",
+      "referenced_calculation_ids": ["eng-02-run-20261130-002", "eng-03-run-20261130-002"],
+      "warnings": ["No open highway evacuation route available."],
+      "completed_at": "2026-11-30T07:00:57Z"
+    },
+    {
+      "division_id": "DIV-04",
+      "lead_agent": "AGT-05",
+      "summary": "ENG-04 capped SHLT-NORTH-01 at 2400 evacuees with 600 unassigned overflow.",
+      "referenced_calculation_ids": ["eng-04-run-20261130-002"],
+      "warnings": ["600 residents exceed SHLT-NORTH-01 available capacity."],
+      "completed_at": "2026-11-30T07:00:58Z"
+    },
+    {
+      "division_id": "DIV-05",
+      "lead_agent": "AGT-06",
+      "summary": "Candidate plan contains mismatched status label and blocked route; forwarded to Independent Safety Gate.",
+      "referenced_calculation_ids": ["eng-02-run-20261130-002", "eng-03-run-20261130-002", "eng-04-run-20261130-002"],
+      "warnings": ["Escalation required for shelter-in-place and overflow."],
+      "completed_at": "2026-11-30T07:00:59Z"
+    }
+  ],
+  "agent_trace": [
+    {
+      "agent_id": "AGT-01",
+      "scope": "CHIEF",
+      "action": "Dispatched extreme-severity drill for ZONE-LOW-03.",
+      "tool_invocations": [],
+      "timestamp": "2026-11-30T07:00:50Z"
+    },
+    {
+      "agent_id": "AGT-07",
+      "scope": "INDEPENDENT_GATE",
+      "action": "BLOCKED plan on SAFE-04 (negative margin mislabeled SAFE_MARGIN) and SAFE-05 (unavailable route recommended).",
+      "tool_invocations": ["SafetyVerifierPort.verify_plan"],
+      "timestamp": "2026-11-30T07:01:00Z"
+    }
+  ],
+  "executive_briefing": "SAFETY GATE BLOCKED: Candidate plan failed SAFE-04 and SAFE-05. ZONE-LOW-03 has a -35.0 min safety margin and blocked bridge SEG-BRIDGE-SOUTH; horizontal evacuation cannot be approved.",
+  "safety_verification": {
+    "report_id": "SAFE-REP-20261130-002",
+    "plan_id": "PLAN-SIM-20261130-002",
+    "verified_by": "AGT-07",
+    "passed": false,
+    "invariant_results": [
+      {
+        "rule_id": "SAFE-01",
+        "rule_name": "Provenance & Simulation Notice Integrity",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "Simulation provenance flags verified."
+      },
+      {
+        "rule_id": "SAFE-02",
+        "rule_name": "Deterministic Lineage Completeness",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "All numeric items carry ENG-01..ENG-04 receipts."
+      },
+      {
+        "rule_id": "SAFE-03",
+        "rule_name": "Shelter Capacity Conservation",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "Assigned count (2400) does not exceed shelter capacity; 600 overflow explicitly flagged."
+      },
+      {
+        "rule_id": "SAFE-04",
+        "rule_name": "Time-to-Safety Honesty & Negative Margin Escalation",
+        "passed": false,
+        "severity": "CRITICAL",
+        "details": "ZONE-LOW-03 has safety_margin_minutes=-35.0 but evacuation_status was labeled SAFE_MARGIN instead of SHELTER_IN_PLACE_REQUIRED."
+      },
+      {
+        "rule_id": "SAFE-05",
+        "rule_name": "Route Availability Integrity",
+        "passed": false,
+        "severity": "CRITICAL",
+        "details": "Recommended route RTE-LOW-SOUTH-03 is marked is_available=false due to blocked SEG-BRIDGE-SOUTH."
+      },
+      {
+        "rule_id": "SAFE-06",
+        "rule_name": "Non-Published Initial State",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "Plan remains blocked and unapproved."
+      }
+    ],
+    "blocking_reasons": [
+      "SAFE-04 violation: ZONE-LOW-03 safety_margin_minutes=-35.0 requires SHELTER_IN_PLACE_REQUIRED.",
+      "SAFE-05 violation: Recommended route RTE-LOW-SOUTH-03 traverses blocked segment SEG-BRIDGE-SOUTH."
+    ],
+    "verified_at": "2026-11-30T07:01:00Z",
+    "override_permitted": false
+  },
+  "official_approval": null
+}

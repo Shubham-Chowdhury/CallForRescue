@@ -1,0 +1,32 @@
+# HANDOFF REQUESTS — Intelligence Track (`dev/intelligence`)
+
+> **How to use**: Log any request where **Intelligence** needs a change or deliverable from **Engines**, **Product**, or **Shared Contracts**, or inspect incoming requests targeted to Intelligence. Never modify another track's files directly.
+
+---
+
+## Outgoing Requests (Intelligence -> Other Tracks)
+
+| Handoff ID | Target Track | Summary | Contract / Interface Affected | Priority | Status |
+|---|---|---|---|---|---|
+| `HO-INT-001` | Engines (`dev/engines`) | Deliver Phase 01 `EngineAdapterPort` implementation backed by `ENG-01`..`ENG-04` and sample datasets in `data/` for Phase 02 integration (`INT-201`). | `backend/app/engine_adapters/port.py` | `P1-High` | `OPEN` |
+
+---
+
+## Incoming Requests (Other Tracks -> Intelligence)
+
+- *None pending during Phase 00.*
+
+---
+
+## Request Template
+
+```markdown
+### HO-INT-XXX: <Short Title>
+- **From**: Intelligence (`dev/intelligence`)
+- **To**: <Engines | Product | Shared Contracts>
+- **Priority**: <P0-Blocker | P1-High | P2-Normal>
+- **Reason**: <Why this change is required>
+- **Contract / Interface Impact**: <Exact file / Pydantic model / API endpoint>
+- **Acceptance Criteria**: <How completion will be verified>
+- **Status**: OPEN | ACKNOWLEDGED | RESOLVED
+```

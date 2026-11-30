@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "ApprovalDecision": {
+      "description": "Authorized human official sign-off decision.",
+      "enum": [
+        "APPROVE",
+        "REJECT"
+      ],
+      "title": "ApprovalDecision",
+      "type": "string"
+    },
+    "OfficialApprovalRecord": {
+      "additionalProperties": false,
+      "description": "Immutable audit record of the authorized human official decision.",
+      "properties": {
+        "acknowledges_simulation_prototype": {
+          "const": true,
+          "default": true,
+          "title": "Acknowledges Simulation Prototype",
+          "type": "boolean"
+        },
+        "approval_id": {
+          "minLength": 4,
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "decided_at": {
+          "format": "date-time",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision"
+        },
+        "official_id": {
+          "minLength": 3,
+          "title": "Official Id",
+          "type": "string"
+        },
+        "official_name": {
+          "minLength": 2,
+          "title": "Official Name",
+          "type": "string"
+        },
+        "official_role": {
+          "minLength": 2,
+          "title": "Official Role",
+          "type": "string"
+        },
+        "plan_digest": {
+          "minLength": 16,
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "plan_id": {
+          "minLength": 4,
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 10,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "plan_id",
+        "official_id",
+        "official_name",
+        "official_role",
+        "decision",
+        "rationale",
+        "decided_at",
+        "plan_digest"
+      ],
+      "title": "OfficialApprovalRecord",
+      "type": "object"
+    },
+    "PlanLifecycleStatus": {
+      "description": "Mandatory safety and human-approval lifecycle state machine.",
+      "enum": [
+        "DRAFT",
+        "ENGINE_COMPUTED",
+        "SAFETY_CHECK_PASSED",
+        "SAFETY_CHECK_BLOCKED",
+        "PENDING_OFFICIAL_APPROVAL",
+        "APPROVED_FOR_PUBLICATION",
+        "REJECTED_BY_OFFICIAL"
+      ],
+      "title": "PlanLifecycleStatus",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "POST /api/v1/plans/{plan_id}/approval response payload.",
+  "properties": {
+    "approval_record": {
+      "$ref": "#/$defs/OfficialApprovalRecord"
+    },
+    "is_simulated": {
+      "title": "Is Simulated",
+      "type": "boolean"
+    },
+    "lifecycle_status": {
+      "$ref": "#/$defs/PlanLifecycleStatus"
+    },
+    "plan_id": {
+      "minLength": 4,
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "simulation_notice": {
+      "minLength": 20,
+      "title": "Simulation Notice",
+      "type": "string"
+    }
+  },
+  "required": [
+    "plan_id",
+    "lifecycle_status",
+    "is_simulated",
+    "simulation_notice",
+    "approval_record"
+  ],
+  "title": "OfficialApprovalResponse",
+  "type": "object"
+}

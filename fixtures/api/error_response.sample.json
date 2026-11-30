@@ -1,0 +1,13 @@
+{
+  "error": {
+    "code": "SAFETY_GATE_BLOCKED",
+    "message": "Plan PLAN-SIM-20261130-002 failed independent safety verification and cannot be approved for publication.",
+    "details": {
+      "plan_id": "PLAN-SIM-20261130-002",
+      "failed_rules": "SAFE-03, SAFE-04"
+    }
+  },
+  "request_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "contract_version": "3.0.0",
+  "timestamp": "2026-11-30T07:02:00Z"
+}

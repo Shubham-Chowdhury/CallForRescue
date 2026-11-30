@@ -1,0 +1,8 @@
+{
+  "scenario_id": "coastal-cyclone-sim-01",
+  "provider_type": "synthetic_simulation",
+  "requested_by": "eoc-analyst-01",
+  "severity_multiplier": 1.0,
+  "blocked_road_segment_ids": ["SEG-BRIDGE-SOUTH"],
+  "safety_buffer_minutes": 10.0
+}

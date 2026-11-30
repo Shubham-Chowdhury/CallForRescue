@@ -1,0 +1,8 @@
+{
+  "official_id": "OFF-IC-104",
+  "official_name": "Capt. R. Nair",
+  "official_role": "Incident Commander",
+  "decision": "APPROVE",
+  "rationale": "Safety gate passed all six invariants and primary highway corridor capacity is confirmed for Zone A and Zone B.",
+  "acknowledges_simulation_prototype": true
+}

@@ -1,0 +1,293 @@
+{
+  "plan_id": "PLAN-SIM-20261130-001",
+  "scenario_id": "coastal-cyclone-sim-01",
+  "contract_version": "3.0.0",
+  "lifecycle_status": "PENDING_OFFICIAL_APPROVAL",
+  "data_provenance": "simulated",
+  "is_simulated": true,
+  "simulation_notice": "PROTOTYPE DECISION-SUPPORT OUTPUT: Generated from historical or simulated scenario data. Not a verified real-world emergency forecast. Requires independent safety verification and authorized human official approval before publication.",
+  "created_at": "2026-11-30T06:55:00Z",
+  "engine_receipts": [
+    {
+      "engine_run_id": "eng-01-run-20261130-001",
+      "engine_id": "ENG-01",
+      "engine_version": "3.0.0-alpha",
+      "input_digest": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "computed_at": "2026-11-30T06:54:51Z",
+      "deterministic": true
+    },
+    {
+      "engine_run_id": "eng-02-run-20261130-001",
+      "engine_id": "ENG-02",
+      "engine_version": "3.0.0-alpha",
+      "input_digest": "b2c3d4e5f60718293a4b5c6d7e8f90a1",
+      "computed_at": "2026-11-30T06:54:52Z",
+      "deterministic": true
+    },
+    {
+      "engine_run_id": "eng-03-run-20261130-001",
+      "engine_id": "ENG-03",
+      "engine_version": "3.0.0-alpha",
+      "input_digest": "c3d4e5f60718293a4b5c6d7e8f90a1b2",
+      "computed_at": "2026-11-30T06:54:53Z",
+      "deterministic": true
+    },
+    {
+      "engine_run_id": "eng-04-run-20261130-001",
+      "engine_id": "ENG-04",
+      "engine_version": "3.0.0-alpha",
+      "input_digest": "d4e5f60718293a4b5c6d7e8f90a1b2c3",
+      "computed_at": "2026-11-30T06:54:54Z",
+      "deterministic": true
+    }
+  ],
+  "hazard_impacts": [
+    {
+      "zone_id": "ZONE-BAY-01",
+      "time_to_impact_minutes": 95.0,
+      "hazard_severity_index": 0.78,
+      "impact_level": "HIGH_SURGE",
+      "calculation_ref": "eng-01-run-20261130-001"
+    },
+    {
+      "zone_id": "ZONE-PORT-02",
+      "time_to_impact_minutes": 70.0,
+      "hazard_severity_index": 0.86,
+      "impact_level": "SEVERE_SURGE",
+      "calculation_ref": "eng-01-run-20261130-001"
+    }
+  ],
+  "route_assessments": [
+    {
+      "route_id": "RTE-BAY-NORTH-01",
+      "zone_id": "ZONE-BAY-01",
+      "destination_shelter_id": "SHLT-NORTH-01",
+      "segment_ids": ["SEG-BAY-HWY1", "SEG-NORTH-OVERPASS"],
+      "total_distance_km": 14.2,
+      "estimated_transit_minutes": 25.0,
+      "congestion_factor": 1.25,
+      "is_available": true,
+      "blocked_segments": [],
+      "calculation_ref": "eng-02-run-20261130-001"
+    },
+    {
+      "route_id": "RTE-PORT-HIGH-02",
+      "zone_id": "ZONE-PORT-02",
+      "destination_shelter_id": "SHLT-HIGHLAND-02",
+      "segment_ids": ["SEG-PORT-WEST", "SEG-HIGHLAND-RISE"],
+      "total_distance_km": 11.8,
+      "estimated_transit_minutes": 22.0,
+      "congestion_factor": 1.3,
+      "is_available": true,
+      "blocked_segments": [],
+      "calculation_ref": "eng-02-run-20261130-001"
+    }
+  ],
+  "zone_tts_results": [
+    {
+      "zone_id": "ZONE-BAY-01",
+      "mobilization_minutes": 15.0,
+      "clearance_minutes": 20.0,
+      "transit_minutes": 25.0,
+      "safety_buffer_minutes": 10.0,
+      "time_to_safety_minutes": 70.0,
+      "time_to_impact_minutes": 95.0,
+      "safety_margin_minutes": 25.0,
+      "evacuation_status": "SAFE_MARGIN",
+      "recommended_route_id": "RTE-BAY-NORTH-01",
+      "calculation_ref": "eng-03-run-20261130-001"
+    },
+    {
+      "zone_id": "ZONE-PORT-02",
+      "mobilization_minutes": 15.0,
+      "clearance_minutes": 15.0,
+      "transit_minutes": 22.0,
+      "safety_buffer_minutes": 10.0,
+      "time_to_safety_minutes": 62.0,
+      "time_to_impact_minutes": 70.0,
+      "safety_margin_minutes": 8.0,
+      "evacuation_status": "TIGHT_MARGIN",
+      "recommended_route_id": "RTE-PORT-HIGH-02",
+      "calculation_ref": "eng-03-run-20261130-001"
+    }
+  ],
+  "shelter_allocations": [
+    {
+      "shelter_id": "SHLT-NORTH-01",
+      "zone_id": "ZONE-BAY-01",
+      "assigned_population": 1800,
+      "shelter_available_capacity": 2400,
+      "utilization_ratio": 0.75,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-20261130-001"
+    },
+    {
+      "shelter_id": "SHLT-HIGHLAND-02",
+      "zone_id": "ZONE-PORT-02",
+      "assigned_population": 1200,
+      "shelter_available_capacity": 1500,
+      "utilization_ratio": 0.8,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-20261130-001"
+    }
+  ],
+  "evacuation_waves": [
+    {
+      "wave_number": 1,
+      "zone_ids": ["ZONE-PORT-02"],
+      "staging_start_offset_minutes": 0.0,
+      "target_shelter_ids": ["SHLT-HIGHLAND-02"],
+      "instruction_summary": "Immediate Wave 1 departure for ZONE-PORT-02 via RTE-PORT-HIGH-02 to SHLT-HIGHLAND-02 due to tight 8.0-minute safety margin.",
+      "calculation_refs": ["eng-01-run-20261130-001", "eng-03-run-20261130-001", "eng-04-run-20261130-001"]
+    },
+    {
+      "wave_number": 2,
+      "zone_ids": ["ZONE-BAY-01"],
+      "staging_start_offset_minutes": 10.0,
+      "target_shelter_ids": ["SHLT-NORTH-01"],
+      "instruction_summary": "Wave 2 staggered departure for ZONE-BAY-01 via RTE-BAY-NORTH-01 to SHLT-NORTH-01 maintaining 25.0-minute safety margin.",
+      "calculation_refs": ["eng-02-run-20261130-001", "eng-03-run-20261130-001", "eng-04-run-20261130-001"]
+    }
+  ],
+  "division_assessments": [
+    {
+      "division_id": "DIV-01",
+      "lead_agent": "AGT-02",
+      "summary": "Synthetic Category-3 surge forecast processed via ENG-01: ZONE-PORT-02 faces 70.0 min impact lead time; ZONE-BAY-01 faces 95.0 min lead time.",
+      "referenced_calculation_ids": ["eng-01-run-20261130-001"],
+      "warnings": [],
+      "completed_at": "2026-11-30T06:54:55Z"
+    },
+    {
+      "division_id": "DIV-02",
+      "lead_agent": "AGT-03",
+      "summary": "Exposure mapping prioritizes ZONE-PORT-02 (1200 evacuees) and ZONE-BAY-01 (1800 evacuees) without facility isolation.",
+      "referenced_calculation_ids": ["eng-01-run-20261130-001"],
+      "warnings": [],
+      "completed_at": "2026-11-30T06:54:56Z"
+    },
+    {
+      "division_id": "DIV-03",
+      "lead_agent": "AGT-04",
+      "summary": "SEG-BRIDGE-SOUTH excluded per scenario closure; ENG-02 and ENG-03 confirm viable northern and highland corridors.",
+      "referenced_calculation_ids": ["eng-02-run-20261130-001", "eng-03-run-20261130-001"],
+      "warnings": ["ZONE-PORT-02 margin is 8.0 minutes (TIGHT_MARGIN)."],
+      "completed_at": "2026-11-30T06:54:57Z"
+    },
+    {
+      "division_id": "DIV-04",
+      "lead_agent": "AGT-05",
+      "summary": "ENG-04 allocated 3000 total evacuees across SHLT-NORTH-01 (75% utilization) and SHLT-HIGHLAND-02 (80% utilization) with zero overflow.",
+      "referenced_calculation_ids": ["eng-04-run-20261130-001"],
+      "warnings": [],
+      "completed_at": "2026-11-30T06:54:58Z"
+    },
+    {
+      "division_id": "DIV-05",
+      "lead_agent": "AGT-06",
+      "summary": "Synthesized two-wave evacuation schedule prioritizing ZONE-PORT-02 ahead of ZONE-BAY-01 to prevent arterial overlap.",
+      "referenced_calculation_ids": ["eng-01-run-20261130-001", "eng-02-run-20261130-001", "eng-03-run-20261130-001", "eng-04-run-20261130-001"],
+      "warnings": [],
+      "completed_at": "2026-11-30T06:54:59Z"
+    }
+  ],
+  "agent_trace": [
+    {
+      "agent_id": "AGT-01",
+      "scope": "CHIEF",
+      "action": "Dispatched scenario coastal-cyclone-sim-01 across DIV-01..DIV-05.",
+      "tool_invocations": [],
+      "timestamp": "2026-11-30T06:54:50Z"
+    },
+    {
+      "agent_id": "AGT-02",
+      "scope": "DIV-01",
+      "action": "Evaluated synthetic surge feed and executed ENG-01.",
+      "tool_invocations": ["PredictionProvider.fetch_snapshot", "EngineAdapterPort.run_hazard_engine"],
+      "timestamp": "2026-11-30T06:54:51Z"
+    },
+    {
+      "agent_id": "AGT-04",
+      "scope": "DIV-03",
+      "action": "Computed detour routes avoiding SEG-BRIDGE-SOUTH and Time-to-Safety margins.",
+      "tool_invocations": ["EngineAdapterPort.run_routing_engine", "EngineAdapterPort.run_tts_engine"],
+      "timestamp": "2026-11-30T06:54:53Z"
+    },
+    {
+      "agent_id": "AGT-05",
+      "scope": "DIV-04",
+      "action": "Allocated evacuees within verified shelter capacities.",
+      "tool_invocations": ["EngineAdapterPort.run_shelter_engine"],
+      "timestamp": "2026-11-30T06:54:54Z"
+    },
+    {
+      "agent_id": "AGT-07",
+      "scope": "INDEPENDENT_GATE",
+      "action": "Audited SAFE-01..SAFE-06 invariants; all checks passed.",
+      "tool_invocations": ["SafetyVerifierPort.verify_plan"],
+      "timestamp": "2026-11-30T06:54:59Z"
+    },
+    {
+      "agent_id": "AGT-08",
+      "scope": "BRIEFING_APPROVAL",
+      "action": "Compiled executive briefing packet awaiting human official sign-off.",
+      "tool_invocations": [],
+      "timestamp": "2026-11-30T06:55:00Z"
+    }
+  ],
+  "executive_briefing": "PROTOTYPE SIMULATION BRIEFING: Wave 1 prioritizes ZONE-PORT-02 (T_safety 62.0 min vs T_impact 70.0 min, margin +8.0 min) to SHLT-HIGHLAND-02. Wave 2 evacuates ZONE-BAY-01 (T_safety 70.0 min vs T_impact 95.0 min, margin +25.0 min) to SHLT-NORTH-01. All 6 safety invariants passed; awaiting authorized human official approval.",
+  "safety_verification": {
+    "report_id": "SAFE-REP-20261130-001",
+    "plan_id": "PLAN-SIM-20261130-001",
+    "verified_by": "AGT-07",
+    "passed": true,
+    "invariant_results": [
+      {
+        "rule_id": "SAFE-01",
+        "rule_name": "Provenance & Simulation Notice Integrity",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "is_simulated=true matches data_provenance=simulated and canonical notice is present."
+      },
+      {
+        "rule_id": "SAFE-02",
+        "rule_name": "Deterministic Lineage Completeness",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "All hazard, route, TTS, and shelter outputs reference verified ENG-01..ENG-04 receipts."
+      },
+      {
+        "rule_id": "SAFE-03",
+        "rule_name": "Shelter Capacity Conservation",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "All shelter assignments are within certified available_capacity with zero overflow."
+      },
+      {
+        "rule_id": "SAFE-04",
+        "rule_name": "Time-to-Safety Honesty & Negative Margin Escalation",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "All zone evacuation_status values match deterministic safety_margin_minutes bands."
+      },
+      {
+        "rule_id": "SAFE-05",
+        "rule_name": "Route Availability Integrity",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "No recommended route traverses SEG-BRIDGE-SOUTH or any closed/flooded segment."
+      },
+      {
+        "rule_id": "SAFE-06",
+        "rule_name": "Non-Published Initial State",
+        "passed": true,
+        "severity": "CRITICAL",
+        "details": "Plan enters PENDING_OFFICIAL_APPROVAL with official_approval=null."
+      }
+    ],
+    "blocking_reasons": [],
+    "verified_at": "2026-11-30T06:54:59Z",
+    "override_permitted": false
+  },
+  "official_approval": null
+}

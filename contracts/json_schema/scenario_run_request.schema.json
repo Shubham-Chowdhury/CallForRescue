@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "ProviderType": {
+      "description": "Pluggable prediction provider plugin categories.",
+      "enum": [
+        "historical_replay",
+        "synthetic_simulation",
+        "external_adapter"
+      ],
+      "title": "ProviderType",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "POST /api/v1/scenarios/run request payload.",
+  "properties": {
+    "blocked_road_segment_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Blocked Road Segment Ids",
+      "type": "array"
+    },
+    "provider_type": {
+      "$ref": "#/$defs/ProviderType"
+    },
+    "requested_by": {
+      "minLength": 2,
+      "title": "Requested By",
+      "type": "string"
+    },
+    "safety_buffer_minutes": {
+      "default": 10.0,
+      "maximum": 60.0,
+      "minimum": 0.0,
+      "title": "Safety Buffer Minutes",
+      "type": "number"
+    },
+    "scenario_id": {
+      "minLength": 3,
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "severity_multiplier": {
+      "default": 1.0,
+      "maximum": 2.5,
+      "minimum": 0.5,
+      "title": "Severity Multiplier",
+      "type": "number"
+    }
+  },
+  "required": [
+    "scenario_id",
+    "provider_type",
+    "requested_by"
+  ],
+  "title": "ScenarioRunRequest",
+  "type": "object"
+}

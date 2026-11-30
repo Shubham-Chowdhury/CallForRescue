@@ -1,0 +1,55 @@
+# Time-to-Safety V3.0 CODEOWNERS
+# Currently configured with the verified repository owner handle (@Shubham-Chowdhury).
+# Once the remaining two collaborators accept repository invites, replace or append
+# their exact GitHub usernames on the corresponding track lines below.
+
+# ------------------------------------------------------------------------------
+# Shared Governance, Contracts, Fixtures & CI (Cross-track / Architect Review)
+# ------------------------------------------------------------------------------
+*                               @Shubham-Chowdhury
+/AGENTS.md                      @Shubham-Chowdhury
+/README.md                      @Shubham-Chowdhury
+/.github/                       @Shubham-Chowdhury
+/docs/                          @Shubham-Chowdhury
+/contracts/                     @Shubham-Chowdhury
+/fixtures/                      @Shubham-Chowdhury
+/scripts/                       @Shubham-Chowdhury
+
+# ------------------------------------------------------------------------------
+# Track 1: Intelligence (`dev/intelligence`)
+# TODO: Append/assign Intelligence developer handle when collaborator joins
+# ------------------------------------------------------------------------------
+/backend/app/chief/             @Shubham-Chowdhury
+/backend/app/divisions/         @Shubham-Chowdhury
+/backend/app/agents/            @Shubham-Chowdhury
+/backend/app/providers/         @Shubham-Chowdhury
+/backend/app/safety/            @Shubham-Chowdhury
+/backend/tests/intelligence/    @Shubham-Chowdhury
+/docs/progress/PROGRESS_INTELLIGENCE.md  @Shubham-Chowdhury
+/docs/handoffs/HANDOFF_INTELLIGENCE.md    @Shubham-Chowdhury
+/docs/ai_logs/AI_LOG_INTELLIGENCE.md      @Shubham-Chowdhury
+
+# ------------------------------------------------------------------------------
+# Track 2: Engines (`dev/engines`)
+# TODO: Append/assign Engines developer handle when collaborator joins
+# ------------------------------------------------------------------------------
+/engines/                       @Shubham-Chowdhury
+/backend/app/engine_adapters/   @Shubham-Chowdhury
+/data/                          @Shubham-Chowdhury
+/docs/progress/PROGRESS_ENGINES.md       @Shubham-Chowdhury
+/docs/handoffs/HANDOFF_ENGINES.md        @Shubham-Chowdhury
+/docs/ai_logs/AI_LOG_ENGINES.md          @Shubham-Chowdhury
+
+# ------------------------------------------------------------------------------
+# Track 3: Product (`dev/product`)
+# TODO: Append/assign Product developer handle when collaborator joins
+# ------------------------------------------------------------------------------
+/backend/app/main.py            @Shubham-Chowdhury
+/backend/app/core/              @Shubham-Chowdhury
+/backend/app/api/               @Shubham-Chowdhury
+/backend/app/services/          @Shubham-Chowdhury
+/backend/tests/api/             @Shubham-Chowdhury
+/frontend/                      @Shubham-Chowdhury
+/docs/progress/PROGRESS_PRODUCT.md       @Shubham-Chowdhury
+/docs/handoffs/HANDOFF_PRODUCT.md        @Shubham-Chowdhury
+/docs/ai_logs/AI_LOG_PRODUCT.md          @Shubham-Chowdhury

@@ -1,0 +1,244 @@
+/**
+ * Canonical TypeScript contract mirrors aligned with `contracts/python/tts_contracts/`
+ * and `contracts/json_schema/*.schema.json`.
+ *
+ * Shared contract changes require a cross-track PR and ADR in `docs/DECISION_LOG.md`.
+ */
+
+export const CONTRACT_VERSION = "3.0.0" as const;
+
+export type DataProvenance =
+  | "simulated"
+  | "historical_replay"
+  | "verified_external_sandbox";
+
+export type ProviderType =
+  | "historical_replay"
+  | "synthetic_simulation"
+  | "external_adapter";
+
+export type DivisionId = "DIV-01" | "DIV-02" | "DIV-03" | "DIV-04" | "DIV-05";
+
+export type AgentRoleId =
+  | "AGT-01"
+  | "AGT-02"
+  | "AGT-03"
+  | "AGT-04"
+  | "AGT-05"
+  | "AGT-06"
+  | "AGT-07"
+  | "AGT-08";
+
+export type EngineId = "ENG-01" | "ENG-02" | "ENG-03" | "ENG-04";
+
+export type ZoneEvacuationStatus =
+  | "SAFE_MARGIN"
+  | "TIGHT_MARGIN"
+  | "CRITICAL_DEFICIT"
+  | "SHELTER_IN_PLACE_REQUIRED";
+
+export type PlanLifecycleStatus =
+  | "DRAFT"
+  | "ENGINE_COMPUTED"
+  | "SAFETY_CHECK_PASSED"
+  | "SAFETY_CHECK_BLOCKED"
+  | "PENDING_OFFICIAL_APPROVAL"
+  | "APPROVED_FOR_PUBLICATION"
+  | "REJECTED_BY_OFFICIAL";
+
+export type SafetyRuleSeverity = "INFO" | "WARNING" | "CRITICAL";
+
+export type ApprovalDecision = "APPROVE" | "REJECT";
+
+export interface EngineCalculationReceipt {
+  engine_run_id: string;
+  engine_id: EngineId;
+  engine_version: string;
+  input_digest: string;
+  computed_at: string;
+  deterministic: true;
+}
+
+export interface ScenarioMetadata {
+  scenario_id: string;
+  title: string;
+  hazard_type: string;
+  region_name: string;
+  provider_type: ProviderType;
+  data_provenance: DataProvenance;
+  is_simulated: boolean;
+  provenance_label: string;
+  summary: string;
+}
+
+export interface HealthResponse {
+  status: "ok" | "degraded";
+  service: string;
+  version: string;
+  contract_version: string;
+  prototype_mode: boolean;
+  simulation_notice: string;
+  timestamp: string;
+}
+
+export interface ScenarioCatalogResponse {
+  scenarios: ScenarioMetadata[];
+  total: number;
+  simulation_notice: string;
+}
+
+export interface ScenarioRunRequest {
+  scenario_id: string;
+  provider_type: ProviderType;
+  requested_by: string;
+  severity_multiplier?: number;
+  blocked_road_segment_ids?: string[];
+  safety_buffer_minutes?: number;
+}
+
+export interface HazardImpactResult {
+  zone_id: string;
+  time_to_impact_minutes: number;
+  hazard_severity_index: number;
+  impact_level: string;
+  calculation_ref: string;
+}
+
+export interface RouteAssessment {
+  route_id: string;
+  zone_id: string;
+  destination_shelter_id: string;
+  segment_ids: string[];
+  total_distance_km: number;
+  estimated_transit_minutes: number;
+  congestion_factor: number;
+  is_available: boolean;
+  blocked_segments: string[];
+  calculation_ref: string;
+}
+
+export interface ZoneTimeToSafetyResult {
+  zone_id: string;
+  mobilization_minutes: number;
+  clearance_minutes: number;
+  transit_minutes: number;
+  safety_buffer_minutes: number;
+  time_to_safety_minutes: number;
+  time_to_impact_minutes: number;
+  safety_margin_minutes: number;
+  evacuation_status: ZoneEvacuationStatus;
+  recommended_route_id: string | null;
+  calculation_ref: string;
+}
+
+export interface ShelterAllocation {
+  shelter_id: string;
+  zone_id: string;
+  assigned_population: number;
+  shelter_available_capacity: number;
+  utilization_ratio: number;
+  unassigned_overflow: number;
+  calculation_ref: string;
+}
+
+export interface EvacuationWave {
+  wave_number: number;
+  zone_ids: string[];
+  staging_start_offset_minutes: number;
+  target_shelter_ids: string[];
+  instruction_summary: string;
+  calculation_refs: string[];
+}
+
+export interface DivisionAssessment {
+  division_id: DivisionId;
+  lead_agent: AgentRoleId;
+  summary: string;
+  referenced_calculation_ids: string[];
+  warnings: string[];
+  completed_at: string;
+}
+
+export interface AgentExecutionTraceEntry {
+  agent_id: AgentRoleId;
+  scope: DivisionId | "CHIEF" | "INDEPENDENT_GATE" | "BRIEFING_APPROVAL";
+  action: string;
+  tool_invocations: string[];
+  timestamp: string;
+}
+
+export interface SafetyInvariantResult {
+  rule_id: string;
+  rule_name: string;
+  passed: boolean;
+  severity: SafetyRuleSeverity;
+  details: string;
+}
+
+export interface SafetyVerificationReport {
+  report_id: string;
+  plan_id: string;
+  verified_by: "AGT-07";
+  passed: boolean;
+  invariant_results: SafetyInvariantResult[];
+  blocking_reasons: string[];
+  verified_at: string;
+  override_permitted: false;
+}
+
+export interface OfficialApprovalRequest {
+  official_id: string;
+  official_name: string;
+  official_role: string;
+  decision: ApprovalDecision;
+  rationale: string;
+  acknowledges_simulation_prototype: true;
+}
+
+export interface OfficialApprovalRecord extends OfficialApprovalRequest {
+  approval_id: string;
+  plan_id: string;
+  decided_at: string;
+  plan_digest: string;
+}
+
+export interface EvacuationPlanResponse {
+  plan_id: string;
+  scenario_id: string;
+  contract_version: string;
+  lifecycle_status: PlanLifecycleStatus;
+  data_provenance: DataProvenance;
+  is_simulated: boolean;
+  simulation_notice: string;
+  created_at: string;
+  engine_receipts: EngineCalculationReceipt[];
+  hazard_impacts: HazardImpactResult[];
+  route_assessments: RouteAssessment[];
+  zone_tts_results: ZoneTimeToSafetyResult[];
+  shelter_allocations: ShelterAllocation[];
+  evacuation_waves: EvacuationWave[];
+  division_assessments: DivisionAssessment[];
+  agent_trace: AgentExecutionTraceEntry[];
+  executive_briefing: string;
+  safety_verification: SafetyVerificationReport;
+  official_approval: OfficialApprovalRecord | null;
+}
+
+export interface OfficialApprovalResponse {
+  plan_id: string;
+  lifecycle_status: PlanLifecycleStatus;
+  is_simulated: boolean;
+  simulation_notice: string;
+  approval_record: OfficialApprovalRecord;
+}
+
+export interface ErrorResponse {
+  error: {
+    code: string;
+    message: string;
+    details: Record<string, string>;
+  };
+  request_id: string;
+  contract_version: string;
+  timestamp: string;
+}
