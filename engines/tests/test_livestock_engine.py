@@ -1,4 +1,4 @@
-"""Unit tests for ENG-05 (Deterministic Livestock Evacuation & Shared Corridor Engine)."""
+"""Unit tests for Experimental Livestock Allocation Module."""
 
 from __future__ import annotations
 
@@ -17,9 +17,9 @@ from tts_engines.livestock_engine import (
 )
 
 
-def test_livestock_engine_human_corridor_precedence() -> None:
+def test_livestock_engine_missing_road_data_fails_closed() -> None:
+    """Missing animal compatibility or unverified roads must produce unresolved results."""
     engine = DeterministicLivestockEngine()
-
     zones = [
         PopulationZone(
             zone_id="Z1",
@@ -39,30 +39,22 @@ def test_livestock_engine_human_corridor_precedence() -> None:
             head_count=200,
         )
     ]
+    # Road without verified animal width or gradient
     roads = [
         RoadSegment(
-            segment_id="CORRIDOR-HUMAN",
+            segment_id="R_UNVERIFIED",
             from_node="Z1",
             to_node="S1",
             distance_km=10.0,
             base_travel_minutes=12.0,
             capacity_vehicles_per_hour=2000,
             status=RoadSegmentStatus.OPEN,
-        ),
-        RoadSegment(
-            segment_id="CORRIDOR-LIVESTOCK-ALT",
-            from_node="Z1",
-            to_node="S1",
-            distance_km=12.0,
-            base_travel_minutes=15.0,
-            capacity_vehicles_per_hour=1000,
-            status=RoadSegmentStatus.OPEN,
-        ),
+        )
     ]
     shelters = [
         ShelterFacility(
             shelter_id="S1",
-            name="High Ground Sanctuary",
+            name="Generic Human Shelter",
             node_id="NODE-S1",
             location=GeoPoint(lat=17.1, lon=82.1),
             total_capacity=1000,
@@ -73,24 +65,17 @@ def test_livestock_engine_human_corridor_precedence() -> None:
         )
     ]
 
-    # Reserve CORRIDOR-HUMAN exclusively for human traffic
-    allocations, receipt = engine.allocate_livestock(
-        zones=zones,
-        herds=herds,
-        road_segments=roads,
-        shelters=shelters,
-        human_evacuation_corridor_ids={"CORRIDOR-HUMAN"},
-    )
-
-    assert len(allocations) >= 1
+    allocations, receipt = engine.allocate_livestock(zones, herds, roads, shelters)
+    # Fails closed: 0 allocated, 200 unresolved overflow
+    assert len(allocations) == 1
+    assert allocations[0].destination_facility_id == "UNRESOLVED_OVERFLOW"
+    assert allocations[0].allocated_head_count == 0
+    assert allocations[0].unallocated_head_count == 200
     assert receipt.deterministic is True
-    # Human corridor must NOT be assigned to livestock
-    for alloc in allocations:
-        assert alloc.evacuation_corridor_id != "CORRIDOR-HUMAN"
-        assert alloc.priority_order == 2  # Livestock is lower priority than human (priority 1)
 
 
-def test_livestock_engine_capacity_and_conservation() -> None:
+def test_livestock_engine_verified_animal_facility_allocation() -> None:
+    """When verified animal width and designated shelter facility are provided, allocates up to capacity."""
     engine = DeterministicLivestockEngine()
     zones = [
         PopulationZone(
@@ -111,33 +96,29 @@ def test_livestock_engine_capacity_and_conservation() -> None:
             head_count=350,
         )
     ]
-    roads = [
-        RoadSegment(
-            segment_id="R_AGRI",
-            from_node="Z1",
-            to_node="S_HIGH",
-            distance_km=8.0,
-            base_travel_minutes=10.0,
-            capacity_vehicles_per_hour=1000,
-            status=RoadSegmentStatus.OPEN,
-        )
-    ]
-    shelters = [
-        ShelterFacility(
-            shelter_id="S_HIGH",
-            name="Sanctuary Mound",
-            node_id="NODE-S-HIGH",
-            location=GeoPoint(lat=17.1, lon=82.1),
-            total_capacity=200,
-            occupied_capacity=0,
-            available_capacity=200,
-            has_medical_support=False,
-            has_backup_power=False,
-        )
-    ]
+    road = RoadSegment(
+        segment_id="ANIMAL_CORRIDOR_01",
+        from_node="Z1",
+        to_node="SHLT_ANIMAL_01",
+        distance_km=8.0,
+        base_travel_minutes=10.0,
+        capacity_vehicles_per_hour=1000,
+        status=RoadSegmentStatus.OPEN,
+    )
 
-    allocations, _ = engine.allocate_livestock(zones, herds, roads, shelters)
-    # Total headcount 350, shelter capacity 200 -> 200 allocated, 150 overflow
+    shelter = ShelterFacility(
+        shelter_id="SHLT_ANIMAL_01",
+        name="Sanctuary Mound",
+        node_id="NODE-S-HIGH",
+        location=GeoPoint(lat=17.1, lon=82.1),
+        total_capacity=200,
+        occupied_capacity=0,
+        available_capacity=200,
+        has_medical_support=False,
+        has_backup_power=False,
+    )
+
+    allocations, _ = engine.allocate_livestock(zones, herds, [road], [shelter])
     total_allocated = sum(a.allocated_head_count for a in allocations)
     total_unallocated = sum(a.unallocated_head_count for a in allocations)
     assert total_allocated == 200

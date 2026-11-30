@@ -283,8 +283,9 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
 
             if curr_node == destination:
                 congestion_ratio = max(1.0, 1.0 + (population / (max(1, min_cap) * 3.0)))
-                # Total transit minutes is the difference between arrival at destination and departure time
-                total_transit = (curr_time - departure_time) * congestion_ratio
+                # Transit minutes is exactly the difference between destination arrival and departure time.
+                # Congestion is already accumulated per-segment during edge relaxation; do not multiply again!
+                total_transit = curr_time - departure_time
                 return path_segments, total_transit, curr_dist, congestion_ratio
 
             # If we already found a faster way to this node, skip
@@ -383,9 +384,12 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
             seg = segments_by_id[best_key]
             diag_segments.append(seg)
             total_dist += seg.distance_km
-            total_time += seg.base_travel_minutes
 
-            exit_t = curr_t + seg.base_travel_minutes
+            edge_cong_ratio = max(1.0, 1.0 + (population / (max(1, seg.capacity_vehicles_per_hour) * 3.0)))
+            edge_time = seg.base_travel_minutes * edge_cong_ratio
+            total_time += edge_time
+
+            exit_t = curr_t + edge_time
             curr_t = exit_t
 
             if seg.segment_id in blocked_set or seg.status in (RoadSegmentStatus.CLOSED, RoadSegmentStatus.FLOODED):
