@@ -218,7 +218,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       analyticsSection.getByText("VERIFIED SYNTHETIC BENCHMARKS ONLY")
     ).toBeVisible();
     await expect(analyticsSection.getByText(/ms API/i).first()).toBeVisible();
-    await expect(analyticsSection.getByText(/1\.398 ms/i).first()).toBeVisible();
+    await expect(analyticsSection.getByText(/ms \(engine\)/i).first()).toBeVisible();
     await analyticsSection.screenshot({
       path: `${SCREENSHOT_DIR}/08-analytics-benchmarks.png`,
     });

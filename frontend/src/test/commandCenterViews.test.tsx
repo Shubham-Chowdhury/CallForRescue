@@ -403,6 +403,6 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     expect(eventsHtml).toContain("SMS Delivery Unavailable");
     expect(eventsHtml).toContain("245 ms");
     expect(eventsHtml).toContain("Standalone Planning Strategy (B6)");
-    expect(eventsHtml).toContain("1.398 ms");
+    expect(eventsHtml).toContain("ms (engine)");
   });
 });

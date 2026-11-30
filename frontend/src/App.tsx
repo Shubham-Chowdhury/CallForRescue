@@ -267,6 +267,7 @@ export function App({
 
   const activePlanId = activePlan?.plan_id ?? null;
   const activePlanIdRef = useRef<string | null>(activePlanId);
+  const planGenerationRef = useRef<number>(0);
   useEffect(() => {
     activePlanIdRef.current = activePlanId;
   }, [activePlanId]);
@@ -309,10 +310,12 @@ export function App({
       },
       onResyncRequired: () => {
         const planIdToRefresh = activePlanIdRef.current;
+        const capturedGen = planGenerationRef.current;
         if (!planIdToRefresh) return;
         void defaultLiveClient
           .getPlan(planIdToRefresh)
           .then((fresh) => {
+            if (planGenerationRef.current !== capturedGen) return;
             setActivePlan(fresh);
             syncMetadataForPlan(fresh.plan_id);
           })
@@ -483,10 +486,12 @@ export function App({
 
   const refreshActivePlanAuthoritative = useCallback(async () => {
     if (isMockMode || !isOnline) return;
+    const capturedGen = planGenerationRef.current;
     const planId = activePlanIdRef.current;
     if (planId) {
       try {
         const fresh = await defaultLiveClient.getPlan(planId);
+        if (planGenerationRef.current !== capturedGen) return;
         setActivePlan(fresh);
         syncMetadataForPlan(fresh.plan_id);
         if (fresh.invalidated_at) {
@@ -519,7 +524,7 @@ export function App({
     if (cachedPlanId && cachedPlanId !== planId) {
       try {
         const freshCached = await defaultLiveClient.getPlan(cachedPlanId);
-        if (!planId) {
+        if (!planId && planGenerationRef.current === capturedGen) {
           setActivePlan(freshCached);
           syncMetadataForPlan(freshCached.plan_id);
         }
@@ -759,6 +764,7 @@ export function App({
   };
 
   const handleLaunchScenario = async (request: ScenarioRunRequest) => {
+    const launchGeneration = ++planGenerationRef.current;
     setIsRunningScenario(true);
     setError(null);
     setApprovalError(null);
@@ -767,6 +773,7 @@ export function App({
     setApprovedBriefings([]);
     try {
       const plan = await activeClient.runScenario(request);
+      if (planGenerationRef.current !== launchGeneration) return;
       setActivePlan(plan);
       syncMetadataForPlan(plan.plan_id);
       if (
