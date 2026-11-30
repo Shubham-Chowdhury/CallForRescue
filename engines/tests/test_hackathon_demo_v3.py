@@ -145,7 +145,9 @@ def test_hackathon_demo_coastal_cyclone_v3_before_and_after() -> None:
     if "evacuation_feasible" in ZoneTimeToSafetyResult.model_fields:
         assert estuary_tts.evacuation_feasible is False  # type: ignore[attr-defined]
         assert estuary_tts.transit_minutes is None
+        assert estuary_tts.time_to_safety_minutes is None
         assert estuary_tts.safety_margin_minutes is None
+        assert estuary_tts.preparation_estimate_minutes == 55.0  # type: ignore[attr-defined]
 
     estuary_exp = next(e for e in adapter.last_tts_explanations if getattr(e, "zone_id", "") == "ZONE-ESTUARY-03")
     assert InfeasibilityReasonCode.BLOCKED_OR_FLOODED_ROAD in estuary_exp.reason_codes  # type: ignore[attr-defined]
@@ -202,6 +204,7 @@ def test_hackathon_demo_coastal_cyclone_v3_before_and_after() -> None:
             },
         },
     }
-    (root_data / "hackathon_demo_results.json").write_text(
-        json.dumps(export, indent=2), encoding="utf-8"
-    )
+    if "evacuation_feasible" in ZoneTimeToSafetyResult.model_fields:
+        (root_data / "hackathon_demo_results.json").write_text(
+            json.dumps(export, indent=2), encoding="utf-8"
+        )
