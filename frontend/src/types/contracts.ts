@@ -361,6 +361,27 @@ export interface ChiefPlanProposedPayload {
   } | null;
 }
 
+export interface ChiefReasoningSummary {
+  plan_mode: "llm_bounded_plan" | "deterministic_fallback";
+  provider_identity: string;
+  accepted: boolean;
+  fallback_reason: string | null;
+  risk_assessment?: string | null;
+  prioritized_divisions?: DivisionId[];
+  selected_tools?: string[];
+  rationale?: string | null;
+}
+
+export interface ExecutionStatusResponse {
+  execution_id: string;
+  state: string;
+  execution_mode: string;
+  event_count: number;
+  started_at: string;
+  completed_at: string | null;
+  chief_reasoning?: ChiefReasoningSummary | null;
+}
+
 export interface ErrorResponse {
   error: {
     code: string;

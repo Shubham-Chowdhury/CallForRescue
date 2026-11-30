@@ -49,7 +49,13 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
             Simulated: <strong>{plan.is_simulated ? "true" : "false"}</strong>
           </div>
         </div>
-        <LifecycleStatusBadge status={plan.lifecycle_status} />
+        {plan.invalidated_at ? (
+          <span className="tts-badge tts-badge--critical">
+            INVALIDATED (WITHDRAWN)
+          </span>
+        ) : (
+          <LifecycleStatusBadge status={plan.lifecycle_status} />
+        )}
       </div>
 
       {plan.invalidated_at ? (

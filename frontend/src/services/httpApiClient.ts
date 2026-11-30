@@ -3,6 +3,7 @@ import type {
   AuthSessionResponse,
   ErrorResponse,
   EvacuationPlanResponse,
+  ExecutionStatusResponse,
   FieldReportListResponse,
   FieldReportSubmissionRequest,
   FieldReportSubmissionResponse,
@@ -503,6 +504,17 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
         body: JSON.stringify(payload),
       },
       options.signal
+    );
+  }
+
+  getExecutionStatus(
+    executionId: string,
+    signal?: AbortSignal
+  ): Promise<ExecutionStatusResponse> {
+    return this.request<ExecutionStatusResponse>(
+      `/executions/${encodeURIComponent(executionId)}`,
+      { method: "GET" },
+      signal
     );
   }
 }

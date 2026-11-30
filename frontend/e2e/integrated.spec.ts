@@ -110,6 +110,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       page.getByRole("region", { name: "CHIEF bounded planning evidence" })
     ).toBeVisible();
     await expect(page.getByText("deterministic_fallback").first()).toBeVisible();
+    await expect(page.getByText(/Execution State:/i).first()).toBeVisible();
     await expect(page.getByText("UNAVAILABLE (DEFERRED)").first()).toBeVisible();
     await expect(
       page.getByText("COMPLETED (Deterministic)").first()
@@ -453,6 +454,9 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await expect(page.getByText("flash-flood-sim-02").first()).toBeVisible();
     await page.getByRole("button", { name: "3. Safety Gate Rejected" }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
+    await expect(
+      page.getByRole("region", { name: "Evacuation plan preview" })
+    ).toContainText("flash-flood-sim-02");
     await expect(
       page.getByText("SHELTER IN PLACE REQUIRED").first()
     ).toBeVisible();

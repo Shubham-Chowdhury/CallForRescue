@@ -19,6 +19,7 @@ import type {
   ChiefPlanProposedPayload,
   DivisionId,
   EvacuationPlanResponse,
+  ExecutionStatusResponse,
   OperationalEventRecord,
 } from "../../types/contracts";
 
@@ -117,6 +118,7 @@ export interface ChiefConsoleProps {
   activePlan: EvacuationPlanResponse | null;
   liveEvents: ChiefExecutionEvent[];
   operationalEvents?: OperationalEventRecord[];
+  executionStatus?: ExecutionStatusResponse | null;
   activeExecutionId?: string | null;
   streamIntegrity?: StreamIntegrityStatus;
   isMockMode: boolean;
@@ -124,13 +126,15 @@ export interface ChiefConsoleProps {
 
 /**
  * CHIEF Intelligence Console (`PRD-302` + `C13`).
- * Consumes `ChiefExecutionEvent` telemetry (`/api/v1/executions/{execution_id}/events`)
- * and persisted `chief.plan_proposed` / `safety.verdict` records (`/api/v1/events`).
+ * Consumes `ChiefExecutionEvent` telemetry (`/api/v1/executions/{execution_id}/events`),
+ * persisted `chief_reasoning` (`/api/v1/executions/{execution_id}`), and
+ * persisted `chief.plan_proposed` / `safety.verdict` records (`/api/v1/events`).
  */
 export function ChiefConsole({
   activePlan,
   liveEvents,
   operationalEvents = [],
+  executionStatus = null,
   activeExecutionId = null,
   streamIntegrity = "IDLE",
   isMockMode,
@@ -166,7 +170,27 @@ export function ChiefConsole({
   const chiefPlanPayload =
     (chiefPlanEvent?.payload as Partial<ChiefPlanProposedPayload> | undefined) ??
     null;
+  const reasoning = executionStatus?.chief_reasoning ?? null;
+  const effectivePlanMode =
+    reasoning?.plan_mode ??
+    chiefPlanPayload?.plan_mode ??
+    (activePlan.execution_mode?.startsWith("chief_llm:")
+      ? "llm_bounded_plan"
+      : "deterministic_fallback");
+  const effectiveAccepted =
+    reasoning?.accepted ?? chiefPlanPayload?.accepted ?? null;
+  const effectiveFallbackReason =
+    reasoning?.fallback_reason ?? chiefPlanPayload?.fallback_reason ?? null;
+  const effectiveDraft = reasoning
+    ? {
+        risk_assessment: reasoning.risk_assessment ?? undefined,
+        prioritized_divisions: reasoning.prioritized_divisions,
+        selected_tools: reasoning.selected_tools,
+        rationale: reasoning.rationale ?? undefined,
+      }
+    : chiefPlanPayload?.draft ?? null;
   const derivedProviderIdentity =
+    reasoning?.provider_identity ??
     chiefPlanPayload?.provider_identity ??
     (activePlan.execution_mode?.startsWith("chief_llm:")
       ? activePlan.execution_mode.slice("chief_llm:".length)
@@ -255,7 +279,7 @@ export function ChiefConsole({
           role="region"
           aria-label="CHIEF bounded planning evidence"
         >
-          <strong>CHIEF Bounded Execution Plan Evidence (`chief.plan_proposed`):</strong>
+          <strong>CHIEF Bounded Execution Plan &amp; Reasoning Evidence:</strong>
           {isMockMode ? (
             <div style={{ marginTop: "0.25rem", color: "var(--tts-text-muted)" }}>
               Mock mode active; live Gemini bounded `ExecutionPlanDraft` telemetry
@@ -265,49 +289,61 @@ export function ChiefConsole({
             <div style={{ display: "grid", gap: "0.25rem", marginTop: "0.3rem" }}>
               <div>
                 <strong>Plan Mode:</strong>{" "}
-                <span className="mono">
-                  {chiefPlanPayload?.plan_mode ??
-                    (activePlan.execution_mode?.startsWith("chief_llm:")
-                      ? "llm_bounded_plan"
-                      : "deterministic_fallback")}
-                </span>{" "}
+                <span className="mono">{effectivePlanMode}</span>{" "}
                 &middot; <strong>Model / Provider Identity:</strong>{" "}
                 <span className="mono">{derivedProviderIdentity}</span> &middot;{" "}
                 <strong>LLM Proposal Verdict:</strong>{" "}
                 <span
                   className={`tts-badge ${
-                    chiefPlanPayload?.accepted
+                    effectiveAccepted === true
                       ? "tts-badge--verified"
                       : "tts-badge--warning"
                   }`}
                 >
-                  {chiefPlanPayload
-                    ? chiefPlanPayload.accepted
-                      ? "ACCEPTED"
-                      : "REJECTED / FALLBACK"
-                    : "AWAITING EVENT PAYLOAD"}
+                  {effectiveAccepted === true
+                    ? "ACCEPTED"
+                    : effectiveAccepted === false
+                      ? "REJECTED / FALLBACK"
+                      : "AWAITING EVENT PAYLOAD"}
                 </span>
+                {executionStatus ? (
+                  <>
+                    {" "}
+                    &middot; <strong>Execution State:</strong>{" "}
+                    <span className="mono">
+                      {executionStatus.state} ({executionStatus.event_count} events)
+                    </span>
+                  </>
+                ) : null}
               </div>
-              {chiefPlanPayload?.fallback_reason ? (
+              {effectiveFallbackReason ? (
                 <div>
                   <strong>Deterministic Fallback Reason:</strong>{" "}
-                  {chiefPlanPayload.fallback_reason}
+                  {effectiveFallbackReason}
                 </div>
               ) : null}
-              {chiefPlanPayload?.draft ? (
+              {effectiveDraft &&
+              (effectiveDraft.risk_assessment ||
+                effectiveDraft.rationale ||
+                effectiveDraft.prioritized_divisions?.length ||
+                effectiveDraft.selected_tools?.length) ? (
                 <div>
-                  <strong>Proposed Plan Summary:</strong>{" "}
-                  {chiefPlanPayload.draft.risk_assessment} &middot;{" "}
+                  {effectiveDraft.risk_assessment ? (
+                    <>
+                      <strong>Risk Assessment:</strong>{" "}
+                      {effectiveDraft.risk_assessment} &middot;{" "}
+                    </>
+                  ) : null}
                   <strong>Prioritized Divisions:</strong>{" "}
                   <span className="mono">
-                    {chiefPlanPayload.draft.prioritized_divisions?.join(", ") ?? "Canonical DAG"}
+                    {effectiveDraft.prioritized_divisions?.join(", ") ?? "Canonical DAG"}
                   </span>{" "}
                   &middot; <strong>Selected Tools:</strong>{" "}
                   <span className="mono">
-                    {chiefPlanPayload.draft.selected_tools?.join(", ") ?? "N/A"}
+                    {effectiveDraft.selected_tools?.join(", ") ?? "N/A"}
                   </span>
-                  {chiefPlanPayload.draft.rationale
-                    ? ` — ${chiefPlanPayload.draft.rationale}`
+                  {effectiveDraft.rationale
+                    ? ` — Rationale: ${effectiveDraft.rationale}`
                     : ""}
                 </div>
               ) : (

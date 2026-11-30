@@ -44,6 +44,7 @@ import type {
   BackendFieldReport,
   BackendFieldReportType,
   EvacuationPlanResponse,
+  ExecutionStatusResponse,
   HealthResponse,
   OfficialApprovalRequest,
   OperationalEventRecord,
@@ -219,6 +220,8 @@ export function App({
   const [lastScenarioLatencyMs, setLastScenarioLatencyMs] = useState<
     number | null
   >(null);
+  const [executionStatus, setExecutionStatus] =
+    useState<ExecutionStatusResponse | null>(null);
   const isSyncInFlightRef = useRef<boolean>(false);
 
   const defaultMockClient = useMemo(
@@ -281,8 +284,21 @@ export function App({
       !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
     ) {
       setStreamIntegrity("IDLE");
+      setExecutionStatus(null);
       return;
     }
+
+    let cancelled = false;
+    void defaultLiveClient
+      .getExecutionStatus(activeExecutionId)
+      .then((statusResp) => {
+        if (!cancelled) {
+          setExecutionStatus(statusResp);
+        }
+      })
+      .catch(() => {
+        // Leave executionStatus optional if server hasn't retained in-memory execution record after restart.
+      });
 
     const eventsUrl = defaultLiveClient.getExecutionEventsUrl(activeExecutionId);
     const subscriber = new ChiefSseSubscriber(eventsUrl, activeExecutionId, {
@@ -324,6 +340,7 @@ export function App({
 
     subscriber.connect();
     return () => {
+      cancelled = true;
       subscriber.disconnect();
     };
   }, [
@@ -1122,6 +1139,7 @@ export function App({
         setOfficialAuthSession(null);
         setVerifyFieldReportError(null);
         setLastScenarioLatencyMs(null);
+        setExecutionStatus(null);
         setApprovedBriefings([]);
         setBlockedSegments(mode === "mock" ? ["SEG-BRIDGE-SOUTH"] : []);
         setApprovalError(null);
@@ -1221,6 +1239,7 @@ export function App({
               activePlan={activePlan}
               liveEvents={liveEvents}
               operationalEvents={operationalEvents}
+              executionStatus={executionStatus}
               activeExecutionId={activeExecutionId}
               streamIntegrity={streamIntegrity}
               isMockMode={isMockMode}

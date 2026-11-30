@@ -274,6 +274,24 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         activePlan={infeasiblePlan}
         activeExecutionId="EXEC-REAL-01"
         liveEvents={[]}
+        executionStatus={{
+          execution_id: "EXEC-REAL-01",
+          state: "COMPLETED",
+          execution_mode: "chief_llm:gemini:gemini-2.5-flash",
+          event_count: 8,
+          started_at: "2026-11-30T07:00:00Z",
+          completed_at: "2026-11-30T07:01:00Z",
+          chief_reasoning: {
+            plan_mode: "llm_bounded_plan",
+            provider_identity: "gemini:gemini-2.5-flash",
+            accepted: true,
+            fallback_reason: null,
+            risk_assessment: "High coastal storm surge risk.",
+            prioritized_divisions: ["DIV-01", "DIV-02", "DIV-04", "DIV-05"],
+            selected_tools: ["engine.hazard.evaluate", "engine.routing.compute"],
+            rationale: "Prioritize inland corridors before safety gate.",
+          },
+        }}
         operationalEvents={[
           {
             seq: 1,
@@ -299,8 +317,9 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     );
     expect(chiefHtml).toContain("UNAVAILABLE (DEFERRED)");
     expect(chiefHtml).toContain("SKIPPED / NOT INVOKED");
-    expect(chiefHtml).toContain("deterministic_fallback");
-    expect(chiefHtml).toContain("GEMINI_API_KEY not configured");
+    expect(chiefHtml).toContain("llm_bounded_plan");
+    expect(chiefHtml).toContain("High coastal storm surge risk.");
+    expect(chiefHtml).toContain("Prioritize inland corridors before safety gate.");
   });
 
   it("enforces C11 assistance redaction and C12/C16 operational replay & benchmark honesty", () => {

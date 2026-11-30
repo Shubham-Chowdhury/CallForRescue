@@ -221,7 +221,13 @@ export function SafetyAndApprovalCentre({
             <UserCheck size={18} aria-hidden="true" />
             Official Approval Review
           </h2>
-          <LifecycleStatusBadge status={activePlan.lifecycle_status} />
+          {isInvalidated || activePlan.invalidated_at ? (
+            <span className="tts-badge tts-badge--critical">
+              INVALIDATED (WITHDRAWN)
+            </span>
+          ) : (
+            <LifecycleStatusBadge status={activePlan.lifecycle_status} />
+          )}
         </div>
 
         <div className="tts-callout" style={{ fontSize: "0.84rem" }}>

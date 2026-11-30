@@ -6,6 +6,26 @@
 
 ## Log Entries
 
+### 2026-11-30 — Final Prototype Sprint vs `rc/v3.0-integrated` (`7b0158f`) & Engines (`ae3e473`) (Developer C)
+- **Task IDs**: `C10`–`C18`, `BUG-012` offline `503` fix, `7b0158f` `chief_reasoning` wiring
+- **Scope**:
+  - Identified exact non-200 response causing `integrated.spec.ts` line 241 failure on `7b0158f`: `verifyOfflineShellReadiness()` (`serviceWorkerRegistration.ts:206`) unconditionally fetched `/precache-manifest.json` even when `navigator.onLine === false`, returning HTTP `503` from `sw.js`; gated the manifest fetch on `navigator.onLine !== false` without altering strict `200` checks for essential assets.
+  - Integrated `7b0158f` `GET /api/v1/executions/{execution_id}` (`ChiefReasoningSummary`, `ExecutionStatusResponse`) into `contracts.ts`, `apiClient.ts`, `httpApiClient.ts`, `App.tsx`, and `ChiefConsole.tsx` (rendering live `risk_assessment`, `prioritized_divisions`, `selected_tools`, `rationale`, and execution state/event count).
+  - Updated header status badges in `SafetyAndApprovalCentre.tsx`, `PlanPreviewPanel.tsx`, and `OperationsOverview.tsx` to display `INVALIDATED (WITHDRAWN)` when `invalidated_at` / `isInvalidated` is set, keeping archived `official_approval` records clearly labeled for live presentations.
+  - Added forward-compatible `coastal-cyclone-demo-v3` overlay (`origin/dev/engines` `ae3e473`) to `scenarioTopologies.ts`, fixed race condition in `integrated.spec.ts` waiting for `flash-flood-sim-02` preview completion, and expanded `httpApiClient.test.ts` + `commandCenterViews.test.tsx`.
+- **Verification (Post-Final Edit)**:
+  - `scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `pytest backend/tests -q` (`dev/product`) -> `26 passed, 1 warning in 0.92s`
+  - `ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `mypy contracts/python/tts_contracts backend/app` -> `Success: no issues found in 35 source files`
+  - `..\CallForRescue-rc` (`7b0158f`): `pytest engines/tests backend/tests -q` -> `123 passed, 1 warning in 4.13s`
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly (`dist/assets/index-BVjM-p60.js`, `dist/assets/index-Dw_QxLAJ.css`, `dist/assets/maplibre-gl-worker-B9FtPRkf.mjs`, `dist/precache-manifest.json`)
+  - `npm run test:e2e` -> `2 passed (5.0s)` (`app.spec.ts`)
+  - `npm run test:e2e:integrated` -> `2 passed (9.7s)` (`integrated.spec.ts` unmocked vs `7b0158f`, 12 screenshots verified)
+
 ### 2026-11-30 — Final Frontend Integration (`C10`–`C18`) vs `rc/v3.0-integrated` (`e87ca57`) & Engines (`579a33d`) (Developer C)
 - **Task IDs**: `C10`–`C18` (`PRD-301`, `PRD-302`, `PRD-401`, `BUG-012`)
 - **Scope**:
