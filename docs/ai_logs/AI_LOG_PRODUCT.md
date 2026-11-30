@@ -6,6 +6,27 @@
 
 ## Log Entries
 
+### 2026-11-30 — Prompt 06: Release Candidate Alignment, Verified Benchmarks & Unmocked Integrated E2E (Developer C)
+- **Task IDs**: Prompt 06 Tasks 1–10 (`PRD-301`, `PRD-302`, `PRD-401`)
+- **Scope**:
+  - Pushed local commits `ebb98a0` and `eca18e8` to `origin/dev/product`; fetched `origin/rc/v3.0-integrated` (`418cc9e`) and `origin/dev/engines` (`8d4b4d8`); installed `rc/v3.0-integrated` runtime packages in isolated `../CallForRescue-rc/.venv` and verified `101 passed` across `rc/v3.0-integrated` `engines/tests` + `backend/tests`.
+  - `frontend/src/types/contracts.ts`, `frontend/src/services/{apiClient,httpApiClient}.ts`, `frontend/src/offline/indexedDbStore.ts`, `frontend/src/App.tsx`: Aligned with `418cc9e` canonical fields (`execution_id`, `execution_mode`, `plan_revision`, `world_state_version`, `expires_at`, `invalidated_at`, `expected_world_state_version`, `expected_plan_revision`), `GET /api/v1/plans/{plan_id}/briefing`, `GET /api/v1/auth/session`, post-approval immutable digest preservation, `localStorage` offline execution-mode persistence, and automatic online catalog recovery.
+  - `frontend/src/services/sseClient.ts`, `frontend/src/features/chief-console/ChiefConsole.tsx`: Registered all `rc/v3.0-integrated` coordinator SSE event types (`task.completed`, `safety.started`, `execution.cancelled`, etc.) eliminating false stream-gap warnings; mapped `AGT-02` & `AGT-04` activity cleanly.
+  - `frontend/src/fixtures/{verifiedBenchmarks,districtMapFixture}.ts`, `frontend/src/features/events/EventsCommsAnalyticsView.tsx`, `frontend/src/types/commandCenter.ts`: Replaced guessed fixture benchmark values with measured `rc/v3.0-integrated` / Developer B `B6` numbers and disclosed `N/A (HO-INT-002)` for unavailable livestock metrics.
+  - `frontend/src/features/command-center/{ScenarioLauncher,PlanPreviewPanel}.tsx`, `frontend/src/features/volunteer/FieldOpsPortal.tsx`, `frontend/src/styles/global.css`: Scenario-aware demo presets & closure drills matching `coastal-cyclone-hist-01` and `flash-flood-sim-02`, fixed `.mono`/`.tts-callout` mobile wrapping and table/card badge wrapping, and removed raw markdown backticks from UI headings.
+  - `frontend/playwright.integrated.config.ts`, `frontend/e2e/integrated.spec.ts`, `frontend/package.json`, `frontend/src/test/{httpApiClient,commandCenterViews}.test.ts`: Added unmocked integrated Playwright E2E suite driving live `418cc9e` FastAPI (`CHIEFCoordinator` + `EngineAdapter` + SQLite + SSE) and capturing all 10 interface screenshots.
+- **Verification (Post-Final Edit)**:
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> Passed (`33 files, 9 JSON schemas, 8 API fixtures verified`)
+  - `.\.venv\Scripts\pytest backend/tests` -> Passed (`26 passed, 1 warning`)
+  - `.\.venv\Scripts\ruff check backend contracts engines scripts` -> `All checks passed!`
+  - Isolated RC `..\CallForRescue-rc`: `pytest engines/tests backend/tests` -> `101 passed, 1 warning in 3.27s`
+  - `npm --prefix frontend run typecheck` -> Passed (`0` errors)
+  - `npm --prefix frontend run lint` -> Passed (`0` errors)
+  - `npm --prefix frontend test` -> `6 passed (6)` files, `23 passed (23)` tests
+  - `npm --prefix frontend run build` -> Built cleanly
+  - `npm --prefix frontend run test:e2e` -> `2 passed` (mock + route-intercepted)
+  - `npm --prefix frontend run test:e2e:integrated` -> `1 passed` (unmocked vs live `418cc9e` FastAPI + SQLite + SSE)
+
 ### 2026-11-30 — Prompt 05 Part B: ADR-008, MapLibre GL JS, Playwright E2E & Mobile/Digest Fixes (Developer C)
 - **Task IDs**: Prompt 05 Tasks 2, 5 (MapLibre GL JS), 7 (UI/UX polish), 8 (Playwright E2E + screenshots), 10 (`PRD-301`, `PRD-302`, `PRD-401`)
 - **Scope**:

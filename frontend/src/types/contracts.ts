@@ -240,6 +240,29 @@ export interface OfficialApprovalResponse {
   approval_record: OfficialApprovalRecord;
 }
 
+export interface ApprovedBriefingResponse {
+  plan_id: string;
+  plan_revision: number;
+  world_state_version: number;
+  lifecycle_status: PlanLifecycleStatus;
+  approved_for_publication: boolean;
+  briefing_label:
+    | "APPROVED_FOR_PUBLICATION"
+    | "DRAFT_UNAPPROVED_DO_NOT_PUBLISH";
+  is_simulated: boolean;
+  simulation_notice: string;
+  executive_briefing: string;
+  evacuation_waves: EvacuationWave[];
+}
+
+export interface AuthSessionResponse {
+  authenticated: boolean;
+  official_id: string | null;
+  official_name?: string | null;
+  official_role: string | null;
+  can_approve?: boolean;
+}
+
 export interface ErrorResponse {
   error: {
     code: string;

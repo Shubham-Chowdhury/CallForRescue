@@ -1,12 +1,13 @@
 import { Play, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "../../components/StatePanels";
+import { getScenarioTopology } from "../../fixtures/scenarioTopologies";
 import type {
   ProviderType,
   ScenarioMetadata,
   ScenarioRunRequest,
 } from "../../types/contracts";
 
-const TOGGLEABLE_SEGMENTS = ["SEG-BRIDGE-SOUTH", "SEG-NORTH-OVERPASS"] as const;
+const MOCK_TOGGLEABLE_SEGMENTS = ["SEG-BRIDGE-SOUTH", "SEG-NORTH-OVERPASS"] as const;
 
 export interface ScenarioLauncherProps {
   scenarios: ScenarioMetadata[];
@@ -25,6 +26,7 @@ export interface ScenarioLauncherProps {
   onApplyDemoPreset?: (preset: {
     scenarioId: string;
     severityMultiplier: number;
+    safetyBufferMinutes?: number;
     blockedSegments: string[];
   }) => void;
   isLoadingCatalog: boolean;
@@ -60,6 +62,13 @@ export function ScenarioLauncher({
 }: ScenarioLauncherProps) {
   const selectedScenario = scenarios.find(
     (item) => item.scenario_id === selectedScenarioId
+  );
+  const selectedTopology = getScenarioTopology(selectedScenarioId);
+  const toggleableSegments: readonly string[] = selectedTopology
+    ? selectedTopology.road_segments.map((s) => s.segment_id)
+    : MOCK_TOGGLEABLE_SEGMENTS;
+  const usesIntegratedCatalog = scenarios.some(
+    (s) => s.scenario_id === "coastal-cyclone-hist-01"
   );
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -106,11 +115,21 @@ export function ScenarioLauncher({
               type="button"
               className="tts-chip"
               onClick={() =>
-                onApplyDemoPreset({
-                  scenarioId: "coastal-cyclone-sim-01",
-                  severityMultiplier: 1.0,
-                  blockedSegments: ["SEG-BRIDGE-SOUTH"],
-                })
+                onApplyDemoPreset(
+                  usesIntegratedCatalog
+                    ? {
+                        scenarioId: "coastal-cyclone-hist-01",
+                        severityMultiplier: 0.5,
+                        safetyBufferMinutes: 5,
+                        blockedSegments: [],
+                      }
+                    : {
+                        scenarioId: "coastal-cyclone-sim-01",
+                        severityMultiplier: 1.0,
+                        safetyBufferMinutes: 10,
+                        blockedSegments: ["SEG-BRIDGE-SOUTH"],
+                      }
+                )
               }
             >
               1. Feasible Evacuation
@@ -119,11 +138,21 @@ export function ScenarioLauncher({
               type="button"
               className="tts-chip"
               onClick={() =>
-                onApplyDemoPreset({
-                  scenarioId: "riverine-flood-hist-2023",
-                  severityMultiplier: 1.3,
-                  blockedSegments: ["SEG-BRIDGE-SOUTH"],
-                })
+                onApplyDemoPreset(
+                  usesIntegratedCatalog
+                    ? {
+                        scenarioId: "coastal-cyclone-hist-01",
+                        severityMultiplier: 0.5,
+                        safetyBufferMinutes: 5,
+                        blockedSegments: ["SEG-DIRECT-ESCAPE-4"],
+                      }
+                    : {
+                        scenarioId: "riverine-flood-hist-2023",
+                        severityMultiplier: 1.3,
+                        safetyBufferMinutes: 10,
+                        blockedSegments: ["SEG-BRIDGE-SOUTH"],
+                      }
+                )
               }
             >
               2. Tight-Margin Closure
@@ -132,11 +161,21 @@ export function ScenarioLauncher({
               type="button"
               className="tts-chip"
               onClick={() =>
-                onApplyDemoPreset({
-                  scenarioId: "coastal-cyclone-sim-01",
-                  severityMultiplier: 2.0,
-                  blockedSegments: ["SEG-BRIDGE-SOUTH", "SEG-NORTH-OVERPASS"],
-                })
+                onApplyDemoPreset(
+                  usesIntegratedCatalog
+                    ? {
+                        scenarioId: "flash-flood-sim-02",
+                        severityMultiplier: 1.0,
+                        safetyBufferMinutes: 10,
+                        blockedSegments: ["SEG-EMBANKMENT-ACCESS-1"],
+                      }
+                    : {
+                        scenarioId: "coastal-cyclone-sim-01",
+                        severityMultiplier: 2.0,
+                        safetyBufferMinutes: 10,
+                        blockedSegments: ["SEG-BRIDGE-SOUTH", "SEG-NORTH-OVERPASS"],
+                      }
+                )
               }
             >
               3. Safety Gate Rejected
@@ -278,7 +317,7 @@ export function ScenarioLauncher({
         <div className="tts-form-group">
           <span className="tts-label">Simulated Road Closure Drills</span>
           <div className="tts-chip-group">
-            {TOGGLEABLE_SEGMENTS.map((segmentId) => {
+            {toggleableSegments.map((segmentId) => {
               const active = blockedSegments.includes(segmentId);
               return (
                 <button

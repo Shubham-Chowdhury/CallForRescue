@@ -1,4 +1,6 @@
 import type {
+  ApprovedBriefingResponse,
+  AuthSessionResponse,
   EvacuationPlanResponse,
   HealthResponse,
   OfficialApprovalRequest,
@@ -16,7 +18,8 @@ export interface ApprovalRequestOptions {
 }
 
 /**
- * Stable API client interface matching `docs/API_CONTRACTS.md` (`/api/v1`).
+ * Stable API client interface matching `docs/API_CONTRACTS.md` (`/api/v1`)
+ * and `rc/v3.0-integrated` extensions.
  */
 export interface TimeToSafetyApiClient {
   getHealth(signal?: AbortSignal): Promise<HealthResponse>;
@@ -41,4 +44,12 @@ export interface TimeToSafetyApiClient {
     payload: OfficialApprovalRequest,
     options?: ApprovalRequestOptions
   ): Promise<OfficialApprovalResponse>;
+  getApprovedBriefing?(
+    planId: string,
+    signal?: AbortSignal
+  ): Promise<ApprovedBriefingResponse>;
+  getAuthSession?(
+    officialToken?: string,
+    signal?: AbortSignal
+  ): Promise<AuthSessionResponse>;
 }

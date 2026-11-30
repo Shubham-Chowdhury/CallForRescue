@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:integrated": "playwright test -c playwright.integrated.config.ts"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

@@ -107,6 +107,58 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
     });
   });
 
+  it("extracts authoritative rc/v3.0-integrated body metadata and briefing/session endpoints", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).endsWith("/plans/PLAN-RC-1/briefing")) {
+        return new Response(
+          JSON.stringify({
+            plan_id: "PLAN-RC-1",
+            plan_revision: 2,
+            world_state_version: 3,
+            lifecycle_status: "APPROVED_FOR_PUBLICATION",
+            approved_for_publication: true,
+            briefing_label: "APPROVED_FOR_PUBLICATION",
+            is_simulated: true,
+            simulation_notice: verifiedPlanFixture.simulation_notice,
+            executive_briefing: "Verified RC briefing packet.",
+            evacuation_waves: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          ...verifiedPlanFixture,
+          plan_id: "PLAN-RC-1",
+          execution_id: "EXEC-BODY-42",
+          execution_mode: "chief_deterministic_fallback",
+          plan_revision: 2,
+          world_state_version: 3,
+          expires_at: "2099-11-30T10:00:00Z",
+          invalidated_at: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json", "X-Plan-Digest": "digest-rc" } }
+      );
+    });
+
+    const client = new FetchTimeToSafetyApiClient({
+      baseUrl: "http://127.0.0.1:8000/api/v1",
+      fetchImpl: fetchMock,
+    });
+    const plan = await client.getPlan("PLAN-RC-1");
+    expect(client.getLastExecutionMode()).toBe("chief_deterministic_fallback");
+    expect(client.getPlanMetadata(plan.plan_id)).toEqual({
+      planDigest: "digest-rc",
+      worldStateVersion: "3",
+      expiresAt: "2099-11-30T10:00:00Z",
+      executionId: "EXEC-BODY-42",
+    });
+
+    const briefing = await client.getApprovedBriefing("PLAN-RC-1");
+    expect(briefing.approved_for_publication).toBe(true);
+    expect(briefing.briefing_label).toBe("APPROVED_FOR_PUBLICATION");
+  });
+
   it("normalizes canonical ErrorResponse payloads into TimeToSafetyApiError", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(JSON.stringify(errorFixture), {

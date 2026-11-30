@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
+  testMatch: /app\.spec\.ts/,
   outputDir:
     process.env.PLAYWRIGHT_OUTPUT_DIR ?? "node_modules/.cache/playwright-results",
   reporter: "list",

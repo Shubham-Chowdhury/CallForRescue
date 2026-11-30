@@ -221,10 +221,12 @@ export function evaluateHouseholdGuidanceEligibility(options: {
 
   // 1. Evaluate live plan when present (never silently fall back to older cache if live is blocked/invalidated).
   if (livePlan) {
-    if (invalidatedPlanIds.includes(livePlan.plan_id)) {
+    if (livePlan.invalidated_at || invalidatedPlanIds.includes(livePlan.plan_id)) {
       return emptyResult(
         "INVALIDATED",
-        `Plan ${livePlan.plan_id} has been invalidated and must not be followed.`
+        `Plan ${livePlan.plan_id} has been invalidated${
+          livePlan.invalidated_at ? ` at ${livePlan.invalidated_at}` : ""
+        } and must not be followed.`
       );
     }
 

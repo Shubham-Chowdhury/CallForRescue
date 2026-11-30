@@ -106,7 +106,8 @@ export function FieldOpsPortal({
         <strong>Verification Policy:</strong> Citizen and volunteer submissions
         enter as <span className="mono">PENDING_VERIFICATION</span> reports and
         require verification before modifying road graphs or shelter capacities.
-        Duplicate `client_submission_id` values are deduplicated automatically.
+        Duplicate <span className="mono">client_submission_id</span> values are
+        deduplicated automatically.
       </div>
 
       <form className="tts-stack" onSubmit={handleSubmit}>
@@ -147,6 +148,7 @@ export function FieldOpsPortal({
               id="field-target-input"
               className="tts-input mono"
               type="text"
+              placeholder="e.g. SEG-DIRECT-ESCAPE-4"
               value={targetId}
               onChange={(event) => setTargetId(event.target.value)}
               required

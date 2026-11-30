@@ -122,7 +122,8 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
       />
     );
     expect(eventsLive).toContain("No approved communication artifacts in integrated mode");
-    expect(eventsLive).toContain("Benchmark evaluation table unavailable in integrated mode");
+    expect(eventsLive).toContain("VERIFIED SYNTHETIC BENCHMARKS ONLY");
+    expect(eventsLive).toContain("N/A (HO-INT-002)");
     expect(eventsLive).not.toContain("Conventional Nearest-Shelter");
   });
 
