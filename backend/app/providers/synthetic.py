@@ -21,6 +21,7 @@ from tts_contracts import (
 from .base import BasePredictionProvider
 
 DEFAULT_SYNTHETIC_SCENARIO_ID = "flash-flood-sim-02"
+DEMO_CYCLONE_V3_SCENARIO_ID = "coastal-cyclone-demo-v3"
 
 
 class SyntheticScenarioProvider(BasePredictionProvider):
@@ -54,7 +55,18 @@ class SyntheticScenarioProvider(BasePredictionProvider):
                 is_simulated=True,
                 provenance_label=self.provenance_label,
                 summary="High-intensity upstream cloudburst simulation causing embankment breaches and bridge washouts.",
-            )
+            ),
+            ScenarioMetadata(
+                scenario_id=DEMO_CYCLONE_V3_SCENARIO_ID,
+                title="Coastal Cyclone Demo V3 — Estuary & Inland Corridor",
+                hazard_type="cyclone_storm_surge",
+                region_name="Coastal Estuary & Inland Basin (Synthetic)",
+                provider_type=self.provider_type,
+                data_provenance=self.data_provenance,
+                is_simulated=True,
+                provenance_label=self.provenance_label,
+                summary="Synthetic demonstration scenario with scheduled T+180m corridor closure and estuary bridge failure.",
+            ),
         ]
 
     def load_dataset(self, scenario_id: str) -> ScenarioDataset:
@@ -140,14 +152,26 @@ class SyntheticScenarioProvider(BasePredictionProvider):
         blocked_road_segment_ids: list[str] | None = None,
     ) -> HazardFeedSnapshot:
         dataset = self.load_dataset(scenario_id)
-        default_blocked = ["SEG-ISLAND-BRIDGE-2"]
+        default_blocked = (
+            []
+            if scenario_id == DEMO_CYCLONE_V3_SCENARIO_ID
+            else ["SEG-ISLAND-BRIDGE-2"]
+        )
         overrides = list(blocked_road_segment_ids or [])
         all_blocked = sorted(set(default_blocked + overrides))
 
-        preset_signals = {
-            "ZONE-NORTH-SECTOR-A": (50.0, 0.78, "Peak Discharge 1850 m3/s"),
-            "ZONE-SOUTH-ISLAND-B": (30.0, 0.96, "Overtopping Crest +2.8m above datum"),
-        }
+        preset_signals = (
+            {
+                "ZONE-COASTAL-01": (200.0, 0.85, "Wind Speed"),
+                "ZONE-INLAND-02": (260.0, 0.65, "Wind Speed"),
+                "ZONE-ESTUARY-03": (150.0, 0.80, "Storm Surge"),
+            }
+            if scenario_id == DEMO_CYCLONE_V3_SCENARIO_ID
+            else {
+                "ZONE-NORTH-SECTOR-A": (50.0, 0.78, "Peak Discharge 1850 m3/s"),
+                "ZONE-SOUTH-ISLAND-B": (30.0, 0.96, "Overtopping Crest +2.8m above datum"),
+            }
+        )
         signals: list[ZoneHazardSignal] = []
         for idx, zone in enumerate(dataset.zones):
             base_arrival, base_intensity, label = preset_signals.get(
