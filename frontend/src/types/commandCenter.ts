@@ -135,9 +135,9 @@ export interface BenchmarkComparisonRow {
   arrival_before_closure_pct: number;
   shelter_overflow_count: number;
   unassigned_households: number;
-  livestock_feasible_pct: number;
+  livestock_feasible_pct: number | null;
   replanning_latency_ms: number;
-  agent_duration_ms: number;
+  agent_duration_ms: number | null;
   safety_failures: number;
 }
 

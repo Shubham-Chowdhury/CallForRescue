@@ -193,6 +193,8 @@ export interface OfficialApprovalRequest {
   decision: ApprovalDecision;
   rationale: string;
   acknowledges_simulation_prototype: true;
+  expected_world_state_version?: number | null;
+  expected_plan_revision?: number | null;
 }
 
 export interface OfficialApprovalRecord extends OfficialApprovalRequest {
@@ -205,12 +207,18 @@ export interface OfficialApprovalRecord extends OfficialApprovalRequest {
 export interface EvacuationPlanResponse {
   plan_id: string;
   scenario_id: string;
+  execution_id?: string | null;
   contract_version: string;
   lifecycle_status: PlanLifecycleStatus;
+  plan_revision?: number;
+  world_state_version?: number;
+  execution_mode?: string;
   data_provenance: DataProvenance;
   is_simulated: boolean;
   simulation_notice: string;
   created_at: string;
+  expires_at?: string | null;
+  invalidated_at?: string | null;
   engine_receipts: EngineCalculationReceipt[];
   hazard_impacts: HazardImpactResult[];
   route_assessments: RouteAssessment[];
@@ -230,6 +238,29 @@ export interface OfficialApprovalResponse {
   is_simulated: boolean;
   simulation_notice: string;
   approval_record: OfficialApprovalRecord;
+}
+
+export interface ApprovedBriefingResponse {
+  plan_id: string;
+  plan_revision: number;
+  world_state_version: number;
+  lifecycle_status: PlanLifecycleStatus;
+  approved_for_publication: boolean;
+  briefing_label:
+    | "APPROVED_FOR_PUBLICATION"
+    | "DRAFT_UNAPPROVED_DO_NOT_PUBLISH";
+  is_simulated: boolean;
+  simulation_notice: string;
+  executive_briefing: string;
+  evacuation_waves: EvacuationWave[];
+}
+
+export interface AuthSessionResponse {
+  authenticated: boolean;
+  official_id: string | null;
+  official_name?: string | null;
+  official_role: string | null;
+  can_approve?: boolean;
 }
 
 export interface ErrorResponse {

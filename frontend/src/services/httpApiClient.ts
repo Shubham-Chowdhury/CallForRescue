@@ -1,4 +1,6 @@
 import type {
+  ApprovedBriefingResponse,
+  AuthSessionResponse,
   ErrorResponse,
   EvacuationPlanResponse,
   HealthResponse,
@@ -180,9 +182,15 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
       }
 
       if (parsed && typeof parsed === "object") {
-        const resolvedId =
-          planIdForMeta ??
-          (parsed as Partial<EvacuationPlanResponse>).plan_id;
+        const body = parsed as Partial<EvacuationPlanResponse>;
+        if (
+          !execModeHeader &&
+          typeof body.execution_mode === "string" &&
+          isKnownExecutionMode(body.execution_mode)
+        ) {
+          this.lastExecutionMode = body.execution_mode;
+        }
+        const resolvedId = planIdForMeta ?? body.plan_id;
         if (resolvedId) {
           const prev = refreshMetadata
             ? {
@@ -196,16 +204,35 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
           const executionIdHeader =
             response.headers.get("X-TTS-Execution-Id") ??
             response.headers.get("X-Execution-Id");
+          const bodyWorldStateVersion =
+            typeof body.world_state_version === "number"
+              ? String(body.world_state_version)
+              : null;
+          const bodyExpiresAt =
+            typeof body.expires_at === "string" ? body.expires_at : null;
+          const bodyExecutionId =
+            typeof body.execution_id === "string" ? body.execution_id : null;
+          const bodyApprovalDigest =
+            body.official_approval &&
+            typeof body.official_approval.plan_digest === "string"
+              ? body.official_approval.plan_digest
+              : null;
 
           this.planMetadata.set(resolvedId, {
             planDigest:
-              response.headers.get("X-Plan-Digest") ?? prev.planDigest,
+              bodyApprovalDigest ??
+              response.headers.get("X-Plan-Digest") ??
+              prev.planDigest,
             worldStateVersion:
               response.headers.get("X-World-State-Version") ??
+              bodyWorldStateVersion ??
               prev.worldStateVersion,
             expiresAt:
-              response.headers.get("X-Plan-Expires-At") ?? prev.expiresAt,
-            executionId: executionIdHeader ?? prev.executionId,
+              response.headers.get("X-Plan-Expires-At") ??
+              bodyExpiresAt ??
+              prev.expiresAt,
+            executionId:
+              executionIdHeader ?? bodyExecutionId ?? prev.executionId,
           });
         }
       }
@@ -318,6 +345,32 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
       },
       options.signal,
       planId
+    );
+  }
+
+  getApprovedBriefing(
+    planId: string,
+    signal?: AbortSignal
+  ): Promise<ApprovedBriefingResponse> {
+    return this.request<ApprovedBriefingResponse>(
+      `/plans/${encodeURIComponent(planId)}/briefing`,
+      { method: "GET" },
+      signal
+    );
+  }
+
+  getAuthSession(
+    officialToken?: string,
+    signal?: AbortSignal
+  ): Promise<AuthSessionResponse> {
+    const headers: Record<string, string> = {};
+    if (officialToken) {
+      headers["X-Official-Token"] = officialToken;
+    }
+    return this.request<AuthSessionResponse>(
+      "/auth/session",
+      { method: "GET", headers },
+      signal
     );
   }
 }

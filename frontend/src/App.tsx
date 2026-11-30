@@ -17,6 +17,7 @@ import { AppShell, type WorkspaceTab } from "./layouts/AppShell";
 import {
   createOfflineStorage,
   isRecordExpired,
+  type ApprovedCommunicationArtifact,
   type CachedApprovedPlan,
   type OfflineVillagePack,
   type QueuedFieldReport,
@@ -88,8 +89,27 @@ function normalizeError(error: unknown): { code?: string; message: string } {
  *   from integrated backend mode (`dataset = null`).
  * - Manages `ChiefSseSubscriber` lifecycle for live CHIEF execution events.
  */
+const STORAGE_MODE_KEY = "tts_data_source_mode";
+
+function resolveInitialDataSourceMode(
+  explicitMode?: DataSourceMode
+): DataSourceMode {
+  if (explicitMode) return explicitMode;
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_MODE_KEY);
+      if (saved === "live" || saved === "mock") {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access errors in restricted browser contexts.
+    }
+  }
+  return "mock";
+}
+
 export function App({
-  initialDataSourceMode = "mock",
+  initialDataSourceMode,
   initialWorkspaceTab = "command",
   initialCommandSubTab = "overview",
   mockClient,
@@ -99,8 +119,8 @@ export function App({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialWorkspaceTab);
   const [commandSubTab, setCommandSubTab] =
     useState<CommandSubTab>(initialCommandSubTab);
-  const [dataSourceMode, setDataSourceMode] = useState<DataSourceMode>(
-    initialDataSourceMode
+  const [dataSourceMode, setDataSourceMode] = useState<DataSourceMode>(() =>
+    resolveInitialDataSourceMode(initialDataSourceMode)
   );
   const [backendExecutionMode, setBackendExecutionMode] =
     useState<BackendExecutionMode>("unknown");
@@ -151,6 +171,9 @@ export function App({
   const [villagePacks, setVillagePacks] = useState<OfflineVillagePack[]>([]);
   const [invalidatedPlanIds, setInvalidatedPlanIds] = useState<string[]>([]);
   const [queuedReports, setQueuedReports] = useState<QueuedFieldReport[]>([]);
+  const [approvedBriefings, setApprovedBriefings] = useState<
+    ApprovedCommunicationArtifact[]
+  >([]);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -326,6 +349,12 @@ export function App({
   }, [offlineStorage]);
 
   useEffect(() => {
+    if (isOnline && scenarios.length === 0 && !isLoadingCatalog) {
+      void loadCatalogAndHealth();
+    }
+  }, [isOnline, scenarios.length, isLoadingCatalog, loadCatalogAndHealth]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -351,6 +380,7 @@ export function App({
     setApprovalError(null);
     setActiveExecutionId(null);
     setLiveEvents([]);
+    setApprovedBriefings([]);
     try {
       const plan = await activeClient.runScenario(request);
       setActivePlan(plan);
@@ -376,8 +406,21 @@ export function App({
   ) => {
     setIsSubmittingApproval(true);
     setApprovalError(null);
+    const parsedWsVersion =
+      activeWorldStateVersion && /^\d+$/.test(activeWorldStateVersion)
+        ? Number.parseInt(activeWorldStateVersion, 10)
+        : activePlan?.world_state_version ?? null;
+    const enrichedPayload: OfficialApprovalRequest = {
+      ...payload,
+      ...(parsedWsVersion !== null
+        ? { expected_world_state_version: parsedWsVersion }
+        : {}),
+      ...(activePlan?.plan_revision !== undefined
+        ? { expected_plan_revision: activePlan.plan_revision }
+        : {}),
+    };
     try {
-      await activeClient.submitOfficialApproval(planId, payload, {
+      await activeClient.submitOfficialApproval(planId, enrichedPayload, {
         officialToken,
         expectedPlanDigest,
       });
@@ -388,6 +431,45 @@ export function App({
         const refreshed = await activeClient.getPlan(planId);
         setActivePlan(refreshed);
         syncMetadataForPlan(planId);
+        if (
+          refreshed.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
+          !isMockMode &&
+          activeClient instanceof FetchTimeToSafetyApiClient
+        ) {
+          try {
+            const briefing = await activeClient.getApprovedBriefing(planId);
+            if (
+              briefing.approved_for_publication &&
+              briefing.briefing_label === "APPROVED_FOR_PUBLICATION"
+            ) {
+              setApprovedBriefings([
+                {
+                  artifact_id: `BRIEF-${briefing.plan_id}-REV${briefing.plan_revision}`,
+                  plan_id: briefing.plan_id,
+                  plan_revision:
+                    refreshed.official_approval?.plan_digest ??
+                    String(briefing.plan_revision),
+                  world_state_version: String(briefing.world_state_version),
+                  language: "en",
+                  language_label: "English (Verified Backend Briefing)",
+                  approval_id:
+                    refreshed.official_approval?.approval_id ?? "VERIFIED",
+                  approved_by_role:
+                    refreshed.official_approval?.official_role ??
+                    "Authorized Official",
+                  expires_at:
+                    refreshed.expires_at ??
+                    new Date(Date.now() + 30 * 60_000).toISOString(),
+                  headline: `Approved Official Briefing (${briefing.plan_id})`,
+                  body: briefing.executive_briefing,
+                  audio_url: null,
+                },
+              ]);
+            }
+          } catch {
+            // Briefing stays withheld unless backend explicitly verifies publication readiness.
+          }
+        }
       } catch {
         // Keep current view if plan retrieval itself fails.
       }
@@ -543,12 +625,21 @@ export function App({
       backendExecutionMode={backendExecutionMode}
       onChangeDataSourceMode={(mode) => {
         setDataSourceMode(mode);
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(STORAGE_MODE_KEY, mode);
+          } catch {
+            // Ignore storage access errors.
+          }
+        }
         setActivePlan(null);
         setActivePlanDigest(null);
         setActiveWorldStateVersion(null);
         setActivePlanExpiresAt(null);
         setActiveExecutionId(null);
         setLiveEvents([]);
+        setApprovedBriefings([]);
+        setBlockedSegments(mode === "mock" ? ["SEG-BRIDGE-SOUTH"] : []);
         setApprovalError(null);
       }}
       health={health}
@@ -612,6 +703,9 @@ export function App({
                   onApplyDemoPreset={(preset) => {
                     setSelectedScenarioId(preset.scenarioId);
                     setSeverityMultiplier(preset.severityMultiplier);
+                    if (preset.safetyBufferMinutes !== undefined) {
+                      setSafetyBufferMinutes(preset.safetyBufferMinutes);
+                    }
                     setBlockedSegments(preset.blockedSegments);
                   }}
                   isLoadingCatalog={isLoadingCatalog}
@@ -673,7 +767,8 @@ export function App({
               isMockMode={isMockMode}
               isInvalidated={
                 activePlan !== null &&
-                invalidatedPlanIds.includes(activePlan.plan_id)
+                (Boolean(activePlan.invalidated_at) ||
+                  invalidatedPlanIds.includes(activePlan.plan_id))
               }
               isPlanExpired={isPlanExpired}
               isSubmitting={isSubmittingApproval}
@@ -688,6 +783,7 @@ export function App({
             <EventsCommsAnalyticsView
               dataset={activeDataset}
               activePlan={activePlan}
+              approvedCommunications={approvedBriefings}
               isMockMode={isMockMode}
             />
           ) : null}
@@ -702,6 +798,7 @@ export function App({
           livePlanExpiresAt={activePlanExpiresAt}
           cachedPlan={cachedPlan}
           villagePacks={villagePacks}
+          approvedCommunications={approvedBriefings}
           invalidatedPlanIds={invalidatedPlanIds}
           latestWorldStateVersion={activeWorldStateVersion}
           dataset={activeDataset}

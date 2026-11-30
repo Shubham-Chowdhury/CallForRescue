@@ -21,11 +21,16 @@ const VALID_STATES = new Set<CoordinatorExecutionState>([
 
 const VALID_EVENT_TYPES = new Set<string>([
   "execution.started",
-  "division.completed",
-  "tool.invoked",
-  "safety.verified",
   "execution.completed",
   "execution.failed",
+  "execution.cancelled",
+  "task.started",
+  "task.completed",
+  "task.failed",
+  "division.completed",
+  "tool.invoked",
+  "safety.started",
+  "safety.verified",
   "plan.invalidated",
 ]);
 

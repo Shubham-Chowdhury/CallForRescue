@@ -110,7 +110,7 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
 
       <div>
         <h3 style={{ margin: "0 0 0.5rem", fontSize: "0.92rem" }}>
-          Zone Time-to-Safety Breakdown (`ENG-03`)
+          Zone Time-to-Safety Breakdown (ENG-03)
         </h3>
         <div className="tts-table-wrap">
           <table className="tts-table">
@@ -147,7 +147,7 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
 
       <div>
         <h3 style={{ margin: "0 0 0.5rem", fontSize: "0.92rem" }}>
-          Safety Invariants (`SAFE-01` &ndash; `SAFE-06`)
+          Safety Invariants (SAFE-01 &ndash; SAFE-06)
         </h3>
         <div className="tts-table-wrap">
           <table className="tts-table">

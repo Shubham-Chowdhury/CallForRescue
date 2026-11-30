@@ -40,6 +40,7 @@ body {
 .mono {
   font-family: var(--tts-font-mono);
   font-size: 0.85em;
+  overflow-wrap: anywhere;
 }
 
 .tabular {
@@ -374,6 +375,12 @@ body {
   overflow-wrap: anywhere;
 }
 
+.tts-scenario-card__top .tts-badge,
+.tts-table td .tts-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .tts-badge--critical {
   background: var(--tts-critical-bg);
   color: var(--tts-critical);
@@ -463,6 +470,7 @@ body {
   border: 1px solid var(--tts-border-subtle);
   background: var(--tts-bg-subtle);
   font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 .tts-callout--critical {

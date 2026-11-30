@@ -1,6 +1,7 @@
 import { BarChart3, BellRing, MessageSquare, Volume2 } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
+import { VERIFIED_SYNTHETIC_BENCHMARKS } from "../../fixtures/verifiedBenchmarks";
 import type { ApprovedCommunicationArtifact } from "../../offline/indexedDbStore";
 import type { DistrictMapDataset } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
@@ -248,64 +249,125 @@ export function EventsCommsAnalyticsView({
         <div className="tts-panel__header">
           <h2 className="tts-panel__title">
             <BarChart3 size={18} aria-hidden="true" />
-            Analytics &amp; Benchmark Comparison
+            Analytics &amp; Verified Synthetic Benchmark Comparison
           </h2>
-          <span
-            className={`tts-badge ${
-              isMockMode ? "tts-badge--warning" : "tts-badge--neutral"
-            }`}
-          >
-            {isMockMode
-              ? "SYNTHETIC BENCHMARK FIXTURE (NOT REAL-WORLD OUTCOMES)"
-              : "UNAVAILABLE IN INTEGRATED MODE"}
+          <span className="tts-badge tts-badge--warning">
+            VERIFIED SYNTHETIC BENCHMARKS ONLY (NOT REAL-WORLD OUTCOMES)
           </span>
         </div>
 
-        {!isMockMode || !dataset ? (
-          <EmptyState
-            title="Benchmark evaluation table unavailable in integrated mode"
-            description="Synthetic benchmark rows are intentionally excluded in live mode until backend evaluation APIs return real engine run metrics."
-          />
-        ) : (
-          <div className="tts-table-wrap">
-            <table className="tts-table">
-              <thead>
-                <tr>
-                  <th>Planning Strategy</th>
-                  <th>Feasible HH %</th>
-                  <th>Arrival Before Closure %</th>
-                  <th>Shelter Overflow</th>
-                  <th>Unassigned HH</th>
-                  <th>Livestock %</th>
-                  <th>Re-plan Latency</th>
-                  <th>Safety Failures</th>
+        <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
+          <strong>Methodology &amp; Unavailable Metrics Disclosure:</strong>{" "}
+          Figures below report actual measured outputs from Developer B&apos;s
+          Engines B6 evaluator (<span className="mono">test_benchmarks.py</span>)
+          and integrated <span className="mono">rc/v3.0-integrated</span> CHIEF
+          runs. Livestock feasibility % (<span className="mono">N/A</span> per{" "}
+          <span className="mono">HO-INT-002</span>) and real-world casualty/lives
+          saved metrics are explicitly omitted and never claimed.
+        </div>
+
+        {activePlan ? (
+          (() => {
+            const totalAssigned = activePlan.shelter_allocations.reduce(
+              (sum, a) => sum + a.assigned_population,
+              0
+            );
+            const totalOverflow = activePlan.shelter_allocations.reduce(
+              (sum, a) => sum + a.unassigned_overflow,
+              0
+            );
+            const totalPop = totalAssigned + totalOverflow;
+            const availableRoutes = activePlan.route_assessments.filter(
+              (r) => r.is_available
+            ).length;
+            const blockedRoutes =
+              activePlan.route_assessments.length - availableRoutes;
+            return (
+              <div className="tts-kpi-strip" aria-label="Active plan measured metrics">
+                <div className="tts-kpi">
+                  <div className="tts-kpi__label">Active Plan Assigned / Pop</div>
+                  <div className="tts-kpi__value tabular">
+                    {totalAssigned.toLocaleString()} / {totalPop.toLocaleString()}
+                  </div>
+                </div>
+                <div className="tts-kpi">
+                  <div className="tts-kpi__label">Unassigned / Escalated Pop</div>
+                  <div className="tts-kpi__value tabular">
+                    {totalOverflow.toLocaleString()}
+                  </div>
+                </div>
+                <div className="tts-kpi">
+                  <div className="tts-kpi__label">Routes (Available / Blocked)</div>
+                  <div className="tts-kpi__value tabular">
+                    {availableRoutes} / {blockedRoutes}
+                  </div>
+                </div>
+                <div className="tts-kpi">
+                  <div className="tts-kpi__label">AGT-07 Safety Gate Verdict</div>
+                  <div className="tts-kpi__value mono">
+                    {activePlan.safety_verification.passed ? "PASSED" : "BLOCKED"}
+                  </div>
+                </div>
+              </div>
+            );
+          })()
+        ) : null}
+
+        <div className="tts-table-wrap">
+          <table className="tts-table">
+            <thead>
+              <tr>
+                <th>Planning Strategy</th>
+                <th>Scenario Scope</th>
+                <th>Feasible Assigned / Total</th>
+                <th>Road Closure Violations</th>
+                <th>Hazard Deadline Violations</th>
+                <th>Shelter Capacity Violations</th>
+                <th>Livestock Feasibility</th>
+                <th>Measured Latency</th>
+                <th>Safety Verdict</th>
+              </tr>
+            </thead>
+            <tbody>
+              {VERIFIED_SYNTHETIC_BENCHMARKS.map((row) => (
+                <tr key={row.benchmark_id}>
+                  <td>
+                    <strong>{row.strategy}</strong>
+                  </td>
+                  <td className="mono">{row.scenario_scope}</td>
+                  <td className="tabular">
+                    {row.feasible_assigned_population.toLocaleString()} /{" "}
+                    {row.total_population.toLocaleString()} (
+                    {row.total_population > 0
+                      ? (
+                          (row.feasible_assigned_population /
+                            row.total_population) *
+                          100
+                        ).toFixed(1)
+                      : "0.0"}
+                    %)
+                  </td>
+                  <td className="tabular">
+                    {row.road_closure_violations.toLocaleString()}
+                  </td>
+                  <td className="tabular">
+                    {row.hazard_deadline_violations.toLocaleString()}
+                  </td>
+                  <td className="tabular">
+                    {row.shelter_capacity_violations.toLocaleString()}
+                  </td>
+                  <td className="mono">
+                    {row.livestock_feasible_pct === null
+                      ? "N/A (HO-INT-002)"
+                      : `${row.livestock_feasible_pct.toFixed(1)}%`}
+                  </td>
+                  <td className="tabular">{row.measured_latency_ms}</td>
+                  <td className="mono">{row.safety_verdict}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {dataset.benchmarks.map((row) => (
-                  <tr key={row.strategy}>
-                    <td>
-                      <strong>{row.strategy}</strong>
-                    </td>
-                    <td className="tabular">
-                      {row.feasible_households_pct.toFixed(1)}%
-                    </td>
-                    <td className="tabular">
-                      {row.arrival_before_closure_pct.toFixed(1)}%
-                    </td>
-                    <td className="tabular">{row.shelter_overflow_count}</td>
-                    <td className="tabular">{row.unassigned_households}</td>
-                    <td className="tabular">
-                      {row.livestock_feasible_pct.toFixed(1)}%
-                    </td>
-                    <td className="tabular">{row.replanning_latency_ms} ms</td>
-                    <td className="tabular">{row.safety_failures}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

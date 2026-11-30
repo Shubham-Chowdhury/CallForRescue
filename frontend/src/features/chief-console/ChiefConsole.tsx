@@ -205,6 +205,12 @@ export function ChiefConsole({
             const divisionAssessment = activePlan.division_assessments.find(
               (d) => d.lead_agent === agent.agent_id
             );
+            const hasCoordinatorRuntime =
+              agent.agent_id === "AGT-02" &&
+              (Boolean(activeExecutionId) || liveEvents.length > 0);
+            const hasRoutingEngineReceipt =
+              agent.agent_id === "AGT-04" &&
+              activePlan.engine_receipts.some((r) => r.engine_id === "ENG-02");
             const isExpanded = expandedAgentId === agent.agent_id;
             const isGateBlocked =
               agent.agent_id === "AGT-07" &&
@@ -212,7 +218,9 @@ export function ChiefConsole({
             const hasActivity =
               traceEntries.length > 0 ||
               sseForAgent.length > 0 ||
-              Boolean(divisionAssessment);
+              Boolean(divisionAssessment) ||
+              hasCoordinatorRuntime ||
+              hasRoutingEngineReceipt;
 
             const statusBadge = isGateBlocked ? (
               <span className="tts-badge tts-badge--critical">
@@ -377,7 +385,7 @@ export function ChiefConsole({
         <div className="tts-panel__header">
           <h3 className="tts-panel__title">
             <Wrench size={17} aria-hidden="true" />
-            Deterministic Tool &amp; Calculation Receipts (`ENG-01`..`ENG-04`)
+            Deterministic Tool &amp; Calculation Receipts (ENG-01..ENG-04)
           </h3>
           <span className="tts-badge tts-badge--verified">
             <Cpu size={12} aria-hidden="true" />
