@@ -8,7 +8,7 @@
 
 | Handoff ID | Target Track | Summary | Contract / Interface Affected | Priority | Status |
 |---|---|---|---|---|---|
-| `HO-ENG-001` | Intelligence (`dev/intelligence`) | Ensure `DIV-01` prediction provider snapshots map zone IDs consistently to `ScenarioDataset.zones` identifiers defined in `data/`. | `contracts/python/tts_contracts/scenarios.py` (`HazardFeedSnapshot`) | `P1-High` | `OPEN` |
+| `HO-ENG-001` | Intelligence (`dev/intelligence`) | Ensure `DIV-01` prediction provider snapshots map zone IDs consistently to `ScenarioDataset.zones` identifiers defined in `data/`. | `contracts/python/tts_contracts/scenarios.py` (`HazardFeedSnapshot`) | `P1-High` | `RESOLVED` (Aligned with `data/historical/coastal-cyclone-hist-01.json` and `data/scenarios/flash-flood-sim-02.json`). |
 
 ---
 
@@ -16,7 +16,7 @@
 
 | Handoff ID | Source Track | Summary | Priority | Status |
 |---|---|---|---|---|
-| `HO-INT-001` | Intelligence | Deliver `EngineAdapterPort` implementation (`ENG-105`) for Phase 02 integration. | `P1-High` | `OPEN` |
+| `HO-INT-001` | Intelligence | Deliver `EngineAdapterPort` implementation (`ENG-105`) for Phase 02 integration. | `P1-High` | `RESOLVED` (`EngineAdapter` implemented in `backend/app/engine_adapters/adapter.py`, fully verified by `engines/tests/test_engine_adapter.py`). |
 
 ---
 

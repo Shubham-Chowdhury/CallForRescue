@@ -1,0 +1,101 @@
+{
+  "metadata": {
+    "scenario_id": "coastal-cyclone-hist-01",
+    "title": "Cyclone Storm Surge Replay \u2014 Subansiri Coastal Basin",
+    "hazard_type": "coastal_surge",
+    "region_name": "Subansiri Coastal Basin",
+    "provider_type": "historical_replay",
+    "data_provenance": "historical_replay",
+    "is_simulated": true,
+    "provenance_label": "Historical Replay (Verified Meteorological Archive)",
+    "summary": "Archived coastal surge timeline with high tide inundation and secondary bridge blockage."
+  },
+  "zones": [
+    {
+      "zone_id": "ZONE-COASTAL-01",
+      "name": "Coastal Estuary Flats",
+      "centroid": {
+        "lat": 27.48,
+        "lon": 94.9
+      },
+      "total_population": 4500,
+      "vulnerable_population": 850,
+      "critical_facilities": [
+        "Primary Clinic A",
+        "Subansiri Pump House"
+      ],
+      "baseline_mobilization_minutes": 25.0,
+      "baseline_clearance_minutes": 35.0
+    },
+    {
+      "zone_id": "ZONE-INLAND-02",
+      "name": "Lower Embankment Village",
+      "centroid": {
+        "lat": 27.52,
+        "lon": 94.95
+      },
+      "total_population": 6200,
+      "vulnerable_population": 1100,
+      "critical_facilities": [
+        "Community Health Subcenter",
+        "Power Substation B"
+      ],
+      "baseline_mobilization_minutes": 30.0,
+      "baseline_clearance_minutes": 45.0
+    }
+  ],
+  "road_segments": [
+    {
+      "segment_id": "SEG-COASTAL-LINK-1",
+      "from_node": "ZONE-COASTAL-01",
+      "to_node": "NODE-JCT-1",
+      "distance_km": 8.2,
+      "base_travel_minutes": 18.0,
+      "capacity_vehicles_per_hour": 900,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-MAIN-HIGHWAY-2",
+      "from_node": "NODE-JCT-1",
+      "to_node": "NODE-SHLT-1",
+      "distance_km": 14.5,
+      "base_travel_minutes": 22.0,
+      "capacity_vehicles_per_hour": 1600,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-LOWER-CAUSEWAY-3",
+      "from_node": "ZONE-INLAND-02",
+      "to_node": "NODE-JCT-1",
+      "distance_km": 11.0,
+      "base_travel_minutes": 25.0,
+      "capacity_vehicles_per_hour": 750,
+      "status": "CONGESTED"
+    },
+    {
+      "segment_id": "SEG-DIRECT-ESCAPE-4",
+      "from_node": "ZONE-INLAND-02",
+      "to_node": "NODE-SHLT-1",
+      "distance_km": 21.0,
+      "base_travel_minutes": 38.0,
+      "capacity_vehicles_per_hour": 1100,
+      "status": "OPEN"
+    }
+  ],
+  "shelters": [
+    {
+      "shelter_id": "SHLT-HIGH-GROUND-01",
+      "name": "Subansiri District Polytech Relief Center",
+      "node_id": "NODE-SHLT-1",
+      "location": {
+        "lat": 27.6,
+        "lon": 95.02
+      },
+      "total_capacity": 15000,
+      "occupied_capacity": 2000,
+      "available_capacity": 13000,
+      "has_medical_support": true,
+      "has_backup_power": true
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+"""Unit and benchmark tests for ENG-01 (Hazard Impact Engine)."""
+
+from datetime import datetime, timezone
+
+from tts_contracts import (
+    DataProvenance,
+    EngineId,
+    GeoPoint,
+    HazardFeedSnapshot,
+    PopulationZone,
+    ProviderType,
+    ZoneHazardSignal,
+)
+from tts_engines import DeterministicHazardEngine, HazardEngineProtocol
+
+
+def _make_sample_inputs() -> tuple[list[PopulationZone], HazardFeedSnapshot]:
+    zones = [
+        PopulationZone(
+            zone_id="ZONE-ALPHA",
+            name="Alpha Flats",
+            centroid=GeoPoint(lat=26.1, lon=91.7),
+            total_population=3000,
+            vulnerable_population=600,
+            critical_facilities=["Clinic A"],
+            baseline_mobilization_minutes=15.0,
+            baseline_clearance_minutes=25.0,
+        ),
+        PopulationZone(
+            zone_id="ZONE-BETA",
+            name="Beta Heights",
+            centroid=GeoPoint(lat=26.2, lon=91.8),
+            total_population=5000,
+            vulnerable_population=400,
+            critical_facilities=[],
+            baseline_mobilization_minutes=20.0,
+            baseline_clearance_minutes=30.0,
+        ),
+    ]
+
+    snapshot = HazardFeedSnapshot(
+        snapshot_id="snap-test-01",
+        scenario_id="scen-test-01",
+        provider_id="test-provider",
+        provider_type=ProviderType.HISTORICAL_REPLAY,
+        data_provenance=DataProvenance.HISTORICAL_REPLAY,
+        is_simulated=True,
+        provenance_label="Test Provenance",
+        generated_at=datetime.now(timezone.utc),
+        zone_signals=[
+            ZoneHazardSignal(
+                zone_id="ZONE-ALPHA",
+                projected_arrival_minutes=60.0,
+                raw_intensity_score=0.85,
+                peak_metric_label="Surge 2.5m",
+            ),
+            ZoneHazardSignal(
+                zone_id="ZONE-BETA",
+                projected_arrival_minutes=120.0,
+                raw_intensity_score=0.40,
+                peak_metric_label="Surge 1.0m",
+            ),
+        ],
+    )
+    return zones, snapshot
+
+
+def test_hazard_engine_protocol_and_evaluation() -> None:
+    engine = DeterministicHazardEngine()
+    assert isinstance(engine, HazardEngineProtocol)
+
+    zones, snapshot = _make_sample_inputs()
+    results, receipt = engine.evaluate_impacts(zones, snapshot, severity_multiplier=1.0)
+
+    assert len(results) == 2
+    assert receipt.engine_id == EngineId.HAZARD_ENGINE
+    assert receipt.deterministic is True
+    assert len(receipt.input_digest) == 64
+
+    res_alpha = next(r for r in results if r.zone_id == "ZONE-ALPHA")
+    assert res_alpha.time_to_impact_minutes == 60.0
+    assert res_alpha.hazard_severity_index == 0.85
+    assert res_alpha.impact_level == "SEVERE"
+    assert res_alpha.calculation_ref == receipt.engine_run_id
+
+    res_beta = next(r for r in results if r.zone_id == "ZONE-BETA")
+    assert res_beta.time_to_impact_minutes == 120.0
+    assert res_beta.hazard_severity_index == 0.40
+    assert res_beta.impact_level == "MODERATE"
+
+
+def test_hazard_engine_severity_multiplier_scaling() -> None:
+    engine = DeterministicHazardEngine()
+    zones, snapshot = _make_sample_inputs()
+
+    # 2x multiplier cuts arrival time in half and doubles raw intensity
+    results, _ = engine.evaluate_impacts(zones, snapshot, severity_multiplier=2.0)
+    res_alpha = next(r for r in results if r.zone_id == "ZONE-ALPHA")
+    assert res_alpha.time_to_impact_minutes == 30.0
+    assert res_alpha.hazard_severity_index == 1.0  # capped at 1.0
+    assert res_alpha.impact_level == "CRITICAL"
+
+
+def test_hazard_engine_deterministic_repeatability() -> None:
+    engine = DeterministicHazardEngine()
+    zones, snapshot = _make_sample_inputs()
+
+    run1_res, run1_rec = engine.evaluate_impacts(zones, snapshot, severity_multiplier=1.2)
+    run2_res, run2_rec = engine.evaluate_impacts(zones, snapshot, severity_multiplier=1.2)
+
+    assert run1_rec.input_digest == run2_rec.input_digest
+    assert run1_rec.engine_run_id == run2_rec.engine_run_id
+    assert [r.model_dump() for r in run1_res] == [r.model_dump() for r in run2_res]
