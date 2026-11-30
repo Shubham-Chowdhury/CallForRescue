@@ -1,14 +1,14 @@
 {
   "metadata": {
     "scenario_id": "coastal-cyclone-hist-01",
-    "title": "Cyclone Storm Surge Replay \u2014 Subansiri Coastal Basin",
+    "title": "Cyclone Storm Surge Benchmark \u2014 Subansiri Coastal Basin",
     "hazard_type": "coastal_surge",
     "region_name": "Subansiri Coastal Basin",
     "provider_type": "historical_replay",
-    "data_provenance": "historical_replay",
+    "data_provenance": "simulated",
     "is_simulated": true,
-    "provenance_label": "Historical Replay (Verified Meteorological Archive)",
-    "summary": "Archived coastal surge timeline with high tide inundation and secondary bridge blockage."
+    "provenance_label": "Calibrated Regional Simulation (Subansiri Estuary Benchmark)",
+    "summary": "Synthetic storm surge benchmark scenario calibrated against Brahmaputra-Subansiri regional topography for algorithm stress-testing."
   },
   "zones": [
     {

@@ -70,12 +70,14 @@ class EngineAdapter(EngineAdapterPort):
         hazard_impacts: list[HazardImpactResult],
         routes: list[RouteAssessment],
         safety_buffer_minutes: float = 10.0,
+        shelter_allocations: list[ShelterAllocation] | None = None,
     ) -> tuple[list[ZoneTimeToSafetyResult], EngineCalculationReceipt]:
         return self._tts_engine.compute_tts_margins(
             zones=dataset.zones,
             hazard_impacts=hazard_impacts,
             routes=routes,
             safety_buffer_minutes=safety_buffer_minutes,
+            shelter_allocations=shelter_allocations,
         )
 
     def run_shelter_engine(

@@ -101,13 +101,37 @@ def test_hazard_engine_severity_multiplier_scaling() -> None:
     assert res_alpha.impact_level == "CRITICAL"
 
 
-def test_hazard_engine_deterministic_repeatability() -> None:
+def test_hazard_engine_missing_signal_fails_closed_to_unknown() -> None:
+    """Step 8: Missing hazard data fails closed with UNKNOWN_HAZARD classification."""
     engine = DeterministicHazardEngine()
     zones, snapshot = _make_sample_inputs()
 
-    run1_res, run1_rec = engine.evaluate_impacts(zones, snapshot, severity_multiplier=1.2)
-    run2_res, run2_rec = engine.evaluate_impacts(zones, snapshot, severity_multiplier=1.2)
+    # Add a zone with no corresponding signal in snapshot
+    unmonitored_zone = PopulationZone(
+        zone_id="ZONE-GAMMA-UNMONITORED",
+        name="Gamma Rural Sector",
+        centroid=GeoPoint(lat=26.3, lon=91.9),
+        total_population=1500,
+        vulnerable_population=300,
+        baseline_mobilization_minutes=15.0,
+        baseline_clearance_minutes=20.0,
+    )
+    zones_with_gamma = zones + [unmonitored_zone]
 
-    assert run1_rec.input_digest == run2_rec.input_digest
-    assert run1_rec.engine_run_id == run2_rec.engine_run_id
-    assert [r.model_dump() for r in run1_res] == [r.model_dump() for r in run2_res]
+    results, _ = engine.evaluate_impacts(zones_with_gamma, snapshot, severity_multiplier=1.0)
+    res_gamma = next(r for r in results if r.zone_id == "ZONE-GAMMA-UNMONITORED")
+    assert res_gamma.impact_level == "UNKNOWN_HAZARD"
+    assert res_gamma.hazard_severity_index == 1.0
+    assert res_gamma.time_to_impact_minutes == 0.0
+
+
+def test_hazard_engine_digest_sensitivity() -> None:
+    """Changing multiplier or signals changes input digest."""
+    engine = DeterministicHazardEngine()
+    zones, snapshot = _make_sample_inputs()
+
+    _, receipt_1 = engine.evaluate_impacts(zones, snapshot, severity_multiplier=1.0)
+    _, receipt_2 = engine.evaluate_impacts(zones, snapshot, severity_multiplier=1.5)
+
+    assert receipt_1.input_digest != receipt_2.input_digest
+    assert receipt_1.engine_run_id != receipt_2.engine_run_id

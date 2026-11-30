@@ -1,7 +1,7 @@
 """Reproducible scenario dataset generation script for Time-to-Safety V3.0 (ENG-101).
 
 Generates curated benchmark datasets in data/historical/ and data/scenarios/
-conforming strictly to ScenarioDataset Pydantic contracts.
+conforming strictly to ScenarioDataset Pydantic contracts and DataProvenance rules.
 """
 
 from __future__ import annotations
@@ -23,17 +23,17 @@ from tts_contracts import (
 
 
 def create_coastal_cyclone_dataset() -> ScenarioDataset:
-    """Archived coastal cyclone storm surge replay in Subansiri Coastal Basin."""
+    """Calibrated regional surge simulation scenario in Subansiri Coastal Basin."""
     metadata = ScenarioMetadata(
         scenario_id="coastal-cyclone-hist-01",
-        title="Cyclone Storm Surge Replay — Subansiri Coastal Basin",
+        title="Cyclone Storm Surge Benchmark — Subansiri Coastal Basin",
         hazard_type="coastal_surge",
         region_name="Subansiri Coastal Basin",
         provider_type=ProviderType.HISTORICAL_REPLAY,
-        data_provenance=DataProvenance.HISTORICAL_REPLAY,
+        data_provenance=DataProvenance.SIMULATED,
         is_simulated=True,
-        provenance_label="Historical Replay (Verified Meteorological Archive)",
-        summary="Archived coastal surge timeline with high tide inundation and secondary bridge blockage.",
+        provenance_label="Calibrated Regional Simulation (Subansiri Estuary Benchmark)",
+        summary="Synthetic storm surge benchmark scenario calibrated against Brahmaputra-Subansiri regional topography for algorithm stress-testing.",
     )
 
     zones = [

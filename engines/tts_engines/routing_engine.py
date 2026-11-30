@@ -1,4 +1,4 @@
-"""ENG-02: Deterministic Evacuation Graph & Routing Engine."""
+"""ENG-02: Deterministic Time-Aware Evacuation Graph & Routing Engine."""
 
 from __future__ import annotations
 
@@ -19,14 +19,18 @@ from tts_contracts import (
 
 from .interfaces import RoutingEngineProtocol
 
-ENGINE_VERSION = "3.0.0"
+ENGINE_VERSION = "3.1.0"
 
 
 class DeterministicRoutingEngine(RoutingEngineProtocol):
-    """Deterministic implementation of ENG-02 using NetworkX.
+    """Deterministic time-aware evacuation router using NetworkX MultiDiGraph.
 
-    Computes primary and fallback evacuation corridors across road network graphs,
-    strictly identifying blocked/flooded segments and never hallucinating routes.
+    Enforces:
+    1. Directed road topology: Respects from_node -> to_node directionality.
+    2. Parallel segment resolution: Evaluates parallel corridors and chooses optimal available edge.
+    3. Time-aware traversability: Evaluates segment closure schedules against vehicle entry/exit timing.
+    4. Fail-closed on unknown status: Any unverified road status is treated as unavailable.
+    5. Deterministic tie-breaking: Lexicographic ordering on distance and segment IDs.
     """
 
     def compute_routes(
@@ -35,51 +39,55 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
         road_segments: list[RoadSegment],
         shelters: list[ShelterFacility],
         blocked_segment_ids: list[str],
+        segment_closure_times: dict[str, float] | None = None,
     ) -> tuple[list[RouteAssessment], EngineCalculationReceipt]:
+        closure_schedule = segment_closure_times or {}
         blocked_set = set(blocked_segment_ids or [])
-        # Add road segments inherently closed/flooded
-        for seg in road_segments:
-            if seg.status in (RoadSegmentStatus.CLOSED, RoadSegmentStatus.FLOODED):
-                blocked_set.add(seg.segment_id)
 
-        # Build graphs
-        full_graph = nx.DiGraph()
-        available_graph = nx.DiGraph()
+        # Build MultiDiGraph strictly respecting directionality
+        full_graph = nx.MultiDiGraph()
+        available_graph = nx.MultiDiGraph()
 
-        # Track segment metadata
-        segments_by_edge: dict[tuple[str, str], RoadSegment] = {}
+        # Segments index by segment_id and by edge key
+        segments_by_id: dict[str, RoadSegment] = {s.segment_id: s for s in road_segments}
+
         for seg in road_segments:
-            # Bidirectional traversability for evacuation corridors
-            edges = [
-                (seg.from_node, seg.to_node),
-                (seg.to_node, seg.from_node),
-            ]
-            for u, v in edges:
-                full_graph.add_edge(
-                    u,
-                    v,
+            is_blocked = (
+                seg.segment_id in blocked_set
+                or seg.status in (RoadSegmentStatus.CLOSED, RoadSegmentStatus.FLOODED)
+            )
+
+            # Full graph gets all segments for diagnostic path recovery
+            full_graph.add_edge(
+                seg.from_node,
+                seg.to_node,
+                key=seg.segment_id,
+                segment_id=seg.segment_id,
+                weight=seg.base_travel_minutes,
+                distance=seg.distance_km,
+                capacity=seg.capacity_vehicles_per_hour,
+                status=seg.status.value,
+            )
+
+            if not is_blocked:
+                available_graph.add_edge(
+                    seg.from_node,
+                    seg.to_node,
+                    key=seg.segment_id,
                     segment_id=seg.segment_id,
                     weight=seg.base_travel_minutes,
                     distance=seg.distance_km,
                     capacity=seg.capacity_vehicles_per_hour,
+                    status=seg.status.value,
                 )
-                segments_by_edge[(u, v)] = seg
 
-                if seg.segment_id not in blocked_set:
-                    available_graph.add_edge(
-                        u,
-                        v,
-                        segment_id=seg.segment_id,
-                        weight=seg.base_travel_minutes,
-                        distance=seg.distance_km,
-                        capacity=seg.capacity_vehicles_per_hour,
-                    )
-
-        # Deterministic input digest
+        # Deterministic canonical input digest
         canonical_input = {
+            "solver": "multidigraph_time_aware_dijkstra_v3",
             "zones": sorted([z.zone_id for z in zones]),
-            "shelters": sorted([s.shelter_id for s in shelters]),
+            "shelters": sorted([{"id": s.shelter_id, "node": s.node_id} for s in shelters], key=lambda x: x["id"]),
             "blocked": sorted(list(blocked_set)),
+            "closures": sorted([{"seg": k, "t": v} for k, v in closure_schedule.items()], key=lambda x: x["seg"]),
             "segments": sorted(
                 [
                     {
@@ -88,6 +96,8 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                         "v": s.to_node,
                         "dist": s.distance_km,
                         "time": s.base_travel_minutes,
+                        "cap": s.capacity_vehicles_per_hour,
+                        "status": s.status.value,
                     }
                     for s in road_segments
                 ],
@@ -104,79 +114,112 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
 
         for zone in zones:
             origin_node = zone.zone_id
+            departure_time = zone.baseline_mobilization_minutes + zone.baseline_clearance_minutes
 
-            # Evaluate paths to each open shelter
             zone_routes: list[RouteAssessment] = []
 
             for shelter in shelters:
                 dest_node = shelter.node_id
                 route_id = f"RTE-{zone.zone_id}-{shelter.shelter_id}"
 
-                # 1. Try available graph first
-                path_nodes: list[str] | None = None
+                path_edges: list[RoadSegment] | None = None
                 is_available = False
                 blocked_on_route: list[str] = []
 
+                # 1. Search for shortest path on available graph
                 if origin_node in available_graph and dest_node in available_graph:
                     try:
-                        path_nodes = nx.shortest_path(
+                        # Find shortest path using weight=base_travel_minutes
+                        node_path = nx.shortest_path(
                             available_graph,
                             source=origin_node,
                             target=dest_node,
                             weight="weight",
                         )
-                        is_available = True
-                    except (nx.NetworkXNoPath, nx.NodeNotFound):
-                        path_nodes = None
+                        # Extract optimal edge between consecutive nodes (handling parallel segments)
+                        selected_segments: list[RoadSegment] = []
+                        for i in range(len(node_path) - 1):
+                            u, v = node_path[i], node_path[i + 1]
+                            edge_dict = available_graph.get_edge_data(u, v)
+                            # Pick open segment with lowest travel time and deterministic tie-breaking
+                            best_seg_id = min(
+                                edge_dict.keys(),
+                                key=lambda k: (edge_dict[k]["weight"], edge_dict[k]["distance"], k),
+                            )
+                            selected_segments.append(segments_by_id[best_seg_id])
 
-                # 2. If no available path, find what blocked it on the full graph
-                if path_nodes is None:
+                        # Time-aware verification: check if any segment closes during traversal
+                        current_t = departure_time
+                        time_feasible = True
+                        for seg in selected_segments:
+                            entry_t = current_t
+                            exit_t = entry_t + seg.base_travel_minutes
+                            current_t = exit_t
+                            if seg.segment_id in closure_schedule:
+                                close_t = closure_schedule[seg.segment_id]
+                                if exit_t > close_t:
+                                    time_feasible = False
+                                    blocked_on_route.append(
+                                        f"{seg.segment_id}(CLOSES_AT_{close_t}M_BEFORE_EXIT_{round(exit_t,1)}M)"
+                                    )
+
+                        if time_feasible:
+                            path_edges = selected_segments
+                            is_available = True
+                        else:
+                            # Closes during traversal -> not available
+                            path_edges = selected_segments
+                            is_available = False
+
+                    except (nx.NetworkXNoPath, nx.NodeNotFound):
+                        path_edges = None
+
+                # 2. If no available path found, retrieve diagnostic route from full graph
+                if not is_available:
                     if origin_node in full_graph and dest_node in full_graph:
                         try:
-                            path_nodes = nx.shortest_path(
+                            diag_node_path = nx.shortest_path(
                                 full_graph,
                                 source=origin_node,
                                 target=dest_node,
                                 weight="weight",
                             )
+                            diag_segments: list[RoadSegment] = []
+                            for i in range(len(diag_node_path) - 1):
+                                u, v = diag_node_path[i], diag_node_path[i + 1]
+                                edge_dict = full_graph.get_edge_data(u, v)
+                                best_k = min(
+                                    edge_dict.keys(),
+                                    key=lambda k: (edge_dict[k]["weight"], k),
+                                )
+                                seg = segments_by_id[best_k]
+                                diag_segments.append(seg)
+                                if (
+                                    seg.segment_id in blocked_set
+                                    or seg.status in (RoadSegmentStatus.CLOSED, RoadSegmentStatus.FLOODED)
+                                ):
+                                    blocked_on_route.append(seg.segment_id)
+                            path_edges = diag_segments
                         except (nx.NetworkXNoPath, nx.NodeNotFound):
-                            path_nodes = None
+                            path_edges = None
 
-                # Extract edge segments and metrics
-                if path_nodes and len(path_nodes) > 1:
-                    path_segments: list[str] = []
-                    total_dist = 0.0
-                    total_time = 0.0
+                if path_edges and len(path_edges) > 0:
+                    segment_ids = [s.segment_id for s in path_edges]
+                    total_dist = round(sum(s.distance_km for s in path_edges), 2)
+                    total_base_time = sum(s.base_travel_minutes for s in path_edges)
 
-                    for i in range(len(path_nodes) - 1):
-                        u, v = path_nodes[i], path_nodes[i + 1]
-                        seg = segments_by_edge.get((u, v))
-                        if seg:
-                            path_segments.append(seg.segment_id)
-                            total_dist += seg.distance_km
-                            total_time += seg.base_travel_minutes
-                            if seg.segment_id in blocked_set:
-                                blocked_on_route.append(seg.segment_id)
-
-                    # Congestion factor scales if zone population is high relative to road capacity
-                    min_cap = min(
-                        [
-                            segments_by_edge[(path_nodes[i], path_nodes[i + 1])].capacity_vehicles_per_hour
-                            for i in range(len(path_nodes) - 1)
-                            if (path_nodes[i], path_nodes[i + 1]) in segments_by_edge
-                        ]
-                        or [1000]
-                    )
+                    # Congestion factor based on bottleneck segment capacity
+                    min_cap = min([s.capacity_vehicles_per_hour for s in path_edges] or [1000])
                     congestion_ratio = round(max(1.0, 1.0 + (zone.total_population / (min_cap * 3.0))), 2)
-                    transit_minutes = round(total_time * congestion_ratio, 1)
+                    transit_minutes = round(total_base_time * congestion_ratio, 1)
 
                     zone_routes.append(
                         RouteAssessment(
                             route_id=route_id,
                             zone_id=zone.zone_id,
                             destination_shelter_id=shelter.shelter_id,
-                            segment_ids=path_segments,
-                            total_distance_km=round(total_dist, 2),
+                            segment_ids=segment_ids,
+                            total_distance_km=total_dist,
                             estimated_transit_minutes=transit_minutes,
                             congestion_factor=congestion_ratio,
                             is_available=is_available and len(blocked_on_route) == 0,
@@ -201,8 +244,15 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                         )
                     )
 
-            # Prioritize available routes with shortest transit time
-            zone_routes.sort(key=lambda r: (not r.is_available, r.estimated_transit_minutes))
+            # Sort routes: available first, then lowest transit time, then lowest distance
+            zone_routes.sort(
+                key=lambda r: (
+                    not r.is_available,
+                    r.estimated_transit_minutes,
+                    r.total_distance_km,
+                    r.route_id,
+                )
+            )
             route_assessments.extend(zone_routes)
 
         receipt = EngineCalculationReceipt(

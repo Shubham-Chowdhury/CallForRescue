@@ -67,22 +67,22 @@ class DeterministicHazardEngine(HazardEngineProtocol):
                 # Arrival time scales inversely with severity multiplier
                 adj_arrival = max(0.0, round(sig.projected_arrival_minutes / multiplier, 1))
                 adj_severity = min(1.0, max(0.0, round(sig.raw_intensity_score * multiplier, 4)))
+                # Deterministic categorical classification
+                if adj_severity >= 0.90:
+                    impact_level = "CRITICAL"
+                elif adj_severity >= 0.75:
+                    impact_level = "SEVERE"
+                elif adj_severity >= 0.50:
+                    impact_level = "HIGH"
+                elif adj_severity >= 0.25:
+                    impact_level = "MODERATE"
+                else:
+                    impact_level = "LOW"
             else:
-                # Conservative fallback for unmonitored zone: immediate threat
+                # Conservative fail-closed for unmonitored zone: immediate threat and explicit unknown status
                 adj_arrival = 0.0
                 adj_severity = 1.0
-
-            # Deterministic categorical classification
-            if adj_severity >= 0.90:
-                impact_level = "CRITICAL"
-            elif adj_severity >= 0.75:
-                impact_level = "SEVERE"
-            elif adj_severity >= 0.50:
-                impact_level = "HIGH"
-            elif adj_severity >= 0.25:
-                impact_level = "MODERATE"
-            else:
-                impact_level = "LOW"
+                impact_level = "UNKNOWN_HAZARD"
 
             results.append(
                 HazardImpactResult(

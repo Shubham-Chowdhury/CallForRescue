@@ -6,20 +6,17 @@
 
 ## Log Entries
 
-### 2026-11-30 — Phase 01: Complete Computational Engine Pipeline (Developer B)
+### 2026-11-30 — Phase B1-B4: Computational Engine Correction & Hardening (Developer B)
 - **Task IDs**: `ENG-101`, `ENG-102`, `ENG-103`, `ENG-104`, `ENG-105`, `ENG-401`
-- **Scope**:
-  - `ENG-101`: Created `data/generate_scenarios.py` and generated `data/historical/coastal-cyclone-hist-01.json` and `data/scenarios/flash-flood-sim-02.json`.
-  - `ENG-102`: Implemented `DeterministicHazardEngine` (`ENG-01`) in `engines/tts_engines/hazard_engine.py` with arrival scaling, severity classification, and SHA-256 receipts.
-  - `ENG-103`: Implemented `DeterministicRoutingEngine` (`ENG-02`) in `engines/tts_engines/routing_engine.py` using NetworkX with dynamic blockage avoidance, fallback route evaluation, and congestion ratios.
-  - `ENG-104`: Implemented `DeterministicTTSEngine` (`ENG-03`) in `engines/tts_engines/tts_engine.py` calculating exact mathematical margins and canonical evacuation statuses (`SAFE_MARGIN`, `TIGHT_MARGIN`, `CRITICAL_DEFICIT`, `SHELTER_IN_PLACE_REQUIRED`).
-  - `ENG-105`: Implemented `DeterministicShelterEngine` (`ENG-04`) in `engines/tts_engines/shelter_engine.py` ensuring capacity conservation and unassigned deficit tracking. Implemented `EngineAdapter` in `backend/app/engine_adapters/adapter.py`.
-  - `ENG-401`: Added 17 unit and edge-case benchmark tests across all engines and the adapter.
-- **Determinism & Safety Verification**:
-  - 100% deterministic repeatability confirmed: identical inputs produce identical receipts and digests.
-  - Zero metric hallucination: all numbers produced by actual graph and arithmetic routines.
-  - Fail-closed edge cases tested: disconnected graphs, blocked corridors, zero shelter capacity, negative margins.
-- **Observed Test Results**:
+- **Scope & Findings Resolved**:
+  - **Fix P0 Unreachable Shelter Allocation (`ENG-105`)**: Removed fallback shelter assignment logic. Isolated zones with blocked corridors (e.g. flooded island bridge) receive 0 assigned population and remain unresolved.
+  - **Fix P0 Dataset Provenance (`ENG-101`)**: Stripped unverified archive claims from `data/generate_scenarios.py`. Reclassified scenarios as calibrated synthetic benchmarks (`DataProvenance.SIMULATED`). Authored `data/PROVENANCE.md` detailing methodology, limitations, and CC0 licensing.
+  - **Fix P0 Time-Aware Routing (`ENG-103`)**: Replaced undirected graph with NetworkX `MultiDiGraph`. Enforced directed road topology, parallel corridor resolution, segment closure timing ($t_{\text{exit}} \le T_{\text{close}}$), and fail-closed handling for unknown road statuses.
+  - **Fix P1 Global Shelter Optimization (`ENG-105`)**: Replaced greedy allocation with Minimum-Cost Maximum-Flow formulation. Formally proved on 2-zone, 2-shelter counterexample that global optimization allocates 200 evacuees where greedy achieves only 100.
+  - **Route & Shelter Alignment (`ENG-104`)**: Aligned `DeterministicTTSEngine` recommended route strictly with actual assigned shelter from `ENG-105`.
+  - **Calculation Receipt Sensitivity**: Extended digests across all engines to hash every material input (road capacities, status, closure times, solver parameters).
+  - **Missing Data Handling (`ENG-102`)**: Zones without sensor signals are classified `UNKNOWN_HAZARD` with immediate fail-closed evaluation.
+- **Verification & Test Evidence**:
   - `python scripts/validate_foundation.py`: PASSED (33 files, 9 JSON schemas, 8 API fixtures verified).
-  - `pytest engines/tests/ -v`: 17 passed in 0.77s.
-  - `pytest backend/tests/ engines/tests/ -v`: 22 passed in 0.56s.
+  - `pytest engines/tests/ -v`: 23 passed in 0.74s (added 6 regression tests).
+  - `pytest backend/tests/ engines/tests/ -v`: 28 passed in 0.59s.

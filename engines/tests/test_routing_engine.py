@@ -25,6 +25,7 @@ def _make_sample_network() -> tuple[list[PopulationZone], list[RoadSegment], lis
         )
     ]
 
+    # Directed road segments: from ZONE-ORIGIN -> NODE-JCT -> NODE-SHELTER
     segments = [
         RoadSegment(
             segment_id="SEG-1-PRIMARY",
@@ -92,47 +93,86 @@ def test_routing_engine_protocol_and_open_path() -> None:
     assert route.calculation_ref == receipt.engine_run_id
 
 
-def test_routing_engine_dynamic_blockage_and_fallback() -> None:
+def test_routing_engine_road_closing_during_traversal() -> None:
+    """Regression test for Step 4: Route becomes unavailable if a segment closes before traversal exit."""
     engine = DeterministicRoutingEngine()
     zones, segments, shelters = _make_sample_network()
 
-    # Block SEG-1-PRIMARY dynamically
-    routes, _ = engine.compute_routes(
-        zones, segments, shelters, blocked_segment_ids=["SEG-1-PRIMARY"]
-    )
-    assert len(routes) >= 1
+    # Departure time = mob (15) + clr (20) = 35.0 min
+    # Segment 1 entry = 35.0, exit = 45.0.
+    # Segment 2 entry = 45.0, exit = 60.0.
+    # If Segment 2 closes at t=50.0 min, vehicle cannot exit in time!
+    closure_schedule = {"SEG-2-PRIMARY": 50.0}
 
-    # Should fall back to SEG-3-FALLBACK which is open
-    avail = [r for r in routes if r.is_available]
-    assert len(avail) >= 1
-    fallback = avail[0]
-    assert fallback.segment_ids == ["SEG-3-FALLBACK"]
-    assert fallback.total_distance_km == 25.0
-
-
-def test_routing_engine_all_routes_blocked() -> None:
-    engine = DeterministicRoutingEngine()
-    zones, segments, shelters = _make_sample_network()
-
-    # Block both primary and fallback segments
     routes, _ = engine.compute_routes(
         zones,
         segments,
         shelters,
-        blocked_segment_ids=["SEG-1-PRIMARY", "SEG-3-FALLBACK"],
+        blocked_segment_ids=[],
+        segment_closure_times=closure_schedule,
     )
-    assert len(routes) >= 1
-    route = routes[0]
-    assert route.is_available is False
-    assert len(route.blocked_segments) >= 1
+
+    # Primary route must be rejected due to closure during traversal
+    primary_route = next(r for r in routes if r.segment_ids == ["SEG-1-PRIMARY", "SEG-2-PRIMARY"])
+    assert primary_route.is_available is False
+    assert any("CLOSES_AT_50.0M" in b for b in primary_route.blocked_segments)
 
 
-def test_routing_engine_physically_disconnected_graph() -> None:
+def test_routing_engine_parallel_road_segments() -> None:
+    """Regression test for parallel segments between same nodes."""
     engine = DeterministicRoutingEngine()
     zones, segments, shelters = _make_sample_network()
 
-    # Completely disconnected road segment list
-    routes, _ = engine.compute_routes(zones, [], shelters, blocked_segment_ids=[])
+    # Add parallel segment between NODE-JCT and NODE-SHELTER with faster transit
+    parallel_seg = RoadSegment(
+        segment_id="SEG-2-EXPRESSWAY",
+        from_node="NODE-JCT",
+        to_node="NODE-SHELTER",
+        distance_km=9.0,
+        base_travel_minutes=8.0,  # 8 min vs 15 min for SEG-2-PRIMARY
+        capacity_vehicles_per_hour=2500,
+        status=RoadSegmentStatus.OPEN,
+    )
+    segments_with_parallel = segments + [parallel_seg]
+
+    routes, _ = engine.compute_routes(zones, segments_with_parallel, shelters, blocked_segment_ids=[])
+    best_route = routes[0]
+    assert best_route.is_available is True
+    assert "SEG-2-EXPRESSWAY" in best_route.segment_ids
+
+
+def test_routing_engine_directed_road_restriction() -> None:
+    """Regression test: Cannot traverse against road direction."""
+    engine = DeterministicRoutingEngine()
+    zones, segments, shelters = _make_sample_network()
+
+    # Invert SEG-1-PRIMARY direction (NODE-JCT -> ZONE-ORIGIN instead of origin to junction)
+    inverted_segments = [
+        RoadSegment(
+            segment_id="SEG-1-PRIMARY",
+            from_node="NODE-JCT",
+            to_node="ZONE-ORIGIN",  # Backwards!
+            distance_km=5.0,
+            base_travel_minutes=10.0,
+            capacity_vehicles_per_hour=1000,
+            status=RoadSegmentStatus.OPEN,
+        ),
+        segments[1],
+        # Drop fallback so there is no alternative
+    ]
+
+    routes, _ = engine.compute_routes(zones, inverted_segments, shelters, blocked_segment_ids=[])
     assert len(routes) == 1
     assert routes[0].is_available is False
     assert "NO_PHYSICAL_CONNECTIVITY" in routes[0].blocked_segments
+
+
+def test_routing_engine_digest_sensitivity() -> None:
+    """Changing road capacity or status changes input digest."""
+    engine = DeterministicRoutingEngine()
+    zones, segments, shelters = _make_sample_network()
+
+    _, receipt_1 = engine.compute_routes(zones, segments, shelters, blocked_segment_ids=[])
+    _, receipt_2 = engine.compute_routes(zones, segments, shelters, blocked_segment_ids=["SEG-1-PRIMARY"])
+
+    assert receipt_1.input_digest != receipt_2.input_digest
