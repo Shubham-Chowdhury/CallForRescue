@@ -1,0 +1,178 @@
+"""Synthetic Simulation Prediction Provider implementation."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+
+from tts_contracts import (
+    DataProvenance,
+    GeoPoint,
+    HazardFeedSnapshot,
+    PopulationZone,
+    ProviderType,
+    RoadSegment,
+    RoadSegmentStatus,
+    ScenarioDataset,
+    ScenarioMetadata,
+    ShelterFacility,
+    ZoneHazardSignal,
+)
+
+from .base import BasePredictionProvider
+
+DEFAULT_SYNTHETIC_SCENARIO_ID = "flash-flood-sim-02"
+
+
+class SyntheticScenarioProvider(BasePredictionProvider):
+    """Prediction provider simulating synthetic flash-flood / high-stress hydro scenarios."""
+
+    @property
+    def provider_id(self) -> str:
+        return "synthetic-simulation-provider"
+
+    @property
+    def provider_type(self) -> ProviderType:
+        return ProviderType.SYNTHETIC_SIMULATION
+
+    @property
+    def data_provenance(self) -> DataProvenance:
+        return DataProvenance.SIMULATED
+
+    @property
+    def provenance_label(self) -> str:
+        return "Synthetic Simulation (Hydrological Stress Model)"
+
+    def list_scenarios(self) -> list[ScenarioMetadata]:
+        return [
+            ScenarioMetadata(
+                scenario_id=DEFAULT_SYNTHETIC_SCENARIO_ID,
+                title="Rapid Flash Flood Inundation — Brahmaputra Sector 4",
+                hazard_type="flash_flood",
+                region_name="Brahmaputra Sector 4",
+                provider_type=self.provider_type,
+                data_provenance=self.data_provenance,
+                is_simulated=True,
+                provenance_label=self.provenance_label,
+                summary="High-intensity upstream cloudburst simulation causing embankment breaches and bridge washouts.",
+            )
+        ]
+
+    def load_dataset(self, scenario_id: str) -> ScenarioDataset:
+        from_disk = self._try_load_from_disk(scenario_id, "scenarios")
+        if from_disk:
+            return from_disk
+
+        if scenario_id != DEFAULT_SYNTHETIC_SCENARIO_ID:
+            raise KeyError(f"Scenario '{scenario_id}' not found in synthetic provider catalog.")
+
+        return ScenarioDataset(
+            metadata=self.list_scenarios()[0],
+            zones=[
+                PopulationZone(
+                    zone_id="ZONE-NORTH-SECTOR-A",
+                    name="Upper Floodplain Colony",
+                    centroid=GeoPoint(lat=26.18, lon=91.73),
+                    total_population=5200,
+                    vulnerable_population=1200,
+                    critical_facilities=["District General Hospital", "Water Filtration Station #1"],
+                    baseline_mobilization_minutes=20.0,
+                    baseline_clearance_minutes=30.0,
+                ),
+                PopulationZone(
+                    zone_id="ZONE-SOUTH-ISLAND-B",
+                    name="Low Island Settlement",
+                    centroid=GeoPoint(lat=26.14, lon=91.76),
+                    total_population=3100,
+                    vulnerable_population=950,
+                    critical_facilities=["Primary School Shelter Support"],
+                    baseline_mobilization_minutes=35.0,
+                    baseline_clearance_minutes=40.0,
+                ),
+            ],
+            road_segments=[
+                RoadSegment(
+                    segment_id="SEG-EMBANKMENT-ACCESS-1",
+                    from_node="NODE-Z-NORTH",
+                    to_node="NODE-JCT-CENTRAL",
+                    distance_km=6.5,
+                    base_travel_minutes=14.0,
+                    capacity_vehicles_per_hour=1100,
+                    status=RoadSegmentStatus.OPEN,
+                ),
+                RoadSegment(
+                    segment_id="SEG-ISLAND-BRIDGE-2",
+                    from_node="NODE-Z-SOUTH",
+                    to_node="NODE-JCT-CENTRAL",
+                    distance_km=4.8,
+                    base_travel_minutes=12.0,
+                    capacity_vehicles_per_hour=600,
+                    status=RoadSegmentStatus.FLOODED,
+                ),
+                RoadSegment(
+                    segment_id="SEG-HIGHWAY-ESCAPE-3",
+                    from_node="NODE-JCT-CENTRAL",
+                    to_node="NODE-SHELTER-NORTH",
+                    distance_km=12.0,
+                    base_travel_minutes=20.0,
+                    capacity_vehicles_per_hour=2000,
+                    status=RoadSegmentStatus.OPEN,
+                ),
+            ],
+            shelters=[
+                ShelterFacility(
+                    shelter_id="SHLT-STADIUM-CAMPUS-01",
+                    name="Guwahati Indoor Sports Stadium Complex",
+                    node_id="NODE-SHELTER-NORTH",
+                    location=GeoPoint(lat=26.22, lon=91.80),
+                    total_capacity=15000,
+                    occupied_capacity=3000,
+                    available_capacity=12000,
+                    has_medical_support=True,
+                    has_backup_power=True,
+                )
+            ],
+        )
+
+    def fetch_snapshot(
+        self,
+        scenario_id: str,
+        severity_multiplier: float = 1.0,
+        blocked_road_segment_ids: list[str] | None = None,
+    ) -> HazardFeedSnapshot:
+        dataset = self.load_dataset(scenario_id)
+        default_blocked = ["SEG-ISLAND-BRIDGE-2"]
+        overrides = list(blocked_road_segment_ids or [])
+        all_blocked = sorted(list(set(default_blocked + overrides)))
+
+        # Flash flood arrival calculation
+        north_arrival = max(15.0, 50.0 / severity_multiplier)
+        south_arrival = max(5.0, 30.0 / severity_multiplier)
+
+        signals = [
+            ZoneHazardSignal(
+                zone_id="ZONE-NORTH-SECTOR-A",
+                projected_arrival_minutes=round(north_arrival, 1),
+                raw_intensity_score=min(1.0, round(0.78 * severity_multiplier, 2)),
+                peak_metric_label="Peak Discharge 1850 m3/s",
+            ),
+            ZoneHazardSignal(
+                zone_id="ZONE-SOUTH-ISLAND-B",
+                projected_arrival_minutes=round(south_arrival, 1),
+                raw_intensity_score=min(1.0, round(0.96 * severity_multiplier, 2)),
+                peak_metric_label="Overtopping Crest +2.8m above datum",
+            ),
+        ]
+
+        return HazardFeedSnapshot(
+            snapshot_id=f"snap-sim-{scenario_id[:12]}-{int(datetime.now(timezone.utc).timestamp())}",
+            scenario_id=scenario_id,
+            provider_id=self.provider_id,
+            provider_type=self.provider_type,
+            data_provenance=self.data_provenance,
+            is_simulated=True,
+            provenance_label=self.provenance_label,
+            generated_at=datetime.now(timezone.utc),
+            zone_signals=signals,
+            blocked_segment_ids=all_blocked,
+        )

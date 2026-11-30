@@ -14,7 +14,9 @@
 
 ## Incoming Requests (Other Tracks -> Intelligence)
 
-- *None pending during Phase 00.*
+| Handoff ID | Source Track | Summary | Priority | Status |
+|---|---|---|---|---|
+| `HO-ENG-001` | Engines (`dev/engines`) | Ensure `DIV-01` prediction provider snapshots map zone IDs consistently to `ScenarioDataset.zones` identifiers defined in `data/`. | `P1-High` | `ACKNOWLEDGED` (Implemented in `backend/app/providers/{historical,synthetic}.py` with disk-loading support for `data/`). |
 
 ---
 
