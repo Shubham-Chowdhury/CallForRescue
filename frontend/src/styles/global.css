@@ -4257,3 +4257,222 @@ body {
   }
 }
 
+/* ==========================================================================
+   PAGE 05 — SHELTERS & RESOURCES (Sankey Allocation & Capacity Workspace)
+   ========================================================================== */
+
+.tts-shlt-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  color: var(--tts-warm-white);
+}
+
+.tts-shlt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 1rem;
+  background: #161815;
+  border: 1px solid rgba(242, 241, 235, 0.14);
+  border-radius: 2px;
+}
+
+.tts-shlt-header__title {
+  margin: 0;
+  font-family: var(--tts-font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  color: var(--tts-warm-white);
+  text-transform: uppercase;
+}
+
+.tts-shlt-header__sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--tts-muted-grey);
+}
+
+.tts-shlt-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: stretch;
+}
+
+.tts-shlt-bottom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: stretch;
+}
+
+.tts-shlt-panel {
+  padding: 0.9rem 1rem;
+  background: #141613;
+  border: 1px solid rgba(242, 241, 235, 0.14);
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.tts-shlt-sankey-wrap {
+  width: 100%;
+  background: #111211;
+  border: 1px solid rgba(242, 241, 235, 0.1);
+  border-radius: 2px;
+  padding: 0.5rem;
+  overflow-x: auto;
+}
+
+.tts-shlt-sankey-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Shelter Utilization Cards */
+.tts-shlt-util-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.tts-shlt-util-card {
+  width: 100%;
+  text-align: left;
+  padding: 0.72rem 0.8rem;
+  background: #181a17;
+  border: 1px solid rgba(242, 241, 235, 0.15);
+  border-radius: 2px;
+  color: var(--tts-warm-white);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.tts-shlt-util-card:hover {
+  background: #1d201c;
+  border-color: rgba(242, 241, 235, 0.34);
+}
+
+.tts-shlt-util-card--selected {
+  border-color: var(--tts-signal-orange);
+  box-shadow: inset 0 0 0 1px rgba(255, 96, 56, 0.35);
+  background: rgba(255, 96, 56, 0.05);
+}
+
+.tts-shlt-util-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.tts-shlt-util-card__name {
+  font-family: var(--tts-font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--tts-warm-white);
+}
+
+.tts-shlt-util-card__id {
+  font-size: 0.68rem;
+  color: var(--tts-muted-grey);
+}
+
+.tts-shlt-util-card__pct {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.tts-shlt-bar {
+  width: 100%;
+  height: 7px;
+  background: #242723;
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.tts-shlt-bar__fill {
+  height: 100%;
+  background: var(--tts-safe-green);
+}
+
+.tts-shlt-bar__fill--full {
+  background: var(--tts-signal-orange);
+}
+
+.tts-shlt-util-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: var(--tts-muted-grey);
+}
+
+/* Resource Readiness Strip & Livestock Card */
+.tts-shlt-res-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.tts-shlt-res-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.6rem 0.65rem;
+  background: #181a17;
+  border: 1px solid rgba(242, 241, 235, 0.12);
+  border-radius: 2px;
+  color: var(--tts-safe-green);
+}
+
+.tts-shlt-res-tile__lbl {
+  font-size: 0.72rem;
+  color: var(--tts-muted-grey);
+}
+
+.tts-shlt-res-tile__val {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--tts-warm-white);
+}
+
+.tts-shlt-livestock-note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--tts-muted-grey);
+}
+
+@media (max-width: 1120px) {
+  .tts-shlt-main-grid,
+  .tts-shlt-bottom-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .tts-shlt-header {
+    padding: 0.7rem 0.85rem;
+  }
+
+  .tts-shlt-header__title {
+    font-size: 1.2rem;
+  }
+
+  .tts-shlt-res-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+

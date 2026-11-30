@@ -228,12 +228,39 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
 
     // 5. Shelter Management (SHLT-HIGH-GROUND-01 6,200 assigned / 13,000 avail)
     await page.getByRole("button", { name: "Shelters & Livestock" }).click();
+    await expect(
+      page.getByRole("heading", { name: /SHELTERS & RESOURCES/i })
+    ).toBeVisible();
     await expect(page.getByText("SHLT-HIGH-GROUND-01").first()).toBeVisible();
     await expect(page.getByText("6200 / 13000").first()).toBeVisible();
+    await expect(page.getByText("UNAVAILABLE — DEFERRED").first()).toBeVisible();
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/05-shelter-management.png`,
       fullPage: true,
     });
+
+    // Page 05 — Desktop & Mobile Screenshots
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page05-shelters-desktop-1920x1080.png`,
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page05-shelters-desktop-1440x900.png`,
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page05-shelters-mobile-390x844.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // 6. Safety & Approvals (C4: zero autofill, unauthorized rejected, valid approved)
     await page.getByRole("button", { name: "Safety & Approvals" }).click();
@@ -904,6 +931,18 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       fullPage: true,
     });
     await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 3c. Page 05 — Shelters & Resources on Demo V3 (3 zones, 2 shelters, 1,800 unresolved)
+    await page.getByRole("button", { name: "Shelters & Livestock" }).click();
+    await expect(
+      page.getByRole("heading", { name: /SHELTERS & RESOURCES/i })
+    ).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page05-shelters-demo-v3-1440x900.png`,
+      fullPage: false,
+    });
 
     // 4. Analytics shows canonical hackathon_demo_results.json rows alongside live session KPIs
     await page.getByRole("button", { name: "Events, Comms & Analytics" }).click();

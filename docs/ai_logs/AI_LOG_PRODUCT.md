@@ -6,6 +6,21 @@
 
 ## Log Entries
 
+### 2026-12-01 — Page 05 Shelters & Resources: Final UI/UX Redesign (Developer C)
+- **Task IDs**: `PAGE-05` (Shelters & Resources Redesign — awaiting visual approval)
+- **Scope**:
+  - Rebuilt `frontend/src/features/shelters/SheltersLivestockView.tsx`, added `tts-shlt-*` Swiss editorial styling in `frontend/src/styles/global.css`, wired optional `onRecalculatePlan` & `isRunningScenario` props in `frontend/src/App.tsx`, and added Page 05 desktop/mobile/Demo-V3 screenshot coverage in `frontend/e2e/integrated.spec.ts` (preserving Pages 01–04, AppShell, backend, and engines untouched).
+  - Compact header (`SHELTERS & RESOURCES`, lifecycle + `API ALLOCATIONS ONLY` badges, 4 functional tabs: `Allocation`, `Shelter Status`, `Resources`, `Livestock`) and 5-metric horizontal capacity strip (`Total Available Capacity`, `Assigned Population (Planned)`, `Remaining Capacity (Planned)`, `Unresolved Population`, `Shelters`) + `RECALCULATE` CTA.
+  - Interactive SVG Sankey flow diagram (`Population Zones → Shelters / Unresolved`) with proportional ribbon widths, Operational Green for feasible planned assignments, Signal Orange for unresolved populations, and dynamic height/node layout for arbitrary scenarios and split-zone allocations.
+  - Shelter Utilization panel with horizontal capacity bars (`AT CAPACITY` highlight without implying capacity exceeded) and collapsible right-side `RESOURCE INSPECTOR` (capacity, assigned zones, medical support, backup power, associated corridors, and expandable allocation/corridor/ENG-04 receipt sections).
+  - Preserved deferred `LIVESTOCK PLANNING (DIV-03)` (`UNAVAILABLE — DEFERRED`) and strictly truthful `RESOURCE READINESS` (zero fabricated food/water/medical stocks).
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests (`0` warnings)
+  - `npm run build` -> Built cleanly in 4.98s (`dist/assets/index-D-51SVXA.js`, `dist/assets/index-CvngGqa2.css`)
+  - `npm run test:e2e` -> `2 passed (5.1s)`
+  - `npm run test:e2e:integrated` -> `3 passed (29.1s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), capturing & visually verifying desktop (`1920x1080`, `1440x900` hist-01 & Demo V3) and mobile (`390x844`) screenshots.
+
 ### 2026-12-01 — Page 04 Evacuation Planning: Final UI/UX Redesign (Developer C)
 - **Task IDs**: `PAGE-04` (Evacuation Planning Redesign — awaiting visual approval before Page 05 — Shelters & Resources)
 - **Scope**:
