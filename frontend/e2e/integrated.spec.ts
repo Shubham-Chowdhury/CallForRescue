@@ -1030,6 +1030,35 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await expect(analyticsSection.getByText("10,700 / 12,500").first()).toBeVisible();
     await expect(analyticsSection.getByText("0.604 ms (engine)").first()).toBeVisible();
 
+    // 5. Page 08 — Dedicated Impact Analytics workspace on Demo V3 (1920x1080, 1440x900, 390x844)
+    await page.getByRole("button", { name: "Impact Analytics" }).click();
+    await expect(
+      page.getByRole("heading", { name: "IMPACT ANALYTICS" })
+    ).toBeVisible();
+    await expect(page.getByText("36.0%").first()).toBeVisible();
+    await expect(page.getByText("85.6%").first()).toBeVisible();
+    await expect(page.getByText("+6,200").first()).toBeVisible();
+    await expect(page.getByText("NO FEASIBLE ROUTE").first()).toBeVisible();
+
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page08-analytics-desktop-1920x1080.png`,
+      fullPage: false,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page08-analytics-desktop-1440x900.png`,
+      fullPage: false,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page08-analytics-mobile-390x844.png`,
+      fullPage: true,
+    });
+
     expect(pageErrors).toEqual([]);
     await context.close();
   });

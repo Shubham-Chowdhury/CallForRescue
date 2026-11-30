@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import blockedPlanFixture from "../../../fixtures/api/safety_blocked_plan_response.sample.json";
 import verifiedPlanFixture from "../../../fixtures/api/evacuation_plan_response.sample.json";
+import { ImpactAnalyticsView } from "../features/analytics/ImpactAnalyticsView";
 import { SafetyAndApprovalCentre } from "../features/approvals/SafetyAndApprovalCentre";
 import { ChiefConsole } from "../features/chief-console/ChiefConsole";
 import { OperationsOverview } from "../features/command-center/OperationsOverview";
@@ -489,5 +490,25 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     );
     expect(expiredApprovalHtml).toContain("Approval Disabled (Plan Expired / Stale)");
     expect(expiredApprovalHtml).toContain("EXPIRED");
+
+    // Verify Page 08 Impact Analytics dynamically loads Demo V3 benchmark and shows BENCHMARK NOT AVAILABLE for custom scenarios
+    const demoAnalyticsHtml = renderToStaticMarkup(
+      <ImpactAnalyticsView
+        activePlan={{ ...verified, scenario_id: "coastal-cyclone-demo-v3" }}
+        selectedScenarioId="coastal-cyclone-demo-v3"
+      />
+    );
+    expect(demoAnalyticsHtml).toContain("36.0%");
+    expect(demoAnalyticsHtml).toContain("85.6%");
+    expect(demoAnalyticsHtml).toContain("+6,200");
+    expect(demoAnalyticsHtml).toContain("+49.6");
+
+    const customAnalyticsHtml = renderToStaticMarkup(
+      <ImpactAnalyticsView
+        activePlan={{ ...verified, scenario_id: "custom-unbenchmarked-99" }}
+        selectedScenarioId="custom-unbenchmarked-99"
+      />
+    );
+    expect(customAnalyticsHtml).toContain("BENCHMARK NOT AVAILABLE");
   });
 });

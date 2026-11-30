@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DataSourceMode } from "./components/SimulationDisclaimerBanner";
+import { ImpactAnalyticsView } from "./features/analytics/ImpactAnalyticsView";
 import { SafetyAndApprovalCentre } from "./features/approvals/SafetyAndApprovalCentre";
 import { ChiefConsole } from "./features/chief-console/ChiefConsole";
 import { CommandCentreWorkspace } from "./features/command-center/CommandCentreWorkspace";
@@ -1373,6 +1374,14 @@ export function App({
                 void refreshOperationalEvents();
               }}
               isMockMode={isMockMode}
+            />
+          ) : null}
+
+          {commandSubTab === "analytics" ? (
+            <ImpactAnalyticsView
+              activePlan={activePlan}
+              selectedScenarioId={selectedScenarioId}
+              lastScenarioLatencyMs={lastScenarioLatencyMs}
             />
           ) : null}
         </div>

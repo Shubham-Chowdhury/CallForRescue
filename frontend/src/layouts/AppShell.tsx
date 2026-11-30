@@ -1,5 +1,6 @@
 import {
   Activity,
+  BarChart3,
   BellRing,
   Bot,
   Building2,
@@ -38,7 +39,8 @@ export type CommandSubTab =
   | "evacuation"
   | "shelters"
   | "approvals"
-  | "events";
+  | "events"
+  | "analytics";
 
 export interface AppShellProps {
   activeTab: WorkspaceTab;
@@ -73,6 +75,7 @@ const COMMAND_NAV_ITEMS: {
   { id: "shelters", label: "Shelters & Livestock", icon: Building2 },
   { id: "approvals", label: "Safety & Approvals", icon: ShieldCheck },
   { id: "events", label: "Events, Comms & Analytics", icon: BellRing },
+  { id: "analytics", label: "Impact Analytics", icon: BarChart3 },
 ];
 
 /**

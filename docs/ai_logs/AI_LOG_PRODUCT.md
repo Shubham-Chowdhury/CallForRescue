@@ -6,6 +6,20 @@
 
 ## Log Entries
 
+### 2026-12-01 — Page 08 Impact Analytics: Final UI/UX Redesign (Developer C)
+- **Task IDs**: `PAGE-08` (Impact Analytics Redesign — awaiting visual approval)
+- **Scope**:
+  - Created dedicated `frontend/src/features/analytics/ImpactAnalyticsView.tsx`, added `Impact Analytics` navigation tab in `frontend/src/layouts/AppShell.tsx` & `frontend/src/App.tsx`, added `tts-anly-*` Swiss editorial CSS in `frontend/src/styles/global.css`, and added Page 08 unit & E2E screenshot tests in `commandCenterViews.test.tsx` and `integrated.spec.ts` (preserving Pages 01–07, backend, and engines untouched).
+  - Presentation-ready side-by-side comparison (`CONVENTIONAL EVACUATION PLANNING` vs `CALLFORRESCUE`) dynamically loaded from `VERIFIED_SYNTHETIC_BENCHMARKS` (for Demo V3 post-closure: `4,500 / 12,500` `36.0%` vs `10,700 / 12,500` `85.6%`, `+6,200` additional feasible assignments, `+49.6` percentage points), displaying `BENCHMARK NOT AVAILABLE` for custom scenarios without an equivalent verified baseline.
+  - Compact 4-metric operational impact strip (`Additional Feasible Assignments`, `Unresolved Population`, `Road Closure Violations`, `Shelter Capacity Violations`) paired with explicit `SIMULATED OUTCOME` notice (never describing feasible assignments as measured real-world lives saved).
+  - Horizontal zone-wise `SAFETY MARGIN COMPARISON` chart computed strictly from active `ENG-03` results (`+40.5 min`, `+30.6 min`, and hatched `NO FEASIBLE ROUTE` / `SHELTER-IN-PLACE REQUIRED` for infeasible zones) alongside a 30% `BENCHMARK EVIDENCE` sidebar with expandable `Methodology & Limitations`, `Engine Receipts`, and `Full Benchmark Table`.
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 5.70s (`dist/assets/index-DMSoKkDy.js`, `dist/assets/index-Dqx29__V.css`)
+  - `npm run test:e2e` -> `2 passed (5.0s)`
+  - `npm run test:e2e:integrated` -> `3 passed (31.9s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), capturing & visually verifying Page 08 screenshots at `1920x1080`, `1440x900`, and `390x844` mobile.
+
 ### 2026-12-01 — Page 07 Events & Communications: Final UI/UX Redesign (Developer C)
 - **Task IDs**: `PAGE-07` (Events & Communications Redesign — awaiting visual approval)
 - **Scope**:
