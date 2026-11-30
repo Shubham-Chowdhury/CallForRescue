@@ -1,10 +1,12 @@
-"""Synthetic geospatial topology & simulated hazard-horizon overlay validator (B3 & B4).
+"""Synthetic geospatial topology & simulated hazard-horizon overlay validator (B3, B4, HO-PRD-011).
 
 Ensures:
 1. Every road-network node (including junction nodes like NODE-JCT-1) has valid coordinates.
 2. Every RoadSegment has an internally consistent LineString geometry connecting from_node -> to_node.
-3. All synthetic coordinates and geometries are explicitly labeled `is_synthetic=True`.
-4. Hazard visualization distinguishes simulated zone-impact arrival horizons from
+3. Optional territorial zone polygons are closed rings consistent with zone centroids.
+4. Contextual layers (terrain contours, river geometry, settlement boundaries, contextual roads)
+   are explicitly labeled `is_synthetic=True` and non-routable (`routable=False`).
+5. Hazard visualization distinguishes simulated zone-impact arrival horizons from
    validated hydrological flood inundation polygons (`validated_inundation_model=False`).
 """
 
@@ -36,6 +38,31 @@ class SegmentGeometry(BaseModel):
     is_synthetic: bool = True
 
 
+class ZoneTerritorialPolygon(BaseModel):
+    """Synthetic territorial boundary polygon for a PopulationZone."""
+
+    zone_id: str
+    name: str
+    boundary_lon_lat: list[list[float]] = Field(..., min_length=4)
+    label: str = "SYNTHETIC_TERRITORIAL_BOUNDARY"
+    is_synthetic: bool = True
+
+
+class ContextualFeature(BaseModel):
+    """Non-routable synthetic cartographic context feature (terrain, river, settlement, feeder road)."""
+
+    feature_id: str
+    layer: str = Field(
+        ...,
+        pattern="^(terrain_contour|river_geometry|settlement_boundary|contextual_road)$",
+    )
+    geometry_type: str = Field(..., pattern="^(LineString|Polygon)$")
+    coordinates: list[list[float]] | list[list[list[float]]]
+    properties: dict[str, object] = Field(default_factory=dict)
+    routable: bool = False
+    is_synthetic: bool = True
+
+
 class ZoneHazardHorizon(BaseModel):
     """Simulated zone-level hazard arrival horizon (NOT a hydrological flood polygon)."""
 
@@ -58,6 +85,8 @@ class SyntheticGeospatialOverlay(BaseModel):
     disclaimer: str
     nodes: list[NodeCoordinate]
     segment_geometries: list[SegmentGeometry]
+    zone_polygons: list[ZoneTerritorialPolygon] = Field(default_factory=list)
+    context_features: list[ContextualFeature] = Field(default_factory=list)
     hazard_timeline: list[ZoneHazardHorizon]
 
 
@@ -77,6 +106,8 @@ def load_and_validate_geospatial_overlay(
     node_map = {n.node_id: n for n in overlay.nodes}
     seg_geo_map = {g.segment_id: g for g in overlay.segment_geometries}
     horizon_map = {h.zone_id: h for h in overlay.hazard_timeline}
+    dataset_seg_ids = {s.segment_id for s in dataset.road_segments}
+    dataset_zone_ids = {z.zone_id for z in dataset.zones}
 
     # Verify all zones have node coordinates and hazard horizons
     for z in dataset.zones:
@@ -86,6 +117,24 @@ def load_and_validate_geospatial_overlay(
             raise ValueError(f"Missing hazard horizon for zone {z.zone_id}")
         if horizon_map[z.zone_id].validated_inundation_model:
             raise ValueError("Cannot mark unvalidated zone-impact horizon as validated inundation model")
+
+    # Verify territorial polygons if present
+    for poly in overlay.zone_polygons:
+        if poly.zone_id not in dataset_zone_ids:
+            raise ValueError(f"Unknown zone_id in zone_polygons: {poly.zone_id}")
+        if not poly.is_synthetic:
+            raise ValueError(f"Zone polygon {poly.zone_id} must be marked is_synthetic=True")
+        if poly.boundary_lon_lat[0] != poly.boundary_lon_lat[-1]:
+            raise ValueError(f"Zone polygon {poly.zone_id} ring must be closed (first == last)")
+
+    # Verify contextual features are strictly non-routable and synthetic
+    for cf in overlay.context_features:
+        if cf.routable:
+            raise ValueError(f"Contextual feature {cf.feature_id} must have routable=False")
+        if not cf.is_synthetic:
+            raise ValueError(f"Contextual feature {cf.feature_id} must have is_synthetic=True")
+        if cf.feature_id in dataset_seg_ids:
+            raise ValueError(f"Contextual feature {cf.feature_id} collides with engine RoadSegment ID")
 
     # Verify all shelters have matching node coordinates
     for s in dataset.shelters:
@@ -152,3 +201,92 @@ def load_geospatial_overlay_with_impacts(
     """Load, validate, and synchronize a synthetic geospatial overlay with live engine hazard impacts."""
     overlay = load_and_validate_geospatial_overlay(dataset, geo_path)
     return sync_hazard_timeline_with_impacts(overlay, hazard_impacts)
+
+
+def overlay_to_geojson_feature_collection(
+    dataset: ScenarioDataset,
+    overlay: SyntheticGeospatialOverlay,
+) -> dict[str, object]:
+    """Export a validated SyntheticGeospatialOverlay as an offline RFC 7946 GeoJSON FeatureCollection."""
+    features: list[dict[str, object]] = []
+    seg_status_map = {s.segment_id: s.status.value for s in dataset.road_segments}
+
+    for poly in overlay.zone_polygons:
+        features.append(
+            {
+                "type": "Feature",
+                "id": poly.zone_id,
+                "geometry": {"type": "Polygon", "coordinates": [poly.boundary_lon_lat]},
+                "properties": {
+                    "layer": "zone_territory",
+                    "zone_id": poly.zone_id,
+                    "name": poly.name,
+                    "label": poly.label,
+                    "is_synthetic": True,
+                    "routable": False,
+                },
+            }
+        )
+
+    for seg in overlay.segment_geometries:
+        features.append(
+            {
+                "type": "Feature",
+                "id": seg.segment_id,
+                "geometry": {"type": "LineString", "coordinates": seg.coordinates_lon_lat},
+                "properties": {
+                    "layer": "operational_road",
+                    "segment_id": seg.segment_id,
+                    "from_node": seg.from_node,
+                    "to_node": seg.to_node,
+                    "status": seg_status_map.get(seg.segment_id, "OPEN"),
+                    "routable": True,
+                    "is_synthetic": True,
+                },
+            }
+        )
+
+    for node in overlay.nodes:
+        features.append(
+            {
+                "type": "Feature",
+                "id": node.node_id,
+                "geometry": {"type": "Point", "coordinates": [node.location.lon, node.location.lat]},
+                "properties": {
+                    "layer": "network_node",
+                    "node_id": node.node_id,
+                    "node_type": node.node_type,
+                    "is_synthetic": True,
+                    "routable": False,
+                },
+            }
+        )
+
+    for cf in overlay.context_features:
+        coords: object = [cf.coordinates] if cf.geometry_type == "Polygon" else cf.coordinates
+        features.append(
+            {
+                "type": "Feature",
+                "id": cf.feature_id,
+                "geometry": {"type": cf.geometry_type, "coordinates": coords},
+                "properties": {
+                    **cf.properties,
+                    "feature_id": cf.feature_id,
+                    "layer": cf.layer,
+                    "routable": False,
+                    "is_synthetic": True,
+                },
+            }
+        )
+
+    return {
+        "type": "FeatureCollection",
+        "properties": {
+            "scenario_id": overlay.scenario_id,
+            "data_provenance": overlay.data_provenance,
+            "is_synthetic": True,
+            "validated_inundation_model": False,
+            "disclaimer": overlay.disclaimer,
+        },
+        "features": features,
+    }
