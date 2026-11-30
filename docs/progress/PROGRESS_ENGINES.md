@@ -44,6 +44,17 @@
 
 ## Session Updates
 
+### 2026-11-30 — Final Prototype Sprint: Hackathon Demo Scenario (`coastal-cyclone-demo-v3`)
+1. **Demo Dataset & Geospatial Overlay (`data/scenarios/coastal-cyclone-demo-v3.json`, `data/geospatial/coastal-cyclone-demo-v3-geo.json`)**:
+   - 3 zones (`ZONE-COASTAL-01` 4,500, `ZONE-INLAND-02` 6,200, `ZONE-ESTUARY-03` 1,800; 12,500 total), 6 directed road segments through `NODE-JCT-1`, and 2 capacity-constrained shelters (`SHLT-HIGH-GROUND-01` 8,000, `SHLT-UNIVERSITY-HUB-02` 4,500).
+   - Verified 1:1 synthetic node coordinates, LineString geometries, and simulated zone-impact horizons.
+2. **Before-vs-After & Baseline Comparison (`engines/tests/test_hackathon_demo_v3.py`, `data/hackathon_demo_results.json`)**:
+   - **Before sudden closure**: 12,500 / 12,500 feasible evacuated (`0` unresolved, `0` violations).
+   - **After sudden closure (`SEG-DIRECT-ESCAPE-4` @ 180m + `SEG-ESTUARY-BRIDGE-5` blocked)**:
+     - **Time-to-Safety V3.0**: `ZONE-INLAND-02` reroutes via `SEG-LOWER-CAUSEWAY-3 -> SEG-MAIN-HIGHWAY-2` (`144.4m` transit, `229.4m` TTS, `+30.6m` margin); `ZONE-ESTUARY-03` (`1,800`) preserved as `unassigned_overflow=1800` & `SHELTER_IN_PLACE_REQUIRED`; 10,700 feasible evacuated, `0` violations.
+     - **Conventional Baseline**: 4,500 feasible evacuated, 8,000 unresolved (`6,200` road closure violations).
+   - Logged `HO-ENG-011` for Developer A scenario catalog integration.
+
 ### 2026-11-30 — Functional Stabilization (B1–B7)
 1. **B1 — Mathematical Honesty & TTS Consolidation (`engines/tts_engines/diagnostics.py`, `tts_engine.py`, `adapter.py`)**:
    - Consolidated `DeterministicTTSEngine.compute_tts_margins()` directly onto `e87ca57`'s canonical nullable `ZoneTimeToSafetyResult` (`transit_minutes`, `time_to_safety_minutes`, `safety_margin_minutes`, `evacuation_feasible`, `preparation_estimate_minutes`) and retired `HonestZoneTTSResult` so only one authoritative timing representation exists.

@@ -120,3 +120,11 @@
   - `py -3.13 scripts/validate_foundation.py`: exit 0 (`33 files, 9 JSON schemas, 8 API fixtures verified`).
   - `py -3.13 -m pytest engines/tests backend/tests -q`: exit 0 (`62 passed in 3.79s`).
   - Integrated `origin/rc/v3.0-integrated` (`e87ca57`) + `dev/engines`: `123 passed in 10.75s`.
+
+### 2026-11-30 — Final Prototype Sprint (`coastal-cyclone-demo-v3`)
+- **Deliverables**: `data/scenarios/coastal-cyclone-demo-v3.json`, `data/geospatial/coastal-cyclone-demo-v3-geo.json`, `engines/tests/test_hackathon_demo_v3.py`, `data/hackathon_demo_results.json`.
+- **Verification**:
+  - `py -3.13 -m ruff check contracts scripts engines backend`: exit 0.
+  - `py -3.13 -m mypy engines/tts_engines backend/app/engine_adapters`: exit 0 (`12 source files`).
+  - `py -3.13 scripts/validate_foundation.py`: exit 0 (`33 files, 9 JSON schemas, 8 API fixtures`).
+  - `py -3.13 -m pytest engines/tests backend/tests -q`: exit 0 (`63 passed in 3.22s`).
