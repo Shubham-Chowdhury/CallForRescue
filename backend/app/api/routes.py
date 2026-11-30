@@ -570,3 +570,178 @@ async def get_scenario_geospatial(
         "is_simulated": True,
         "features": features,
     }
+
+
+class RecipientUpsertRequest(BaseModel):
+    """Registered, explicitly opted-in recipient payload."""
+
+    recipient_id: str = Field(..., min_length=2, max_length=128)
+    phone_number: str = Field(..., min_length=8, max_length=20)
+    scenario_id: str = Field(..., min_length=2, max_length=128)
+    zone_id: str = Field(..., min_length=2, max_length=128)
+    preferred_language: Literal["en", "hi", "bn", "as"] = "en"
+    voice_enabled: bool = True
+    sms_enabled: bool = False
+    consent_confirmed: bool = True
+    is_active: bool = True
+
+
+class VoiceDispatchRequest(BaseModel):
+    """Authorized voice dispatch request bound to an approved plan and target zone."""
+
+    plan_id: str = Field(..., min_length=4, max_length=128)
+    zone_id: str = Field(..., min_length=2, max_length=128)
+
+
+@router.get("/communications/status", tags=["communications"])
+async def communications_provider_status(request: Request) -> dict[str, object]:
+    """Return Exotel Voice & SMS configuration status without exposing secrets."""
+    from app.services.exotel_service import get_exotel_status
+
+    request.state.is_simulated = True
+    return get_exotel_status()
+
+
+@router.post("/communications/recipients", tags=["communications"])
+async def upsert_communication_recipient(
+    payload: RecipientUpsertRequest,
+    request: Request,
+    principal: Annotated[OfficialPrincipal, Depends(require_authorized_official)],
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Register or update an explicitly opted-in test recipient."""
+    from app.services.exotel_service import ExotelCommunicationsService
+
+    store = _require_persistence_store(orchestration)
+    svc = ExotelCommunicationsService(store)
+    rec = svc.upsert_recipient(
+        recipient_id=payload.recipient_id,
+        phone_number=payload.phone_number,
+        scenario_id=payload.scenario_id,
+        zone_id=payload.zone_id,
+        preferred_language=payload.preferred_language,
+        voice_enabled=payload.voice_enabled,
+        sms_enabled=payload.sms_enabled,
+        consent_confirmed=payload.consent_confirmed,
+        is_active=payload.is_active,
+    )
+    request.state.is_simulated = True
+    return {"recipient": rec, "updated_by": principal.official_id}
+
+
+@router.get("/communications/recipients", tags=["communications"])
+async def list_communication_recipients(
+    request: Request,
+    principal: Annotated[OfficialPrincipal, Depends(require_authorized_official)],
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    scenario_id: Annotated[str | None, Query()] = None,
+) -> dict[str, object]:
+    """List registered recipients with masked phone numbers."""
+    from app.services.exotel_service import ExotelCommunicationsService
+
+    store = _require_persistence_store(orchestration)
+    svc = ExotelCommunicationsService(store)
+    recipients = svc.list_recipients(scenario_id=scenario_id)
+    request.state.is_simulated = True
+    return {"recipients": recipients, "total": len(recipients)}
+
+
+@router.delete("/communications/recipients/{recipient_id}", tags=["communications"])
+async def delete_communication_recipient(
+    recipient_id: str,
+    request: Request,
+    principal: Annotated[OfficialPrincipal, Depends(require_authorized_official)],
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Remove a registered recipient."""
+    from app.services.exotel_service import ExotelCommunicationsService
+
+    store = _require_persistence_store(orchestration)
+    svc = ExotelCommunicationsService(store)
+    deleted = svc.delete_recipient(recipient_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Recipient '{recipient_id}' not found.")
+    request.state.is_simulated = True
+    return {"deleted": True, "recipient_id": recipient_id}
+
+
+@router.post("/communications/dispatch", tags=["communications"])
+async def dispatch_voice_notifications(
+    payload: VoiceDispatchRequest,
+    request: Request,
+    principal: Annotated[OfficialPrincipal, Depends(require_authorized_official)],
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Dispatch safety-verified, officially approved voice notifications to opted-in zone recipients."""
+    from app.services.exotel_service import ExotelCommunicationsService
+
+    store = _require_persistence_store(orchestration)
+    plan = orchestration.get_plan(payload.plan_id)
+    svc = ExotelCommunicationsService(store)
+    try:
+        dispatches = svc.dispatch_voice_for_plan(
+            plan=plan,
+            zone_id=payload.zone_id,
+            official_id=principal.official_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    request.state.is_simulated = True
+    return {"dispatches": dispatches, "total": len(dispatches), "is_simulated": True}
+
+
+@router.get("/communications/dispatches", tags=["communications"])
+async def list_communication_dispatches(
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    scenario_id: Annotated[str | None, Query()] = None,
+) -> dict[str, object]:
+    """List persisted voice/SMS communication dispatches (phone numbers never exposed)."""
+    from app.services.exotel_service import ExotelCommunicationsService
+
+    store = _require_persistence_store(orchestration)
+    svc = ExotelCommunicationsService(store)
+    dispatches = svc.list_dispatches(scenario_id=scenario_id)
+    request.state.is_simulated = True
+    return {"dispatches": dispatches, "total": len(dispatches), "is_simulated": True}
+
+
+@router.post("/communications/exotel/callback", tags=["communications"])
+async def exotel_status_and_dtmf_callback(
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    AccountSid: Annotated[str, Query()] = "",
+    CallSid: Annotated[str, Query()] = "",
+    Status: Annotated[str | None, Query()] = None,
+    Digits: Annotated[str | None, Query()] = None,
+) -> dict[str, object]:
+    """Receive Exotel call status & keypad DTMF callbacks (idempotent)."""
+    from app.services.exotel_service import ExotelCommunicationsService
+
+    store = _require_persistence_store(orchestration)
+    svc = ExotelCommunicationsService(store)
+    try:
+        updated = svc.process_exotel_callback(
+            account_sid=AccountSid,
+            call_sid=CallSid,
+            status=Status,
+            digits=Digits,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    request.state.is_simulated = True
+    return {"dispatch": updated}

@@ -158,3 +158,47 @@ class OperationalEventRecord(Base):
     execution_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     payload_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+class NotificationRecipientRecord(Base):
+    """Registered, explicitly opted-in emergency notification recipient."""
+
+    __tablename__ = "notification_recipients"
+
+    recipient_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    phone_number: Mapped[str] = mapped_column(String(32), nullable=False)
+    scenario_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    zone_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    preferred_language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
+    voice_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    sms_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    consent_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+class CommunicationDispatchRecord(Base):
+    """Persistent transactional outbox & delivery/acknowledgement history."""
+
+    __tablename__ = "communication_dispatches"
+
+    dispatch_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(256), unique=True, nullable=False)
+    plan_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    plan_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    world_state_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    scenario_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    zone_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    recipient_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    channel: Mapped[str] = mapped_column(String(32), nullable=False)
+    language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
+    message_text: Mapped[str] = mapped_column(Text, nullable=False)
+    message_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    transport_status: Mapped[str] = mapped_column(String(32), nullable=False, default="QUEUED")
+    acknowledgement_status: Mapped[str] = mapped_column(String(32), nullable=False, default="NONE")
+    provider_sid: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    provider_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
