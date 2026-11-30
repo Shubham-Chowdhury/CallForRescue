@@ -1,0 +1,120 @@
+{
+  "scenario_id": "coastal-cyclone-demo-v3",
+  "data_provenance": "SYNTHETIC_GEOSPATIAL_TOPOLOGY",
+  "is_synthetic": true,
+  "disclaimer": "Synthetic coordinates, junction positions, road LineStrings, and zone-impact horizons for prototype hackathon demonstration only; not verified real-world roads or hydrological flood inundation polygons.",
+  "nodes": [
+    {
+      "node_id": "ZONE-COASTAL-01",
+      "node_type": "zone",
+      "location": { "lat": 27.48, "lon": 94.90 },
+      "is_synthetic": true
+    },
+    {
+      "node_id": "ZONE-INLAND-02",
+      "node_type": "zone",
+      "location": { "lat": 27.52, "lon": 94.95 },
+      "is_synthetic": true
+    },
+    {
+      "node_id": "ZONE-ESTUARY-03",
+      "node_type": "zone",
+      "location": { "lat": 27.46, "lon": 94.98 },
+      "is_synthetic": true
+    },
+    {
+      "node_id": "NODE-JCT-1",
+      "node_type": "junction",
+      "location": { "lat": 27.54, "lon": 94.96 },
+      "is_synthetic": true
+    },
+    {
+      "node_id": "NODE-SHLT-1",
+      "node_type": "shelter",
+      "location": { "lat": 27.60, "lon": 95.02 },
+      "is_synthetic": true
+    },
+    {
+      "node_id": "NODE-SHLT-2",
+      "node_type": "shelter",
+      "location": { "lat": 27.58, "lon": 94.88 },
+      "is_synthetic": true
+    }
+  ],
+  "segment_geometries": [
+    {
+      "segment_id": "SEG-COASTAL-LINK-1",
+      "from_node": "ZONE-COASTAL-01",
+      "to_node": "NODE-JCT-1",
+      "coordinates_lon_lat": [[94.90, 27.48], [94.93, 27.51], [94.96, 27.54]],
+      "is_synthetic": true
+    },
+    {
+      "segment_id": "SEG-MAIN-HIGHWAY-2",
+      "from_node": "NODE-JCT-1",
+      "to_node": "NODE-SHLT-1",
+      "coordinates_lon_lat": [[94.96, 27.54], [94.99, 27.57], [95.02, 27.60]],
+      "is_synthetic": true
+    },
+    {
+      "segment_id": "SEG-WEST-BYPASS-6",
+      "from_node": "NODE-JCT-1",
+      "to_node": "NODE-SHLT-2",
+      "coordinates_lon_lat": [[94.96, 27.54], [94.92, 27.56], [94.88, 27.58]],
+      "is_synthetic": true
+    },
+    {
+      "segment_id": "SEG-LOWER-CAUSEWAY-3",
+      "from_node": "ZONE-INLAND-02",
+      "to_node": "NODE-JCT-1",
+      "coordinates_lon_lat": [[94.95, 27.52], [94.955, 27.53], [94.96, 27.54]],
+      "is_synthetic": true
+    },
+    {
+      "segment_id": "SEG-DIRECT-ESCAPE-4",
+      "from_node": "ZONE-INLAND-02",
+      "to_node": "NODE-SHLT-1",
+      "coordinates_lon_lat": [[94.95, 27.52], [94.985, 27.56], [95.02, 27.60]],
+      "is_synthetic": true
+    },
+    {
+      "segment_id": "SEG-ESTUARY-BRIDGE-5",
+      "from_node": "ZONE-ESTUARY-03",
+      "to_node": "NODE-SHLT-1",
+      "coordinates_lon_lat": [[94.98, 27.46], [95.00, 27.53], [95.02, 27.60]],
+      "is_synthetic": true
+    }
+  ],
+  "hazard_timeline": [
+    {
+      "zone_id": "ZONE-COASTAL-01",
+      "projected_arrival_minutes": 200.0,
+      "severity_index": 0.85,
+      "peak_metric_label": "Wind Speed",
+      "center": { "lat": 27.48, "lon": 94.90 },
+      "impact_radius_km": 4.5,
+      "visualization_type": "SIMULATED_ZONE_IMPACT_HORIZON",
+      "validated_inundation_model": false
+    },
+    {
+      "zone_id": "ZONE-INLAND-02",
+      "projected_arrival_minutes": 260.0,
+      "severity_index": 0.65,
+      "peak_metric_label": "Wind Speed",
+      "center": { "lat": 27.52, "lon": 94.95 },
+      "impact_radius_km": 3.5,
+      "visualization_type": "SIMULATED_ZONE_IMPACT_HORIZON",
+      "validated_inundation_model": false
+    },
+    {
+      "zone_id": "ZONE-ESTUARY-03",
+      "projected_arrival_minutes": 150.0,
+      "severity_index": 0.80,
+      "peak_metric_label": "Storm Surge",
+      "center": { "lat": 27.46, "lon": 94.98 },
+      "impact_radius_km": 3.0,
+      "visualization_type": "SIMULATED_ZONE_IMPACT_HORIZON",
+      "validated_inundation_model": false
+    }
+  ]
+}
