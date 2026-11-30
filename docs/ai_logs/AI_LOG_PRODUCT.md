@@ -6,6 +6,22 @@
 
 ## Log Entries
 
+### 2026-12-01 — Page 03 CHIEF Intelligence: Final UI/UX Redesign (Developer C)
+- **Task IDs**: `PAGE-03` (CHIEF Intelligence Redesign — awaiting visual approval before Page 04 — Evacuation Planning)
+- **Scope**:
+  - Rebuilt `frontend/src/features/chief-console/ChiefConsole.tsx` and added `tts-chief-*` Swiss editorial styling in `frontend/src/styles/global.css` (plus Page 03 E2E & screenshot coverage in `frontend/e2e/integrated.spec.ts`), strictly preserving District Dashboard, Operational Map, AppShell branding, backend, and engines untouched.
+  - Compact header (`CHIEF INTELLIGENCE`, subtitle `Multi-Agent Execution & Decision Orchestration`, lifecycle & SSE replay badges, and three functional view tabs: `Execution Graph`, `Pipeline View`, `Evidence`).
+  - Interactive hierarchical execution graph (zoom/pan/fit) displaying Level 01 `AGT-01 CHIEF (Planner)` (Gemini-assisted vs deterministic fallback), Level 02 `AGT-02 Coordinator`, and Level 03 expandable divisions `DIV-01..DIV-05` (`DIV-03` truthfully `UNAVAILABLE —`, `DIV-05` distinct shield `PASSED ✓` / `BLOCKED ✕`), with clear separation between hierarchy and sequential execution dependencies (`Pipeline View`).
+  - Collapsible right-side `EXECUTION INSPECTOR` with concise key-value rows (`Model`, `Provider Identity`, `Plan Mode`, `Gemini Invoked`, `Execution Proposal`, `Deterministic Fallback`, `Mandatory Divisions`, `Permitted Tools`), 6 progressive-disclosure accordions (`Planning Rationale`, `Selected Tools & Parameters`, `Calculation Receipts`, `Input & Output (JSON)`, `Execution Events`, `Warnings & Limitations`), and dedicated `DIV-05` Independent Safety Critic view displaying all 6 actual invariants (`SAFE-01..SAFE-06`), blocking reasons, and 3 explicit non-overridable guardrails.
+  - Compact horizontal `EXECUTION SUMMARY` bar below graph (`4 / 5` completed divisions, measured `Total Runtime` or `N/A`, `Receipts`, `Errors`, `Warnings`, clickable `SAFETY VERIFICATION PASSED (6 / 6)` pill, and `EXECUTION LOG ->` button opening the accessible SSE replay `Drawer`).
+  - Responsive mobile vertical pipeline layout at `390x844` and full above-the-fold fit at `1440x900` and `1920x1080`.
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 5.86s (`dist/assets/index-DopKXo53.js`, `dist/assets/index-CFLbEi8O.css`)
+  - `npm run test:e2e` -> `2 passed (5.0s)`
+  - `npm run test:e2e:integrated` -> `3 passed (22.5s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), capturing & visually verifying all 5 Page 03 screenshots (`1920x1080`, `1440x900` default/CHIEF fallback, `1440x900` expanded `DIV-02`, `1440x900` `DIV-05` Independent Safety Critic, and `390x844` mobile).
+
 ### 2026-12-01 — Page 02 District Operational Map: Final UI/UX Redesign (Developer C)
 - **Task IDs**: `PAGE-02` (District Operational Map Redesign — awaiting visual approval before next page)
 - **Scope**:

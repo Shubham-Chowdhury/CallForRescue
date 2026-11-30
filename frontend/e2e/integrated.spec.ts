@@ -124,7 +124,10 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
         .getByRole("region", { name: "CHIEF hierarchy and divisions" })
         .getByText("RUNNING", { exact: true })
     ).toHaveCount(0);
-    await expect(page.getByText("ENG-01").first()).toBeVisible();
+    await page
+      .getByRole("button", { name: "Expand DIV-01 roles and engines" })
+      .click();
+    await expect(page.getByText("ENG-01", { exact: true }).first()).toBeVisible();
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/03-chief-console.png`,
       fullPage: true,
@@ -744,6 +747,86 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page.waitForTimeout(600);
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/page02-opmap-mobile-390x844.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 3b. Page 03 — CHIEF Intelligence Console redesign verification & screenshots
+    await page.getByRole("button", { name: "CHIEF Console" }).click();
+    await expect(
+      page.getByRole("heading", { name: /CHIEF INTELLIGENCE/i })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("complementary", { name: "Execution inspector" })
+    ).toBeVisible();
+    await expect(page.getByText("EXECUTION SUMMARY")).toBeVisible();
+    await expect(page.getByText("UNAVAILABLE —").first()).toBeVisible();
+    await expect(page.getByText("PASSED ✓").first()).toBeVisible();
+
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page03-chief-default-1920x1080.png`,
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page03-chief-default-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Expand computational division DIV-02 and inspect its roles & engine receipts
+    await page
+      .getByRole("button", { name: "Expand DIV-02 roles and engines" })
+      .click();
+    await page.getByRole("button", { name: /DIV-02/i }).first().click();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Execution inspector" })
+        .getByText("DIV-02 · Human Evacuation")
+    ).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page03-chief-expanded-div02-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Select Independent Safety Critic (DIV-05) and verify all 6 invariants & non-overridable guardrails
+    await page
+      .getByRole("button", { name: /SAFETY VERIFICATION PASSED \(/i })
+      .click();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Execution inspector" })
+        .getByText("Independent Safety Critic")
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Execution inspector" })
+        .getByText(/CHIEF cannot override the Safety Critic/i)
+    ).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page03-chief-safety-critic-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Verify Pipeline View and Evidence tabs render cleanly
+    await page.getByRole("tab", { name: "Pipeline View" }).click();
+    await expect(
+      page.getByText(/Sequential execution dependencies recorded for/i)
+    ).toBeVisible();
+    await page.getByRole("tab", { name: "Evidence" }).click();
+    await expect(
+      page.getByText(/Deterministic Tool & Calculation Receipts/i)
+    ).toBeVisible();
+    await page.getByRole("tab", { name: "Execution Graph" }).click();
+
+    // Mobile 390x844 vertical pipeline layout
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page03-chief-mobile-390x844.png`,
       fullPage: true,
     });
     await page.setViewportSize({ width: 1440, height: 900 });
