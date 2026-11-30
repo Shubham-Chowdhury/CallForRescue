@@ -64,12 +64,27 @@ def test_hackathon_demo_coastal_cyclone_v3_before_and_after() -> None:
     adapter = EngineAdapter()
     impacts, haz_receipt = adapter.run_hazard_engine(ds, snapshot)
 
-    # Validate synthetic geospatial overlay + live impact timeline sync
+    # Validate synthetic geospatial overlay + live impact timeline sync (HO-PRD-011)
     geo_overlay = load_geospatial_overlay_with_impacts(
         ds, root_data / "geospatial" / "coastal-cyclone-demo-v3-geo.json", impacts
     )
     assert geo_overlay.is_synthetic is True
+    assert len(geo_overlay.zone_polygons) == 3
+    assert len(geo_overlay.segment_geometries) == 6
+    assert all(len(g.coordinates_lon_lat) >= 10 for g in geo_overlay.segment_geometries)
+    assert len(geo_overlay.context_features) == 12
+    assert all(not cf.routable and cf.is_synthetic for cf in geo_overlay.context_features)
     assert all(not h.validated_inundation_model for h in geo_overlay.hazard_timeline)
+
+    geojson_fc = json.loads((root_data / "geospatial" / "coastal-cyclone-demo-v3.geojson").read_text(encoding="utf-8"))
+    assert geojson_fc["type"] == "FeatureCollection"
+    assert geojson_fc["properties"]["is_synthetic"] is True
+    routable_ids = {
+        f["properties"]["segment_id"]
+        for f in geojson_fc["features"]
+        if f["properties"].get("routable") is True
+    }
+    assert routable_ids == {s.segment_id for s in ds.road_segments}
 
     # --- PHASE 1: BEFORE SUDDEN CLOSURE ---
     r_before, r_before_rcpt = adapter.run_routing_engine(ds, blocked_segment_ids=[], segment_closure_times={})
@@ -130,7 +145,9 @@ def test_hackathon_demo_coastal_cyclone_v3_before_and_after() -> None:
     if "evacuation_feasible" in ZoneTimeToSafetyResult.model_fields:
         assert estuary_tts.evacuation_feasible is False  # type: ignore[attr-defined]
         assert estuary_tts.transit_minutes is None
+        assert estuary_tts.time_to_safety_minutes is None
         assert estuary_tts.safety_margin_minutes is None
+        assert estuary_tts.preparation_estimate_minutes == 55.0  # type: ignore[attr-defined]
 
     estuary_exp = next(e for e in adapter.last_tts_explanations if getattr(e, "zone_id", "") == "ZONE-ESTUARY-03")
     assert InfeasibilityReasonCode.BLOCKED_OR_FLOODED_ROAD in estuary_exp.reason_codes  # type: ignore[attr-defined]
@@ -187,6 +204,7 @@ def test_hackathon_demo_coastal_cyclone_v3_before_and_after() -> None:
             },
         },
     }
-    (root_data / "hackathon_demo_results.json").write_text(
-        json.dumps(export, indent=2), encoding="utf-8"
-    )
+    if "evacuation_feasible" in ZoneTimeToSafetyResult.model_fields:
+        (root_data / "hackathon_demo_results.json").write_text(
+            json.dumps(export, indent=2), encoding="utf-8"
+        )

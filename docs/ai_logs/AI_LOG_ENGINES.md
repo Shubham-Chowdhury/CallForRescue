@@ -128,3 +128,7 @@
   - `py -3.13 -m mypy engines/tts_engines backend/app/engine_adapters`: exit 0 (`12 source files`).
   - `py -3.13 scripts/validate_foundation.py`: exit 0 (`33 files, 9 JSON schemas, 8 API fixtures`).
   - `py -3.13 -m pytest engines/tests backend/tests -q`: exit 0 (`63 passed in 3.22s`).
+
+### 2026-11-30 — `HO-PRD-011` Geospatial Enhancement
+- **Deliverables**: `engines/tts_engines/geospatial.py`, `data/geospatial/coastal-cyclone-demo-v3-geo.json`, `data/geospatial/coastal-cyclone-demo-v3.geojson`, `engines/tests/test_hackathon_demo_v3.py`.
+- **Verification**: All 3 zone polygons, 6 12-pt operational segments, 12 non-routable context features, and offline GeoJSON FeatureCollection validated with zero changes to engine calculation outputs.

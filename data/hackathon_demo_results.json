@@ -57,6 +57,8 @@
         "time_to_safety_minutes": 159.5,
         "time_to_impact_minutes": 200.0,
         "safety_margin_minutes": 40.5,
+        "evacuation_feasible": true,
+        "preparation_estimate_minutes": 70.0,
         "evacuation_status": "SAFE_MARGIN",
         "recommended_route_id": "RTE-ZONE-COASTAL-01-SHLT-UNIVERSITY-HUB-02",
         "calculation_ref": "eng-03-run-17e6757ced5f"
@@ -70,6 +72,8 @@
         "time_to_safety_minutes": 194.4,
         "time_to_impact_minutes": 260.0,
         "safety_margin_minutes": 65.6,
+        "evacuation_feasible": true,
+        "preparation_estimate_minutes": 85.0,
         "evacuation_status": "SAFE_MARGIN",
         "recommended_route_id": "RTE-ZONE-INLAND-02-SHLT-HIGH-GROUND-01",
         "calculation_ref": "eng-03-run-17e6757ced5f"
@@ -83,6 +87,8 @@
         "time_to_safety_minutes": 97.0,
         "time_to_impact_minutes": 150.0,
         "safety_margin_minutes": 53.0,
+        "evacuation_feasible": true,
+        "preparation_estimate_minutes": 55.0,
         "evacuation_status": "SAFE_MARGIN",
         "recommended_route_id": "RTE-ZONE-ESTUARY-03-SHLT-HIGH-GROUND-01",
         "calculation_ref": "eng-03-run-17e6757ced5f"
@@ -152,6 +158,8 @@
           "time_to_safety_minutes": 159.5,
           "time_to_impact_minutes": 200.0,
           "safety_margin_minutes": 40.5,
+          "evacuation_feasible": true,
+          "preparation_estimate_minutes": 70.0,
           "evacuation_status": "SAFE_MARGIN",
           "recommended_route_id": "RTE-ZONE-COASTAL-01-SHLT-UNIVERSITY-HUB-02",
           "calculation_ref": "eng-03-run-62d2939d3d68"
@@ -165,6 +173,8 @@
           "time_to_safety_minutes": 229.4,
           "time_to_impact_minutes": 260.0,
           "safety_margin_minutes": 30.6,
+          "evacuation_feasible": true,
+          "preparation_estimate_minutes": 85.0,
           "evacuation_status": "SAFE_MARGIN",
           "recommended_route_id": "RTE-ZONE-INLAND-02-SHLT-HIGH-GROUND-01",
           "calculation_ref": "eng-03-run-62d2939d3d68"
@@ -173,11 +183,13 @@
           "zone_id": "ZONE-ESTUARY-03",
           "mobilization_minutes": 20.0,
           "clearance_minutes": 25.0,
-          "transit_minutes": 0.0,
+          "transit_minutes": null,
           "safety_buffer_minutes": 10.0,
-          "time_to_safety_minutes": 55.0,
+          "time_to_safety_minutes": null,
           "time_to_impact_minutes": 150.0,
-          "safety_margin_minutes": 95.0,
+          "safety_margin_minutes": null,
+          "evacuation_feasible": false,
+          "preparation_estimate_minutes": 55.0,
           "evacuation_status": "SHELTER_IN_PLACE_REQUIRED",
           "recommended_route_id": null,
           "calculation_ref": "eng-03-run-62d2939d3d68"
@@ -195,7 +207,7 @@
         "route_inconsistency_violations": 0,
         "population_conservation_violations": 0
       },
-      "calculation_latency_ms": 0.479
+      "calculation_latency_ms": 0.604
     }
   }
 }

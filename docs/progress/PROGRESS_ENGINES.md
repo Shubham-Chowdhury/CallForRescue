@@ -44,6 +44,11 @@
 
 ## Session Updates
 
+### 2026-11-30 — `HO-PRD-011` Geospatial Enhancement (`coastal-cyclone-demo-v3`)
+- Upgraded `engines/tts_engines/geospatial.py` with `ZoneTerritorialPolygon`, `ContextualFeature` (`routable=False`, `is_synthetic=True`), and `overlay_to_geojson_feature_collection()`.
+- Enhanced `data/geospatial/coastal-cyclone-demo-v3-geo.json` and exported offline `data/geospatial/coastal-cyclone-demo-v3.geojson` (3 closed zone polygons, 6 12-pt operational polylines, 4 terrain contours, 2 river channels, 3 settlement cores, 3 non-routable contextual feeder roads).
+- Verified zero changes to engine travel times, capacities, hazard horizons, or `hackathon_demo_results.json`.
+
 ### 2026-11-30 — Final Prototype Sprint: Hackathon Demo Scenario (`coastal-cyclone-demo-v3`)
 1. **Demo Dataset & Geospatial Overlay (`data/scenarios/coastal-cyclone-demo-v3.json`, `data/geospatial/coastal-cyclone-demo-v3-geo.json`)**:
    - 3 zones (`ZONE-COASTAL-01` 4,500, `ZONE-INLAND-02` 6,200, `ZONE-ESTUARY-03` 1,800; 12,500 total), 6 directed road segments through `NODE-JCT-1`, and 2 capacity-constrained shelters (`SHLT-HIGH-GROUND-01` 8,000, `SHLT-UNIVERSITY-HUB-02` 4,500).
