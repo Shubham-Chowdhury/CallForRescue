@@ -1,31 +1,26 @@
 import {
   AlertTriangle,
+  ArrowLeft,
+  Bell,
+  Building2,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Download,
-  Home,
-  MapPin,
+  HeartPulse,
+  HelpCircle,
   Navigation,
   ShieldAlert,
   Trash2,
+  UserCheck,
   Volume2,
   WifiOff,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { EmptyState } from "../../components/StatePanels";
-import {
-  LifecycleStatusBadge,
-  ZoneStatusBadge,
-} from "../../components/StatusBadge";
+import { useEffect, useMemo, useState } from "react";
 import {
   getScenarioTopology,
   resolveRoutePolyline,
 } from "../../fixtures/scenarioTopologies";
-import {
-  isWebGLSupported,
-  MapLibreVectorCanvas,
-  type GeoJsonFeatureCollection,
-} from "../operations-map/MapLibreVectorCanvas";
 import {
   evaluateHouseholdGuidanceEligibility,
   isRecordExpired,
@@ -40,9 +35,10 @@ import type { OfflineShellReadiness } from "../../offline/serviceWorkerRegistrat
 import type { DistrictMapDataset } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
 import {
-  evaluateZoneTimingSemantics,
-  formatNullableMinutes,
-} from "../../utils/timingSemantics";
+  isWebGLSupported,
+  MapLibreVectorCanvas,
+  type GeoJsonFeatureCollection,
+} from "../operations-map/MapLibreVectorCanvas";
 
 export interface HouseholdPortalProps {
   activePlan: EvacuationPlanResponse | null;
@@ -52,6 +48,7 @@ export interface HouseholdPortalProps {
   cachedPlan: CachedApprovedPlan | null;
   villagePacks: OfflineVillagePack[];
   approvedCommunications?: ApprovedCommunicationArtifact[];
+  queuedReports?: QueuedFieldReport[];
   invalidatedPlanIds?: string[];
   latestWorldStateVersion?: string | null;
   offlineShellStatus?: OfflineShellReadiness | null;
@@ -72,14 +69,45 @@ export interface HouseholdPortalProps {
   ) => void;
 }
 
-/**
- * CITIZEN Experience — Warm-White, High-Contrast Mobile Evacuation Guidance.
- * - Provides a Google Maps-style zone-to-shelter corridor preview and step-by-step
- *   evacuation timeline derived exclusively from existing approved plan data.
- * - Never claims household-level routing or live GPS turn-by-turn navigation.
- * - Enforces authoritative expiry, plan revision, world-state version, split-zone
- *   withholding, infeasible-zone withholding, and independently approved comms.
- */
+type CitizenScreen = "home" | "route" | "instructions" | "assistance" | "alerts";
+type AssistanceCategory =
+  | "Medical Assistance"
+  | "Mobility / Elderly Support"
+  | "Evacuation Assistance";
+
+const ASSISTANCE_OPTIONS: Array<{
+  id: AssistanceCategory;
+  desc: string;
+}> = [
+  {
+    id: "Medical Assistance",
+    desc: "Urgent medical needs, oxygen, or medication support",
+  },
+  {
+    id: "Mobility / Elderly Support",
+    desc: "Wheelchair, stretcher, elderly, or disability assistance",
+  },
+  {
+    id: "Evacuation Assistance",
+    desc: "Transport or guided movement from your zone",
+  },
+];
+
+const EMPTY_FC: GeoJsonFeatureCollection = {
+  type: "FeatureCollection",
+  features: [],
+};
+
+function formatRequestLifecycleLabel(
+  rep: QueuedFieldReport,
+  isOnline: boolean
+): string {
+  if (rep.verification_state === "VERIFIED") return "Verified by an official";
+  if (rep.sync_status === "SYNCED") return "Submitted";
+  if (isOnline && rep.sync_status === "QUEUED") return "Pending synchronization";
+  return "Saved offline";
+}
+
 export function HouseholdPortal({
   activePlan,
   livePlanRevision = null,
@@ -88,6 +116,7 @@ export function HouseholdPortal({
   cachedPlan,
   villagePacks,
   approvedCommunications = [],
+  queuedReports = [],
   invalidatedPlanIds = [],
   latestWorldStateVersion = null,
   offlineShellStatus = null,
@@ -98,1006 +127,860 @@ export function HouseholdPortal({
   onClearOfflineData,
   onSubmitAssistanceRequest,
 }: HouseholdPortalProps) {
-  const availableZones = activePlan
-    ? activePlan.zone_tts_results.map((z) => z.zone_id)
-    : dataset
-      ? dataset.zones.map((z) => z.zone_id)
-      : cachedPlan
-        ? cachedPlan.payload.zone_tts_results.map((z) => z.zone_id)
-        : [];
+  const availableZones = useMemo(
+    () =>
+      activePlan
+        ? activePlan.zone_tts_results.map((z) => z.zone_id)
+        : dataset
+          ? dataset.zones.map((z) => z.zone_id)
+          : cachedPlan
+            ? cachedPlan.payload.zone_tts_results.map((z) => z.zone_id)
+            : [],
+    [activePlan, dataset, cachedPlan]
+  );
 
+  const [screen, setScreen] = useState<CitizenScreen>("home");
   const [selectedZoneId, setSelectedZoneId] = useState<string>(
     availableZones[0] ?? ""
   );
-  const [selectedHouseholdId, setSelectedHouseholdId] = useState<string>(
-    dataset?.households[0]?.household_id ?? ""
-  );
   const [language, setLanguage] = useState<"en" | "as" | "brx">("en");
+  const [assistCategory, setAssistCategory] =
+    useState<AssistanceCategory>("Medical Assistance");
   const [assistanceNote, setAssistanceNote] = useState<string>("");
-  const [submittedConfirmation, setSubmittedConfirmation] = useState<
-    string | null
-  >(null);
+  const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
-  const [useMapLibrePreview, setUseMapLibrePreview] = useState<boolean>(() =>
-    isWebGLSupported()
+  const [webglDisabled, setWebglDisabled] = useState(
+    () => !isWebGLSupported()
   );
-  const handlePreviewWebGLFallback = useCallback(() => {
-    setUseMapLibrePreview(false);
-  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 15_000);
     return () => clearInterval(timer);
   }, []);
 
-  const selectedHousehold =
-    isMockMode && dataset
-      ? dataset.households.find(
-          (h) => h.household_id === selectedHouseholdId
-        ) ?? dataset.households[0]
-      : undefined;
-
   const effectiveZoneId =
-    selectedHousehold?.zone_id ??
-    (availableZones.includes(selectedZoneId)
+    selectedZoneId && availableZones.includes(selectedZoneId)
       ? selectedZoneId
-      : availableZones[0]);
+      : availableZones[0] ?? "";
 
-  const eligibility = evaluateHouseholdGuidanceEligibility({
-    livePlan: activePlan,
-    livePlanRevision,
-    liveWorldStateVersion,
-    livePlanExpiresAt,
-    cachedPlan,
-    zoneId: effectiveZoneId,
-    invalidatedPlanIds,
-    latestWorldStateVersion,
-    now,
-  });
+  useEffect(() => {
+    if (effectiveZoneId && effectiveZoneId !== selectedZoneId) {
+      setSelectedZoneId(effectiveZoneId);
+    }
+  }, [effectiveZoneId, selectedZoneId]);
 
-  const liveCanCache =
-    activePlan !== null &&
-    activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
-    activePlan.safety_verification.passed &&
-    activePlan.official_approval?.decision === "APPROVE" &&
-    !activePlan.invalidated_at &&
-    Boolean(liveWorldStateVersion) &&
-    Boolean(livePlanExpiresAt) &&
-    !isRecordExpired(livePlanExpiresAt, now) &&
-    !invalidatedPlanIds.includes(activePlan.plan_id);
+  const effectivePlan = isOnline
+    ? activePlan ?? cachedPlan?.payload ?? null
+    : cachedPlan?.payload ?? activePlan ?? null;
 
-  const matchingApprovedArtifact =
-    eligibility.status === "ELIGIBLE" && eligibility.plan !== null
-      ? approvedCommunications.find(
-          (art) =>
-            art.plan_id === eligibility.plan!.plan_id &&
-            art.plan_revision === eligibility.planRevision &&
-            art.world_state_version === eligibility.worldStateVersion &&
-            art.language === language &&
-            Boolean(art.approval_id) &&
-            !isRecordExpired(art.expires_at, now)
-        ) ?? null
-      : null;
-
-  const mockDraftPreview =
-    isMockMode && dataset
-      ? dataset.alert_drafts.find((d) => d.language === language) ?? null
-      : null;
-
-  const validPacks = villagePacks.filter(
-    (pack) =>
-      verifyPackIntegrity(pack) &&
-      !isRecordExpired(pack.expires_at, now) &&
-      !invalidatedPlanIds.includes(pack.bound_plan_id)
-  );
-
-  const hasValidCachedPlan =
+  const isCachedValid =
     cachedPlan !== null &&
     verifyPlanIntegrity(cachedPlan) &&
-    cachedPlan.approval_status === "APPROVED_FOR_PUBLICATION" &&
     !isRecordExpired(cachedPlan.expires_at, now) &&
     !invalidatedPlanIds.includes(cachedPlan.plan_id);
 
-  const offlineReloadVerified =
-    hasValidCachedPlan &&
-    validPacks.length > 0 &&
-    offlineShellStatus?.ready === true;
+  const eligibility = useMemo(
+    () =>
+      evaluateHouseholdGuidanceEligibility({
+        livePlan: isOnline ? activePlan : null,
+        livePlanRevision,
+        liveWorldStateVersion,
+        livePlanExpiresAt,
+        cachedPlan,
+        zoneId: effectiveZoneId,
+        invalidatedPlanIds,
+        latestWorldStateVersion,
+        now,
+      }),
+    [
+      isOnline,
+      activePlan,
+      livePlanRevision,
+      liveWorldStateVersion,
+      livePlanExpiresAt,
+      cachedPlan,
+      effectiveZoneId,
+      invalidatedPlanIds,
+      latestWorldStateVersion,
+      now,
+    ]
+  );
 
-  // Compute Google Maps-style Zone-to-Shelter corridor SVG points from authoritative topology
-  const routeVisual = useMemo(() => {
+  const isEligible = eligibility.status === "ELIGIBLE";
+  const primaryShelter = eligibility.assignedShelters[0] ?? null;
+
+  const validPacks = useMemo(
+    () =>
+      villagePacks.filter(
+        (pack) =>
+          verifyPackIntegrity(pack) &&
+          !isRecordExpired(pack.expires_at, now) &&
+          !invalidatedPlanIds.includes(pack.bound_plan_id)
+      ),
+    [villagePacks, invalidatedPlanIds, now]
+  );
+
+  const topology = useMemo(
+    () => (effectivePlan ? getScenarioTopology(effectivePlan.scenario_id) : null),
+    [effectivePlan]
+  );
+
+  const zoneDisplayName = useMemo(() => {
+    const topoZone = topology?.zones.find((z) => z.zone_id === effectiveZoneId);
+    if (topoZone) return topoZone.name;
+    const mockZone = isMockMode
+      ? dataset?.zones.find((z) => z.zone_id === effectiveZoneId)
+      : undefined;
+    return mockZone?.name ?? effectiveZoneId;
+  }, [topology, isMockMode, dataset, effectiveZoneId]);
+
+  const assignedShelterName = useMemo(() => {
+    const shelterId = primaryShelter?.shelter_id;
+    if (!shelterId) return null;
+    const topoShelter = topology?.shelters.find(
+      (s) => s.shelter_id === shelterId
+    );
+    if (topoShelter) return topoShelter.name;
+    const mockShelter = isMockMode
+      ? dataset?.shelters.find((s) => s.shelter_id === shelterId)
+      : undefined;
+    return mockShelter?.name ?? shelterId;
+  }, [primaryShelter, topology, isMockMode, dataset]);
+
+  const approvedCommForLang = useMemo(() => {
+    if (!isEligible || !effectivePlan) return null;
+    return (
+      approvedCommunications.find(
+        (art) =>
+          art.language === language &&
+          art.plan_id === effectivePlan.plan_id &&
+          !isRecordExpired(art.expires_at, now) &&
+          Boolean(art.approval_id)
+      ) ?? null
+    );
+  }, [isEligible, effectivePlan, approvedCommunications, language, now]);
+
+  // Verified route geometry for focused Route screen
+  const routeMapData = useMemo(() => {
     if (
-      eligibility.status !== "ELIGIBLE" ||
-      !eligibility.plan ||
-      !eligibility.assignedRoute
+      !isEligible ||
+      eligibility.individualAssignmentRequired ||
+      !eligibility.assignedRoute ||
+      !primaryShelter ||
+      !topology
     ) {
       return null;
     }
-    const topology = getScenarioTopology(eligibility.plan.scenario_id);
-    const route = eligibility.assignedRoute;
-    const rawCoords = topology
-      ? resolveRoutePolyline(
-          topology,
-          route.segment_ids,
-          route.zone_id,
-          route.destination_shelter_id
-        )
-      : [];
-
-    if (topology && rawCoords.length >= 2) {
-      const lonSpan = Math.max(
-        topology.bounds.maxLon - topology.bounds.minLon,
-        0.01
-      );
-      const latSpan = Math.max(
-        topology.bounds.maxLat - topology.bounds.minLat,
-        0.01
-      );
-      const project = ([lon, lat]: [number, number]): [number, number] => [
-        Number((((lon - topology.bounds.minLon) / lonSpan) * 460 + 50).toFixed(1)),
-        Number((180 - ((lat - topology.bounds.minLat) / latSpan) * 140).toFixed(1)),
-      ];
-      const routePts = rawCoords.map(project);
-      const bgRoads = topology.road_segments.map((seg) => ({
-        id: seg.segment_id,
-        points: seg.exact_coordinates.map(project).map((p) => p.join(",")).join(" "),
-      }));
-      const zoneNode = topology.zones.find((z) => z.zone_id === route.zone_id);
-      const shelterNode = topology.shelters.find(
-        (s) => s.shelter_id === route.destination_shelter_id
-      );
-      const mapGeoJson: {
-        bounds: typeof topology.bounds;
-        zonesGeoJson: GeoJsonFeatureCollection;
-        roadsGeoJson: GeoJsonFeatureCollection;
-        routesGeoJson: GeoJsonFeatureCollection;
-        hazardsGeoJson: GeoJsonFeatureCollection;
-        sheltersGeoJson: GeoJsonFeatureCollection;
-        contextGeoJson?: GeoJsonFeatureCollection;
-      } = {
-        bounds: topology.bounds,
-        zonesGeoJson: {
-          type: "FeatureCollection",
-          features: zoneNode
-            ? [
-                {
-                  type: "Feature",
-                  geometry: { type: "Point", coordinates: zoneNode.centroid },
-                  properties: { id: zoneNode.zone_id, infeasible: false },
+    const polyline = resolveRoutePolyline(
+      topology,
+      eligibility.assignedRoute.segment_ids,
+      effectiveZoneId,
+      primaryShelter.shelter_id
+    );
+    const zoneNode = topology.zones.find((z) => z.zone_id === effectiveZoneId);
+    const shelterNode = topology.shelters.find(
+      (s) => s.shelter_id === primaryShelter.shelter_id
+    );
+    const routeFc: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features:
+        polyline.length >= 2
+          ? [
+              {
+                type: "Feature",
+                geometry: { type: "LineString", coordinates: polyline },
+                properties: {
+                  route_id: eligibility.assignedRoute.route_id,
+                  corridor_role: "primary",
                 },
-              ]
-            : [],
-        },
-        roadsGeoJson: {
-          type: "FeatureCollection",
-          features: topology.road_segments.map((seg) => ({
-            type: "Feature",
-            geometry: {
-              type: "LineString",
-              coordinates: seg.exact_coordinates,
-            },
-            properties: {
-              id: seg.segment_id,
-              blocked: seg.status === "CLOSED" || seg.status === "FLOODED",
-              scheduled: false,
-            },
-          })),
-        },
-        routesGeoJson: {
-          type: "FeatureCollection",
-          features: [
+              },
+            ]
+          : [],
+    };
+    const sheltersFc: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: shelterNode
+        ? [
             {
               type: "Feature",
-              geometry: { type: "LineString", coordinates: rawCoords },
-              properties: { id: route.route_id, primary: true, available: true },
+              geometry: { type: "Point", coordinates: shelterNode.coordinates },
+              properties: {
+                shelter_id: shelterNode.shelter_id,
+                name: shelterNode.name,
+                assigned: true,
+              },
             },
-          ],
-        },
-        hazardsGeoJson: { type: "FeatureCollection", features: [] },
-        sheltersGeoJson: {
-          type: "FeatureCollection",
-          features: shelterNode
-            ? [
-                {
-                  type: "Feature",
-                  geometry: { type: "Point", coordinates: shelterNode.coordinates },
-                  properties: {
-                    id: shelterNode.shelter_id,
-                    utilization_pct: 50,
-                  },
-                },
-              ]
-            : [],
-        },
-        contextGeoJson: topology.context_geojson,
-      };
-      return {
-        isMapped: true,
-        bgRoads,
-        routePts,
-        polyline: routePts.map((p) => p.join(",")).join(" "),
-        start: routePts[0],
-        end: routePts[routePts.length - 1],
-        mapGeoJson,
-      };
-    }
-
-    // Schematic fallback when scenario topology is unmapped
-    const fallbackPts: [number, number][] = [
-      [68, 152],
-      [210, 122],
-      [355, 86],
-      [490, 56],
-    ];
-    return {
-      isMapped: false,
-      bgRoads: [],
-      routePts: fallbackPts,
-      polyline: fallbackPts.map((p) => p.join(",")).join(" "),
-      start: fallbackPts[0],
-      end: fallbackPts[fallbackPts.length - 1],
-      mapGeoJson: null,
+          ]
+        : [],
     };
-  }, [eligibility]);
+    const zonesFc: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: zoneNode
+        ? [
+            {
+              type: "Feature",
+              geometry: {
+                type: "Polygon",
+                coordinates: topology.zone_territories?.[zoneNode.zone_id] ?? [
+                  [
+                    [zoneNode.centroid[0] - 0.01, zoneNode.centroid[1] - 0.01],
+                    [zoneNode.centroid[0] + 0.01, zoneNode.centroid[1] - 0.01],
+                    [zoneNode.centroid[0] + 0.01, zoneNode.centroid[1] + 0.01],
+                    [zoneNode.centroid[0] - 0.01, zoneNode.centroid[1] + 0.01],
+                    [zoneNode.centroid[0] - 0.01, zoneNode.centroid[1] - 0.01],
+                  ],
+                ],
+              },
+              properties: {
+                zone_id: zoneNode.zone_id,
+                name: zoneNode.name,
+                is_selected: true,
+              },
+            },
+          ]
+        : [],
+    };
+    return {
+      bounds: topology.bounds,
+      routeFc,
+      sheltersFc,
+      zonesFc,
+    };
+  }, [eligibility, topology, effectiveZoneId]);
 
-  const zoneSemantics =
-    eligibility.status === "ELIGIBLE" &&
-    eligibility.zoneTts &&
-    eligibility.plan
-      ? evaluateZoneTimingSemantics(
-          eligibility.zoneTts,
-          eligibility.plan.route_assessments,
-          eligibility.plan.shelter_allocations,
-          eligibility.plan.division_assessments
-        )
-      : null;
+  const myAssistanceRequests = useMemo(
+    () =>
+      queuedReports.filter((r) => r.category === "HOUSEHOLD_ASSISTANCE"),
+    [queuedReports]
+  );
+
+  const canSaveOffline =
+    isOnline &&
+    activePlan !== null &&
+    activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
+    !activePlan.invalidated_at &&
+    !invalidatedPlanIds.includes(activePlan.plan_id);
 
   const handleAssistanceSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const target = selectedHousehold?.household_id ?? effectiveZoneId;
-    if (!target || !assistanceNote.trim()) return;
-    const submissionId = `HH-ASSIST-${target}-${Date.now()}`;
-    const scenarioId =
-      activePlan?.scenario_id ?? cachedPlan?.payload.scenario_id;
+    const note = assistanceNote.trim();
+    const summary = note
+      ? `[${assistCategory}] ${note}`
+      : `[${assistCategory}] Assistance requested for ${effectiveZoneId || "zone"}`;
     onSubmitAssistanceRequest({
-      client_submission_id: submissionId,
-      scenario_id: scenarioId,
+      client_submission_id: `CIT-${Date.now().toString(36).toUpperCase()}`,
+      scenario_id: effectivePlan?.scenario_id ?? "unknown-scenario",
       category: "HOUSEHOLD_ASSISTANCE",
-      target_id: target,
-      summary: assistanceNote.trim(),
+      target_id: effectiveZoneId || "ZONE-UNKNOWN",
+      summary,
       severity: "WARNING",
-      submitted_by: selectedHousehold?.household_id ?? `hh-zone-${target}`,
+      submitted_by: "citizen-portal",
     });
-    setSubmittedConfirmation(
-      isOnline
-        ? `Submitted/queued assistance request ${submissionId} (${target}) — awaiting server persistence & official verification.`
-        : `Offline queued request ${submissionId} — will sync automatically upon reconnection.`
-    );
     setAssistanceNote("");
+    setSubmittedNotice(
+      isOnline
+        ? "Request recorded and queued for submission to district command."
+        : "Saved offline on this device. Will sync automatically when online."
+    );
   };
+
+  const isAwaitingApproval =
+    isOnline &&
+    activePlan !== null &&
+    activePlan.lifecycle_status === "PENDING_OFFICIAL_APPROVAL" &&
+    !activePlan.invalidated_at &&
+    !invalidatedPlanIds.includes(activePlan.plan_id);
+
+  // Determine the 1 of 7 clean user-facing guidance states
+  const guidanceHeadline = (() => {
+    if (isEligible && !eligibility.individualAssignmentRequired) {
+      return "Evacuation Plan is Ready";
+    }
+    if (eligibility.individualAssignmentRequired) {
+      return "Check Local Ward Assignment";
+    }
+    if (isAwaitingApproval) {
+      return "Awaiting Official Approval";
+    }
+    if (eligibility.status === "EXPIRED") {
+      return "Plan Expired";
+    }
+    if (eligibility.status === "INVALIDATED") {
+      return "Guidance Withdrawn";
+    }
+    if (eligibility.status === "UNAVAILABLE") {
+      return "No Feasible Evacuation Route";
+    }
+    if (!isOnline && !isCachedValid) {
+      return "Offline — No Saved Guidance";
+    }
+    return "Awaiting Official Approval";
+  })();
 
   return (
     <section
-      className="tts-citizen-shell"
-      aria-label="Household evacuation application"
+      className="tts-cit-shell"
+      aria-label="Citizen emergency guidance application"
     >
-      {/* Citizen Warm-White Header Card */}
-      <div className="tts-citizen-hero">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            gap: "0.75rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <div>
-            <div
-              className="mono"
-              style={{
-                fontSize: "0.72rem",
-                letterSpacing: "0.12em",
-                textTransform: "uppercase",
-                color: "#c83814",
-                fontWeight: 600,
-              }}
-            >
-              CITIZEN EVACUATION GUIDANCE · ZONE-LEVEL ONLY
-            </div>
-            <h2
-              className="tts-citizen-hero__title"
-              style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginTop: "0.2rem" }}
-            >
-              <Home size={22} aria-hidden="true" />
-              Household Evacuation Portal
-            </h2>
-            <div
-              style={{
-                fontSize: "0.84rem",
-                color: "var(--tts-text-muted)",
-                marginTop: "0.3rem",
-              }}
-            >
-              Network:{" "}
-              <strong style={{ color: isOnline ? "#1c643a" : "#c83814" }}>
-                {isOnline ? "ONLINE" : "OFFLINE (CACHED MODE)"}
-              </strong>{" "}
-              &middot; Last Sync:{" "}
-              <span className="mono">
-                {eligibility.lastSyncedAt ?? "Not synced offline"}
-              </span>
-            </div>
-          </div>
-
-          <div className="tts-chip-group" role="group" aria-label="Guidance language">
-            {(
-              [
-                ["en", "English"],
-                ["as", "অসমীয়া"],
-                ["brx", "बड़ो"],
-              ] as const
-            ).map(([code, label]) => (
-              <button
-                key={code}
-                type="button"
-                className="tts-chip"
-                aria-pressed={language === code}
-                onClick={() => setLanguage(code)}
-                style={{ minHeight: "40px" }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+      {/* 1. Minimal Top Bar: Brand + Language Selector + Alerts Pill (NO 4-tab nav) */}
+      <header className="tts-cit-topbar">
+        <div className="tts-cit-brand">
+          <h2 className="tts-cit-brand__title">
+            callforrescue<span>.</span>
+            <span className="sr-only"> — Household Evacuation Portal</span>
+          </h2>
         </div>
 
-        {/* Zone / Household Selector + Offline Save Actions */}
-        <div className="tts-form-row" style={{ alignItems: "flex-end" }}>
-          {isMockMode && dataset ? (
-            <div className="tts-form-group">
-              <label className="tts-label" htmlFor="hh-portal-selector">
-                Select Household Profile (Synthetic Mock Directory)
-              </label>
-              <select
-                id="hh-portal-selector"
-                className="tts-select"
-                value={selectedHousehold?.household_id ?? ""}
-                onChange={(event) => setSelectedHouseholdId(event.target.value)}
-                style={{ minHeight: "46px", fontSize: "0.92rem" }}
-              >
-                {dataset.households.map((hh) => (
-                  <option key={hh.household_id} value={hh.household_id}>
-                    {hh.household_id} &mdash; {hh.village_name} ({hh.zone_id})
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <div className="tts-form-group">
-              <label className="tts-label" htmlFor="hh-zone-selector">
-                Select Zone Assignment
-              </label>
-              <select
-                id="hh-zone-selector"
-                className="tts-select"
-                value={effectiveZoneId ?? ""}
-                onChange={(event) => setSelectedZoneId(event.target.value)}
-                disabled={availableZones.length === 0}
-                style={{ minHeight: "46px", fontSize: "0.95rem", fontWeight: 600 }}
-              >
-                {availableZones.length === 0 ? (
-                  <option value="">No zones available</option>
-                ) : (
-                  availableZones.map((zId) => (
-                    <option key={zId} value={zId}>
-                      {zId}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-          )}
-
-          <div
-            style={{
-              display: "flex",
-              gap: "0.5rem",
-              flexWrap: "wrap",
-            }}
+        <div className="tts-cit-topbar__right">
+          <label className="sr-only" htmlFor="citizen-lang-select">
+            Select language
+          </label>
+          <select
+            id="citizen-lang-select"
+            className="tts-cit-lang-select"
+            value={language}
+            onChange={(e) =>
+              setLanguage(e.target.value as "en" | "as" | "brx")
+            }
           >
+            <option value="en">EN · English</option>
+            <option value="as">AS · অসমীয়া</option>
+            <option value="brx">BRX · बड़ो</option>
+          </select>
+
+          <button
+            type="button"
+            className="tts-cit-alerts-pill"
+            onClick={() => setScreen(screen === "alerts" ? "home" : "alerts")}
+          >
+            <Bell size={15} aria-hidden="true" />
+            <span>Alerts</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Offline Banner (when offline) */}
+      {!isOnline ? (
+        <div className="tts-cit-offline-bar" role="status">
+          <WifiOff size={16} aria-hidden="true" />
+          <div>
+            <strong>OFFLINE (CACHED MODE)</strong>
+            <div style={{ fontSize: "0.76rem" }}>
+              Offline guidance cannot reflect environmental changes or server
+              plan invalidations.
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* FOCUSED SCREEN 1: HOMEPAGE */}
+      {screen === "home" ? (
+        <div className="tts-cit-screen">
+          {/* Population Zone Selection */}
+          <div className="tts-cit-zone-box">
+            <label className="tts-cit-label" htmlFor="citizen-zone-select">
+              Select Zone Assignment
+            </label>
+            <select
+              id="citizen-zone-select"
+              className="tts-cit-select"
+              value={effectiveZoneId}
+              onChange={(e) => setSelectedZoneId(e.target.value)}
+              disabled={availableZones.length === 0}
+            >
+              {availableZones.length === 0 ? (
+                <option value="">No zones loaded</option>
+              ) : (
+                availableZones.map((zId) => {
+                  const zName =
+                    topology?.zones.find((z) => z.zone_id === zId)?.name ??
+                    (isMockMode
+                      ? dataset?.zones.find((z) => z.zone_id === zId)?.name
+                      : undefined);
+                  return (
+                    <option key={zId} value={zId}>
+                      {zName ? `${zId} — ${zName}` : zId}
+                    </option>
+                  );
+                })
+              )}
+            </select>
+          </div>
+
+          {/* State-Driven Emergency Guidance Card */}
+          <div
+            className={`tts-cit-hero-card ${
+              isEligible && !eligibility.individualAssignmentRequired
+                ? "tts-cit-hero-card--approved"
+                : isAwaitingApproval
+                  ? "tts-cit-hero-card--pending"
+                  : eligibility.status === "UNAVAILABLE" ||
+                      eligibility.status === "INVALIDATED" ||
+                      eligibility.status === "EXPIRED"
+                    ? "tts-cit-hero-card--warn"
+                    : "tts-cit-hero-card--pending"
+            }`}
+          >
+            <div className="tts-cit-status-pill">
+              {isEligible && !eligibility.individualAssignmentRequired ? (
+                <>
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span>OFFICIALLY APPROVED</span>
+                </>
+              ) : isAwaitingApproval ? (
+                <>
+                  <Clock size={16} aria-hidden="true" />
+                  <span>
+                    DRAFT — NOT AUTHORIZED FOR HOUSEHOLD GUIDANCE (Guidance Status:{" "}
+                    {eligibility.status})
+                  </span>
+                </>
+              ) : eligibility.status === "UNAVAILABLE" ||
+                eligibility.status === "INVALIDATED" ||
+                eligibility.status === "EXPIRED" ? (
+                <>
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>Guidance Status: {eligibility.status}</span>
+                </>
+              ) : (
+                <>
+                  <Clock size={16} aria-hidden="true" />
+                  <span>Guidance Status: {eligibility.status}</span>
+                </>
+              )}
+            </div>
+
+            <h3 className="tts-cit-hero-title">{guidanceHeadline}</h3>
+
+            {isEligible && !eligibility.individualAssignmentRequired ? (
+              <>
+                <p className="tts-cit-hero-body">
+                  <strong>Approved Zone-Level Guidance:</strong> Follow your
+                  zone corridor to the assigned shelter below.{" "}
+                  <span className="tts-cit-muted-inline">
+                    (NOT HOUSEHOLD GPS NAVIGATION)
+                  </span>
+                </p>
+
+                {/* Assigned Shelter Card */}
+                {primaryShelter ? (
+                  <div className="tts-cit-shelter-card">
+                    <Building2 size={20} aria-hidden="true" />
+                    <div>
+                      <div className="tts-cit-shelter-card__lbl">
+                        YOUR ASSIGNED SHELTER
+                      </div>
+                      <div className="tts-cit-shelter-card__name">
+                        {assignedShelterName}
+                      </div>
+                      <div className="mono tts-cit-shelter-card__id">
+                        {primaryShelter.shelter_id}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Primary View Route CTA + Instructions */}
+                <button
+                  type="button"
+                  className="tts-cit-btn tts-cit-btn--primary"
+                  onClick={() => setScreen("route")}
+                >
+                  <Navigation size={18} aria-hidden="true" />
+                  View Route
+                </button>
+
+                <button
+                  type="button"
+                  className="tts-cit-btn tts-cit-btn--secondary"
+                  onClick={() => setScreen("instructions")}
+                >
+                  <span>Evacuation Instructions</span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </button>
+              </>
+            ) : eligibility.individualAssignmentRequired ? (
+              <>
+                <p className="tts-cit-hero-body">
+                  <strong>INDIVIDUAL WARD ASSIGNMENT REQUIRED:</strong>{" "}
+                  {zoneDisplayName} is split across multiple shelters.{" "}
+                  <strong>INDIVIDUAL ROUTE GUIDANCE WITHHELD</strong> until
+                  your ward officer confirms your shelter assignment.
+                </p>
+                {eligibility.splitShelterRoutes.length > 0 ? (
+                  <div className="tts-cit-split-list">
+                    {eligibility.splitShelterRoutes.map((s) => (
+                      <div
+                        key={s.allocation.shelter_id}
+                        className="tts-cit-split-item mono"
+                      >
+                        {s.allocation.shelter_id} (
+                        {s.allocation.assigned_population.toLocaleString()}{" "}
+                        assigned)
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="tts-cit-hero-body">
+                {isAwaitingApproval
+                  ? "Evacuation plan is being reviewed by authorities. Wait for official approval before moving."
+                  : eligibility.status === "UNAVAILABLE"
+                    ? "Currently, a safe evacuation route is not available for your zone. Stay at a safe location, follow official alerts, and wait for the next update."
+                    : eligibility.status === "INVALIDATED"
+                      ? "Previous guidance was withdrawn due to changed conditions. Do not follow outdated routes; wait for a newly approved plan."
+                      : eligibility.status === "EXPIRED"
+                        ? "This evacuation plan has expired. Wait for authorities to publish an updated plan."
+                        : !isOnline
+                          ? "No valid approved guidance is saved on this device. Reconnect when possible to download official instructions."
+                          : "Evacuation plan is being reviewed by authorities. Wait for official approval before moving."}
+              </p>
+            )}
+          </div>
+
+          {/* Primary Assistance Action */}
+          <button
+            type="button"
+            className="tts-cit-btn tts-cit-btn--assist"
+            onClick={() => setScreen("assistance")}
+          >
+            <HelpCircle size={18} aria-hidden="true" />
+            Request Assistance
+          </button>
+
+          {/* Compact Official Bulletin Strip */}
+          <div className="tts-cit-bulletin-strip">
+            {approvedCommForLang ? (
+              <>
+                <div className="tts-cit-bulletin-strip__head">
+                  <span className="mono">
+                    APPROVED ARTIFACT ({approvedCommForLang.artifact_id})
+                  </span>
+                </div>
+                <strong>{approvedCommForLang.headline}</strong>
+                <p>{approvedCommForLang.body}</p>
+                {approvedCommForLang.audio_url ? (
+                  <audio
+                    controls
+                    src={approvedCommForLang.audio_url}
+                    style={{ width: "100%", height: "34px" }}
+                  />
+                ) : (
+                  <span className="tts-cit-audio-note">
+                    <Volume2 size={13} aria-hidden="true" /> Voice Playback
+                    Disabled (no approved audio attached)
+                  </span>
+                )}
+              </>
+            ) : (
+              <div className="tts-cit-audio-note">
+                <ShieldAlert size={14} aria-hidden="true" />
+                <span>APPROVED COMMUNICATION ARTIFACT UNAVAILABLE</span>
+              </div>
+            )}
+          </div>
+
+          {/* Compact Offline Save & Readiness Controls */}
+          <div className="tts-cit-offline-controls">
             <button
               type="button"
-              className="tts-btn-primary"
-              disabled={!liveCanCache}
+              className="tts-cit-btn tts-cit-btn--subtle"
+              disabled={!canSaveOffline}
               onClick={onCacheApprovedPlan}
-              style={{ minHeight: "46px" }}
             >
-              <Download size={16} aria-hidden="true" />
+              <Download size={15} aria-hidden="true" />
               Save Approved Plan Offline
             </button>
-            <button
-              type="button"
-              className="tts-btn-secondary"
-              onClick={onClearOfflineData}
-              style={{ minHeight: "46px" }}
-            >
-              <Trash2 size={15} aria-hidden="true" />
-              Clear Local Cache
-            </button>
+            {cachedPlan ? (
+              <button
+                type="button"
+                className="tts-cit-btn tts-cit-btn--subtle"
+                onClick={onClearOfflineData}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                Clear Saved Data
+              </button>
+            ) : null}
+          </div>
+
+          <div className="tts-cit-foot-meta mono">
+            {validPacks.length > 0 ? (
+              <span>Valid Offline Public Village Packs ({validPacks.length})</span>
+            ) : null}
+            {offlineShellStatus?.ready ? (
+              <span>
+                OFFLINE PWA READY ({offlineShellStatus.cacheName ?? "tts-v3-shell-v3"})
+              </span>
+            ) : null}
           </div>
         </div>
-      </div>
+      ) : null}
 
-      {/* Offline & Scope Boundary Notice */}
-      <div
-        className={isOnline ? "tts-callout" : "tts-callout tts-callout--warning"}
-        style={{ fontSize: "0.86rem", lineHeight: 1.5 }}
-      >
-        <WifiOff size={15} aria-hidden="true" />{" "}
-        <strong>Offline &amp; Map Boundary Notice:</strong> Offline guidance
-        cannot reflect environmental changes or server plan invalidations
-        occurring after the last synchronization until reconnection. Public
-        village packs exclude private household identifiers, and offline map
-        tiles are not bundled.
-      </div>
+      {/* FOCUSED SCREEN 2: EVACUATION ROUTE */}
+      {screen === "route" ? (
+        <div className="tts-cit-screen">
+          <button
+            type="button"
+            className="tts-cit-back-btn"
+            onClick={() => setScreen("home")}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>Evacuation Route</span>
+          </button>
 
-      {/* Explicit Status Guards (UNAVAILABLE / EXPIRED / INVALIDATED / UNKNOWN) */}
-      {eligibility.status !== "ELIGIBLE" ? (
-        eligibility.status === "UNKNOWN" ? (
-          <EmptyState
-            title="Guidance Status: UNKNOWN"
-            description={eligibility.reason}
-          />
-        ) : (
-          <div className="tts-citizen-route-card" role="alert">
-            <div className="tts-citizen-route-banner tts-citizen-route-banner--alert">
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <ShieldAlert size={20} aria-hidden="true" />
-                <strong>Guidance Status: {eligibility.status}</strong>
-              </div>
-              {activePlan ? (
-                <LifecycleStatusBadge
-                  status={activePlan.lifecycle_status}
-                  invalidated={
-                    Boolean(activePlan.invalidated_at) ||
-                    eligibility.status === "INVALIDATED"
-                  }
-                />
-              ) : null}
-            </div>
-            <div style={{ padding: "1.15rem", fontSize: "0.95rem", lineHeight: 1.55 }}>
-              <p style={{ margin: 0, fontWeight: 500 }}>{eligibility.reason}</p>
-              <p
-                style={{
-                  margin: "0.65rem 0 0",
-                  fontSize: "0.84rem",
-                  color: "var(--tts-text-muted)",
-                }}
-              >
-                Zone evacuation route guidance is strictly withheld whenever a
-                corridor is infeasible, expired, withdrawn, or unapproved. Follow
-                local emergency officials and shelter-in-place instructions.
+          {!isEligible ||
+          eligibility.individualAssignmentRequired ||
+          !eligibility.assignedRoute ? (
+            <div className="tts-cit-hero-card tts-cit-hero-card--warn">
+              <h3 className="tts-cit-hero-title">Route Unavailable</h3>
+              <p className="tts-cit-hero-body">
+                No individually actionable route can be displayed for this zone
+                under the current plan state.
               </p>
             </div>
-          </div>
-        )
-      ) : (
-        <div className="tts-stack">
-          {/* Google Maps-Style Zone-to-Shelter Route Display & Evacuation Timeline */}
-          <div
-            className="tts-citizen-route-card"
-            aria-label="Approved zone-to-shelter evacuation route"
-          >
-            <div className="tts-citizen-route-banner">
-              <div>
-                <div
-                  className="mono"
-                  style={{ fontSize: "0.7rem", letterSpacing: "0.1em", opacity: 0.9 }}
-                >
-                  APPROVED ZONE-TO-SHELTER CORRIDOR · NOT HOUSEHOLD GPS NAVIGATION
-                </div>
-                <div
-                  style={{
-                    fontFamily: "var(--tts-font-display)",
-                    fontSize: "1.2rem",
-                    fontWeight: 700,
-                    marginTop: "0.15rem",
-                  }}
-                >
-                  {effectiveZoneId} &rarr;{" "}
-                  {eligibility.assignedShelters[0]?.shelter_id ?? "Assigned Shelter"}
-                </div>
+          ) : (
+            <>
+              <div className="tts-cit-route-notice">
+                Zone-to-shelter corridor only —{" "}
+                <strong>NOT HOUSEHOLD GPS NAVIGATION</strong>. Follow field
+                officers on the ground.
               </div>
-              <div style={{ textAlign: "right" }}>
-                <div
-                  style={{
-                    fontFamily: "var(--tts-font-display)",
-                    fontSize: "1.45rem",
-                    fontWeight: 700,
-                    lineHeight: 1,
-                  }}
-                >
-                  {formatNullableMinutes(
-                    eligibility.zoneTts?.time_to_safety_minutes ?? null
-                  )}
-                </div>
-                <div className="mono" style={{ fontSize: "0.72rem", opacity: 0.92 }}>
-                  Margin:{" "}
-                  {formatNullableMinutes(
-                    eligibility.zoneTts?.safety_margin_minutes ?? null,
-                    { signed: true }
-                  )}
-                </div>
-              </div>
-            </div>
 
-            {/* Light-Mode Cartographic Corridor Preview (OpenFreeMap Warm-Light + Offline Fallback) */}
-            {routeVisual ? (
-              <div className="tts-citizen-route-map">
-                {useMapLibrePreview && routeVisual.mapGeoJson ? (
+              {routeMapData && !webglDisabled ? (
+                <div className="tts-cit-map-box">
                   <MapLibreVectorCanvas
-                    bounds={routeVisual.mapGeoJson.bounds}
-                    zonesGeoJson={routeVisual.mapGeoJson.zonesGeoJson}
-                    roadsGeoJson={routeVisual.mapGeoJson.roadsGeoJson}
-                    routesGeoJson={routeVisual.mapGeoJson.routesGeoJson}
-                    hazardsGeoJson={routeVisual.mapGeoJson.hazardsGeoJson}
-                    sheltersGeoJson={routeVisual.mapGeoJson.sheltersGeoJson}
-                    contextGeoJson={routeVisual.mapGeoJson.contextGeoJson}
-                    basemapTheme="warm-light"
-                    compactHeight={215}
+                    bounds={routeMapData.bounds}
+                    zonesGeoJson={routeMapData.zonesFc}
+                    roadsGeoJson={EMPTY_FC}
+                    routesGeoJson={routeMapData.routeFc}
+                    hazardsGeoJson={EMPTY_FC}
+                    sheltersGeoJson={routeMapData.sheltersFc}
                     zoomScale={1}
-                    onWebGLUnsupported={handlePreviewWebGLFallback}
-                    ariaLabel={`Approved zone-level evacuation corridor from ${effectiveZoneId} to ${eligibility.assignedRoute?.destination_shelter_id ?? "shelter"}`}
+                    basemapTheme="warm-light"
+                    compactHeight={260}
+                    onWebGLUnsupported={() => setWebglDisabled(true)}
+                    ariaLabel="Zone to shelter evacuation corridor map"
                   />
-                ) : (
-                <svg
-                  viewBox="0 0 560 210"
-                  style={{ width: "100%", height: "195px", display: "block" }}
-                  role="img"
-                  aria-label={`Approved zone-level evacuation corridor from ${effectiveZoneId} to ${eligibility.assignedRoute?.destination_shelter_id ?? "shelter"}`}
-                >
-                  {/* Subtle parchment grid */}
-                  {[40, 80, 120, 160].map((y) => (
-                    <line
-                      key={`gy-${y}`}
-                      x1="0"
-                      y1={y}
-                      x2="560"
-                      y2={y}
-                      stroke="rgba(17,18,17,0.08)"
-                      strokeWidth="1"
-                    />
-                  ))}
-                  {[112, 224, 336, 448].map((x) => (
-                    <line
-                      key={`gx-${x}`}
-                      x1={x}
-                      y1="0"
-                      x2={x}
-                      y2="210"
-                      stroke="rgba(17,18,17,0.08)"
-                      strokeWidth="1"
-                    />
-                  ))}
-
-                  {/* Background district road segments */}
-                  {routeVisual.bgRoads.map((road) => (
-                    <polyline
-                      key={road.id}
-                      points={road.points}
-                      fill="none"
-                      stroke="rgba(17,18,17,0.2)"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  ))}
-
-                  {/* Active Approved Corridor Halo + Primary Green Line */}
-                  <polyline
-                    points={routeVisual.polyline}
-                    fill="none"
-                    stroke="rgba(28,100,58,0.22)"
-                    strokeWidth="12"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <polyline
-                    points={routeVisual.polyline}
-                    fill="none"
-                    stroke="#1c643a"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* Origin Zone Pin */}
-                  <circle
-                    cx={routeVisual.start[0]}
-                    cy={routeVisual.start[1]}
-                    r="10"
-                    fill="#111211"
-                    stroke="#ffffff"
-                    strokeWidth="2.5"
-                  />
-                  <text
-                    x={routeVisual.start[0]}
-                    y={routeVisual.start[1] + 24}
-                    textAnchor="middle"
-                    fill="#111211"
-                    fontSize="11"
-                    fontWeight="700"
-                    fontFamily="IBM Plex Mono, monospace"
-                  >
-                    {effectiveZoneId}
-                  </text>
-
-                  {/* Destination Shelter Pin */}
-                  <circle
-                    cx={routeVisual.end[0]}
-                    cy={routeVisual.end[1]}
-                    r="11"
-                    fill="#1c643a"
-                    stroke="#ffffff"
-                    strokeWidth="2.5"
-                  />
-                  <text
-                    x={routeVisual.end[0]}
-                    y={Math.max(16, routeVisual.end[1] - 16)}
-                    textAnchor="middle"
-                    fill="#1c643a"
-                    fontSize="11"
-                    fontWeight="700"
-                    fontFamily="IBM Plex Mono, monospace"
-                  >
-                    {eligibility.assignedRoute?.destination_shelter_id ?? "SHELTER"}
-                  </text>
-                </svg>
-                )}
-
-                <div
-                  className="mono"
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: "0.4rem",
-                    fontSize: "0.72rem",
-                    color: "#343631",
-                    marginTop: "0.35rem",
-                  }}
-                >
-                  <span>
-                    <Navigation size={12} aria-hidden="true" />{" "}
-                    {routeVisual.isMapped
-                      ? "Schematic zone-to-shelter corridor from approved plan"
-                      : "Schematic route preview (no GIS road tiles)"}
-                  </span>
-                  <span>
-                    Segments:{" "}
-                    {eligibility.assignedRoute?.segment_ids.join(" → ") ?? "N/A"}
-                  </span>
                 </div>
-              </div>
-            ) : null}
+              ) : null}
 
-            {/* Verified Approval Header Strip */}
-            <div
-              style={{
-                padding: "0.75rem 1.15rem",
-                background: "#f9f8f4",
-                borderBottom: "1px solid rgba(17,18,17,0.12)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: "0.5rem",
-              }}
-            >
-              <div>
-                <strong style={{ fontSize: "0.9rem" }}>
-                  Approved Zone-Level Guidance:{" "}
-                  <span className="mono">{eligibility.plan!.plan_id}</span>
-                </strong>
-                <div
-                  className="mono"
-                  style={{ fontSize: "0.72rem", color: "var(--tts-text-muted)" }}
-                >
-                  Rev {eligibility.planRevision} &middot; World State{" "}
-                  {eligibility.worldStateVersion} &middot; Expires{" "}
-                  {eligibility.expiresAt}
+              <div className="tts-cit-card">
+                <div className="tts-cit-shelter-card__lbl">
+                  VERIFIED CORRIDOR SUMMARY
                 </div>
-              </div>
-              <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
-                <LifecycleStatusBadge
-                  status={eligibility.plan!.lifecycle_status}
-                />
-                <ZoneStatusBadge
-                  status={eligibility.zoneTts!.evacuation_status}
-                />
-              </div>
-            </div>
-
-            {eligibility.hasSplitZoneAllocation ? (
-              <div
-                className="tts-callout tts-callout--critical"
-                role="alert"
-                style={{ margin: "0.85rem 1.15rem 0" }}
-              >
-                <strong>
-                  SPLIT ZONE ALLOCATION — INDIVIDUAL GUIDANCE REQUIRED:
-                </strong>{" "}
-                Zone <span className="mono">{effectiveZoneId}</span> is split
-                across {eligibility.assignedShelters.length} shelters. Do not
-                assume one single route applies to all residents; follow your
-                verified ward allocation below:
-                <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.2rem" }}>
-                  {eligibility.splitShelterRoutes.map(({ allocation, route }) => (
-                    <li key={allocation.shelter_id} className="mono">
-                      {allocation.shelter_id} ({allocation.assigned_population}{" "}
-                      people) &rarr;{" "}
-                      {route
-                        ? `${route.route_id} (${route.estimated_transit_minutes}m, verified available)`
-                        : "INDIVIDUAL ROUTE GUIDANCE WITHHELD (no verified available route to this shelter)"}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {/* Step-by-Step Evacuation Timeline (Derived from Approved Plan) */}
-            <div
-              className="tts-citizen-timeline"
-              aria-label="Zone evacuation timeline"
-            >
-              <div className="tts-citizen-step">
-                <span className="tts-citizen-step__dot">1</span>
-                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
-                  <Clock size={14} aria-hidden="true" /> Preparation Window
-                </div>
-                <div
-                  className="mono"
-                  style={{ fontSize: "0.8rem", color: "#343631", marginTop: "0.15rem" }}
-                >
-                  Estimated zone preparation:{" "}
-                  <strong>
-                    {zoneSemantics
-                      ? `${zoneSemantics.preparationMinutes.toFixed(1)} min`
-                      : "N/A"}
-                  </strong>
-                </div>
-                <div style={{ fontSize: "0.84rem", color: "var(--tts-text-muted)" }}>
-                  Gather IDs, essential medicines, water, and mobile charger.
-                  Assist elderly neighbors before departing.
-                </div>
-              </div>
-
-              <div className="tts-citizen-step">
-                <span className="tts-citizen-step__dot tts-citizen-step__dot--orange">
-                  2
-                </span>
-                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
-                  <Navigation size={14} aria-hidden="true" /> Depart via Approved
-                  Zone Corridor
-                </div>
-                <div
-                  className="mono"
-                  style={{ fontSize: "0.8rem", color: "#343631", marginTop: "0.15rem" }}
-                >
-                  {eligibility.assignedRoute
-                    ? `${eligibility.assignedRoute.route_id} · Transit ${formatNullableMinutes(
-                        eligibility.zoneTts?.transit_minutes ??
-                          eligibility.assignedRoute.estimated_transit_minutes
-                      )} · ${eligibility.assignedRoute.total_distance_km} km`
-                    : "INDIVIDUAL WARD ASSIGNMENT REQUIRED"}
-                </div>
-                {eligibility.assignedRoute ? (
-                  <div style={{ fontSize: "0.84rem", color: "var(--tts-text-muted)" }}>
-                    Corridor segments:{" "}
+                <div className="tts-cit-route-steps">
+                  <div>
+                    <strong>1. Origin Zone:</strong> {zoneDisplayName} (
+                    <span className="mono">{effectiveZoneId}</span>)
+                  </div>
+                  <div>
+                    <strong>2. Verified Corridor:</strong>{" "}
                     <span className="mono">
                       {eligibility.assignedRoute.segment_ids.join(" → ")}
                     </span>
                   </div>
-                ) : null}
-              </div>
-
-              <div className="tts-citizen-step">
-                <span className="tts-citizen-step__dot tts-citizen-step__dot--safe">
-                  3
-                </span>
-                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
-                  <MapPin size={14} aria-hidden="true" /> Arrive at Assigned
-                  Shelter
-                </div>
-                <div
-                  className="mono"
-                  style={{ fontSize: "0.8rem", color: "#1c643a", marginTop: "0.15rem" }}
-                >
-                  {eligibility.assignedShelters
-                    .map(
-                      (s) =>
-                        `${s.shelter_id} (${s.assigned_population.toLocaleString()} zone residents)`
+                  <div>
+                    <strong>3. Destination Shelter:</strong>{" "}
+                    {assignedShelterName} (
+                    <span className="mono">
+                      {primaryShelter?.shelter_id}
+                    </span>
                     )
-                    .join(" · ")}
+                  </div>
                 </div>
               </div>
 
-              <div className="tts-citizen-step">
-                <span className="tts-citizen-step__dot tts-citizen-step__dot--safe">
-                  <CheckCircle2 size={12} aria-hidden="true" />
-                </span>
-                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
-                  Safety Buffer Before Projected Hazard Arrival
-                </div>
-                <div
-                  className="mono"
-                  style={{ fontSize: "0.82rem", color: "#1c643a", marginTop: "0.15rem" }}
-                >
-                  Time-to-Safety:{" "}
-                  <strong>
-                    {formatNullableMinutes(
-                      eligibility.zoneTts?.time_to_safety_minutes ?? null
-                    )}
-                  </strong>{" "}
-                  &middot; Margin:{" "}
-                  <strong>
-                    {formatNullableMinutes(
-                      eligibility.zoneTts?.safety_margin_minutes ?? null,
-                      { signed: true }
-                    )}
-                  </strong>
-                </div>
-              </div>
-            </div>
-          </div>
+              <button
+                type="button"
+                className="tts-cit-btn tts-cit-btn--primary"
+                onClick={() => setScreen("instructions")}
+              >
+                <span>Read Evacuation Instructions</span>
+                <ChevronRight size={17} aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
-      )}
+      ) : null}
 
-      {/* Version-bound Communication Artifact (Never auto-authorized from plan approval) */}
-      <div className="tts-card">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "0.5rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <span
-            className={`tts-badge ${
-              matchingApprovedArtifact
-                ? "tts-badge--verified"
-                : "tts-badge--warning"
-            }`}
-          >
-            {matchingApprovedArtifact
-              ? `APPROVED ARTIFACT (${matchingApprovedArtifact.artifact_id})`
-              : "APPROVED COMMUNICATION ARTIFACT UNAVAILABLE"}
-          </span>
+      {/* FOCUSED SCREEN 3: EVACUATION INSTRUCTIONS */}
+      {screen === "instructions" ? (
+        <div className="tts-cit-screen">
           <button
             type="button"
-            className="tts-btn-secondary"
-            disabled={!matchingApprovedArtifact?.audio_url}
+            className="tts-cit-back-btn"
+            onClick={() => setScreen("home")}
           >
-            <Volume2 size={15} aria-hidden="true" />
-            {matchingApprovedArtifact?.audio_url
-              ? "Play Approved Audio"
-              : "Voice Playback Disabled"}
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>Evacuation Instructions</span>
           </button>
-        </div>
-        {matchingApprovedArtifact ? (
-          <>
-            <strong style={{ display: "block", marginTop: "0.55rem", fontSize: "1rem" }}>
-              {matchingApprovedArtifact.headline}
-            </strong>
-            <p style={{ margin: "0.35rem 0 0", lineHeight: 1.55 }}>
-              {matchingApprovedArtifact.body}
+
+          <div className="tts-cit-card">
+            <strong>1. Before You Leave</strong>
+            <p>
+              Gather essential documents, drinking water, and daily medicines.
+              Confirm your assigned shelter ({assignedShelterName ?? "pending"}).
             </p>
-            <div
-              className="mono"
-              style={{ fontSize: "0.74rem", marginTop: "0.35rem", color: "var(--tts-text-muted)" }}
-            >
-              Approval ID: {matchingApprovedArtifact.approval_id} &middot; World
-              State: {matchingApprovedArtifact.world_state_version}
+          </div>
+          <div className="tts-cit-card">
+            <strong>2. While Moving</strong>
+            <p>
+              Use only the officially approved zone corridor and avoid closed or
+              flooded roads. Follow local emergency officers.
+            </p>
+          </div>
+          <div className="tts-cit-card">
+            <strong>3. At the Shelter</strong>
+            <p>
+              Check in at the shelter desk upon arrival and wait for further
+              official updates.
+            </p>
+          </div>
+          <div className="tts-cit-route-notice">
+            Follow only officially approved instructions. Avoid unverified
+            updates.
+          </div>
+        </div>
+      ) : null}
+
+      {/* FOCUSED SCREEN 4: REQUEST ASSISTANCE */}
+      {screen === "assistance" ? (
+        <div className="tts-cit-screen">
+          <button
+            type="button"
+            className="tts-cit-back-btn"
+            onClick={() => setScreen("home")}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>Request Assistance</span>
+          </button>
+
+          <form className="tts-cit-form" onSubmit={handleAssistanceSubmit}>
+            <div className="tts-cit-label">Select type of help</div>
+            <div className="tts-cit-radio-list">
+              {ASSISTANCE_OPTIONS.map((opt) => (
+                <label
+                  key={opt.id}
+                  className={`tts-cit-radio-card ${
+                    assistCategory === opt.id ? "tts-cit-radio-card--active" : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="citizen-assist-category"
+                    checked={assistCategory === opt.id}
+                    onChange={() => setAssistCategory(opt.id)}
+                  />
+                  <div>
+                    <strong>{opt.id}</strong>
+                    <span>{opt.desc}</span>
+                  </div>
+                </label>
+              ))}
             </div>
-            {matchingApprovedArtifact.audio_url ? (
-              <audio
-                controls
-                preload="none"
-                src={matchingApprovedArtifact.audio_url}
-                aria-label={`Approved voice broadcast (${matchingApprovedArtifact.language})`}
-                style={{ width: "100%", marginTop: "0.5rem" }}
+
+            <div className="tts-cit-zone-box">
+              <label className="tts-cit-label" htmlFor="citizen-assist-note">
+                Report New Assistance Requirement
+              </label>
+              <textarea
+                id="citizen-assist-note"
+                className="tts-cit-textarea"
+                rows={3}
+                placeholder="Optional details (landmark, number of people, specific need)..."
+                value={assistanceNote}
+                onChange={(e) => setAssistanceNote(e.target.value)}
               />
-            ) : null}
-          </>
-        ) : mockDraftPreview ? (
-          <div style={{ marginTop: "0.5rem" }}>
-            <span className="tts-badge tts-badge--warning">
-              DRAFT — NOT AUTHORIZED FOR HOUSEHOLD GUIDANCE
-            </span>
-            <p style={{ margin: "0.35rem 0 0", color: "var(--tts-text-muted)" }}>
-              {mockDraftPreview.headline} (Drafts are never treated as approved
-              guidance even after evacuation plan approval.)
+            </div>
+
+            <button
+              type="submit"
+              className="tts-cit-btn tts-cit-btn--orange"
+            >
+              <HeartPulse size={18} aria-hidden="true" />
+              Queue Assistance Request
+            </button>
+
+            <p className="tts-cit-helper">
+              Your request will be saved on this device and sent when network is
+              available. Submitting a request does not confirm that a rescue
+              team has been dispatched.
             </p>
-          </div>
-        ) : (
-          <p style={{ margin: "0.5rem 0 0", color: "var(--tts-text-muted)" }}>
-            No independently approved communication artifact bound to this plan
-            revision, world-state version, and language is available.
-          </p>
-        )}
-      </div>
+          </form>
 
-      {/* Offline Village Packs & PWA Readiness Card */}
-      <div className="tts-card" style={{ fontSize: "0.86rem" }}>
-        <div>
-          <strong>Valid Offline Public Village Packs ({validPacks.length}):</strong>{" "}
-          {validPacks.length > 0
-            ? validPacks
-                .map(
-                  (p) =>
-                    `${p.village_name} (${p.pack_version}, rev ${p.bound_plan_revision})`
-                )
-                .join(", ")
-            : "None cached/valid (private household data excluded)."}
-        </div>
-        {offlineShellStatus ? (
-          <div style={{ marginTop: "0.5rem" }}>
-            {offlineReloadVerified ? (
-              <span className="tts-badge tts-badge--verified">
-                OFFLINE PWA READY ({offlineShellStatus.cacheName ?? "SW"}{" "}
-                &middot; {offlineShellStatus.cachedAssets.length} shell assets +{" "}
-                {validPacks.length} village packs)
-              </span>
-            ) : !offlineShellStatus.ready ? (
-              <span className="tts-badge tts-badge--critical">
-                OFFLINE RELOAD NOT READY: {offlineShellStatus.reason}
-              </span>
-            ) : (
-              <span className="tts-badge tts-badge--warning">
-                SHELL CACHED ({offlineShellStatus.cacheName ?? "SW"}) &mdash;{" "}
-                {hasValidCachedPlan && validPacks.length > 0
-                  ? "Plan verified"
-                  : "Save a valid approved plan offline before disconnecting"}
-              </span>
-            )}
-          </div>
-        ) : null}
-      </div>
+          {submittedNotice ? (
+            <div className="tts-cit-confirm-box" role="status">
+              <CheckCircle2 size={16} aria-hidden="true" />
+              <span>{submittedNotice}</span>
+            </div>
+          ) : null}
 
-      {/* Citizen Assistance Request Form */}
-      <form className="tts-card tts-stack" onSubmit={handleAssistanceSubmit}>
-        <div className="tts-form-group">
-          <label className="tts-label" htmlFor="hh-assist-note">
-            Report New Assistance Requirement (Submits to `/api/v1/field-reports`
-            Online; Queued Offline)
-          </label>
-          <input
-            id="hh-assist-note"
-            className="tts-input"
-            type="text"
-            placeholder="e.g. Need wheelchair van pickup or medical oxygen"
-            value={assistanceNote}
-            onChange={(event) => setAssistanceNote(event.target.value)}
-            style={{ minHeight: "48px", fontSize: "0.95rem" }}
-          />
+          {myAssistanceRequests.length > 0 ? (
+            <div className="tts-cit-card">
+              <div className="tts-cit-shelter-card__lbl">
+                YOUR ASSISTANCE REQUESTS ({myAssistanceRequests.length})
+              </div>
+              <div className="tts-cit-req-list">
+                {myAssistanceRequests.map((rep) => (
+                  <div key={rep.client_submission_id} className="tts-cit-req-row">
+                    <div>
+                      <strong>{rep.summary}</strong>
+                      <div className="mono" style={{ fontSize: "0.72rem", color: "#575B55" }}>
+                        {rep.target_id} · {rep.client_submission_id}
+                      </div>
+                    </div>
+                    <span className="tts-cit-req-badge">
+                      <UserCheck size={12} aria-hidden="true" />
+                      {formatRequestLifecycleLabel(rep, isOnline)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
-        <button
-          type="submit"
-          className="tts-btn-primary"
-          style={{ minHeight: "48px", width: "100%" }}
-        >
-          {isOnline
-            ? "Submit Assistance Request"
-            : "Queue Assistance Request Offline"}
-        </button>
-        {submittedConfirmation ? (
-          <div className="tts-callout tts-callout--verified" role="status">
-            <AlertTriangle size={14} aria-hidden="true" /> {submittedConfirmation}
+      ) : null}
+
+      {/* FOCUSED SCREEN 5: OFFICIAL ALERTS */}
+      {screen === "alerts" ? (
+        <div className="tts-cit-screen">
+          <button
+            type="button"
+            className="tts-cit-back-btn"
+            onClick={() => setScreen("home")}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>Official Alerts</span>
+          </button>
+
+          {approvedCommForLang ? (
+            <div className="tts-cit-card">
+              <div className="tts-cit-status-pill">
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>OFFICIALLY APPROVED</span>
+              </div>
+              <h3 style={{ margin: "0.35rem 0 0.25rem", fontSize: "1.05rem" }}>
+                {approvedCommForLang.headline}
+              </h3>
+              <p style={{ margin: 0, lineHeight: 1.5 }}>
+                {approvedCommForLang.body}
+              </p>
+            </div>
+          ) : (
+            <div className="tts-cit-card">
+              <strong>No approved alerts available</strong>
+              <p style={{ margin: "0.25rem 0 0", color: "#575B55" }}>
+                Only officially approved, non-expired bulletins are shown here.
+              </p>
+            </div>
+          )}
+
+          <div className="tts-cit-route-notice">
+            Voice call alerts: Telephony not configured (deferred).
           </div>
-        ) : null}
-      </form>
+        </div>
+      ) : null}
     </section>
   );
 }

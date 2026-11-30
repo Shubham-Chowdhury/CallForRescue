@@ -406,35 +406,46 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       path: `${SCREENSHOT_DIR}/08-analytics-benchmarks.png`,
     });
 
-    // 9. Household Mobile Portal (390x844): withhold ZONE-COASTAL-01 (C10), verify ZONE-INLAND-02, save packs offline
+    // 9. Citizen App Mobile Portal (390x844): minimal Warm-White emergency utility, focused screens, offline save
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Household Portal" }).click();
     const zoneSelect = page.getByLabel(/Select Zone/i);
     await zoneSelect.selectOption("ZONE-COASTAL-01");
     await expect(page.getByText("Guidance Status: UNAVAILABLE")).toBeVisible();
+    await expect(page.getByText("No Feasible Evacuation Route")).toBeVisible();
     await expect(page.getByText(/negative margin \(85\.0m\)/i)).toHaveCount(0);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/citizen-unavailable-390x844.png`,
+      fullPage: true,
+    });
 
     await zoneSelect.selectOption("ZONE-INLAND-02");
     await expect(page.getByText(/Approved Zone-Level Guidance/i)).toBeVisible();
+    await expect(page.getByText("Evacuation Plan is Ready")).toBeVisible();
     await expect(
       page.getByText(/NOT HOUSEHOLD GPS NAVIGATION/i)
-    ).toBeVisible();
-    await expect(
-      page.getByText(/Preparation Window/i)
-    ).toBeVisible();
-    await expect(
-      page.getByText(/Depart via Approved Zone Corridor/i)
-    ).toBeVisible();
-    await expect(
-      page.getByText(/Arrive at Assigned Shelter/i)
     ).toBeVisible();
     await page.getByRole("button", { name: "Save Approved Plan Offline" }).click();
     await expect(page.getByText(/Valid Offline Public Village Packs \(2\)/i)).toBeVisible();
     await expect(page.getByText(/OFFLINE PWA READY \(tts-v3-shell-v3/i)).toBeVisible();
     await page.screenshot({
+      path: `${SCREENSHOT_DIR}/citizen-home-approved-390x844.png`,
+      fullPage: true,
+    });
+    await page.screenshot({
       path: `${SCREENSHOT_DIR}/09-household-mobile-portal.png`,
       fullPage: true,
     });
+
+    // Focused Route screen
+    await page.getByRole("button", { name: "View Route" }).click();
+    await expect(page.getByText("VERIFIED CORRIDOR SUMMARY")).toBeVisible();
+    await page.waitForTimeout(700);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/citizen-route-390x844.png`,
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Evacuation Route" }).click();
 
     // 10. BUG-012 / C17 FIRST-SESSION OFFLINE RELOAD (WITHOUT any 2nd online reload!)
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -466,6 +477,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     expect(offlineBundleResponses.every((r) => r.status === 200)).toBe(true);
     page.off("response", onOfflineResponse);
 
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Household Portal" }).click();
     await expect(page.getByText("OFFLINE (CACHED MODE)")).toBeVisible();
     await expect(
@@ -477,14 +489,24 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await expect(page.getByText("Guidance Status: UNAVAILABLE")).toBeVisible();
     await page.getByLabel("Select Zone Assignment").selectOption("ZONE-INLAND-02");
     await expect(page.getByText(/Approved Zone-Level Guidance/i)).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/citizen-offline-cached-390x844.png`,
+      fullPage: true,
+    });
 
-    // Queue household ASSISTANCE_REQUEST & Field ROAD_CLOSURE while offline
+    // Queue household ASSISTANCE_REQUEST via focused Request Assistance screen while offline
+    await page.getByRole("button", { name: "Request Assistance" }).click();
     await page
       .getByLabel(/Report New Assistance Requirement/i)
       .fill("Need emergency boat evac near Ward 4");
     await page
       .getByRole("button", { name: "Queue Assistance Request" })
       .click();
+    await expect(page.getByText("Saved offline").first()).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/citizen-assistance-390x844.png`,
+      fullPage: true,
+    });
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Field Operations" }).click();

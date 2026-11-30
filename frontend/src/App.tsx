@@ -1397,6 +1397,7 @@ export function App({
           cachedPlan={cachedPlan}
           villagePacks={villagePacks}
           approvedCommunications={approvedBriefings}
+          queuedReports={queuedReports}
           invalidatedPlanIds={invalidatedPlanIds}
           latestWorldStateVersion={activeWorldStateVersion}
           offlineShellStatus={offlineShellStatus}

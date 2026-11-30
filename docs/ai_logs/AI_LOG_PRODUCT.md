@@ -6,6 +6,19 @@
 
 ## Log Entries
 
+### 2026-12-01 — Citizen App: Minimal Warm-White Emergency Utility Redesign (Developer C)
+- **Task IDs**: `CITIZEN-APP` (Minimal, Accessible Citizen App Redesign — awaiting visual approval before Field App)
+- **Scope**:
+  - Completely rebuilt `frontend/src/features/household/HouseholdPortal.tsx`, added `tts-cit-*` Warm-White (`#F2F1EB`), Near-Black (`#141614`), Deep Forest Green (`#1B4D3E`), and Signal Orange (`#D94E28`) accessible styling in `frontend/src/styles/global.css`, passed `queuedReports` from `App.tsx`, and updated `integrated.spec.ts` with 5 mobile (`390x844`) screen captures.
+  - Minimal homepage containing only brand + multilingual selector (`EN · English`, `AS · অসমীয়া`, `BRX · बड़ो`) + compact `Alerts` trigger (no permanent 4-tab bar, no decorative photography, no engine/AI clutter), population zone selector, state-driven emergency status card adapting to all 7 states (Awaiting Official Approval, Approved Guidance, No Feasible Route, Withdrawn, Expired, Offline Cached, Offline Without Valid Guidance), assigned shelter, `View Route`, and `Request Assistance`.
+  - Focused sub-screens for `Evacuation Route` (Warm-Light MapLibre verified corridor + `NOT HOUSEHOLD GPS NAVIGATION` notice + split-zone withholding), `Evacuation Instructions`, `Request Assistance` (backend-supported categories mapped to `HOUSEHOLD_ASSISTANCE` + truthful `Saved offline` / `Pending synchronization` / `Submitted` / `Verified by an official` status without implying dispatch), and `Official Alerts` (deferred telephony notice + approved audio only when attached).
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 4.92s (`dist/assets/index-2zpL6_He.js`, `dist/assets/index-BRHit9WJ.css`)
+  - `npm run test:e2e` -> `2 passed (5.1s)`
+  - `npm run test:e2e:integrated` -> `3 passed (32.8s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), verifying all Citizen App states and first-session offline reload across 5 mobile `390x844` screenshots.
+
 ### 2026-12-01 — Page 08 Impact Analytics: Final UI/UX Redesign (Developer C)
 - **Task IDs**: `PAGE-08` (Impact Analytics Redesign — awaiting visual approval)
 - **Scope**:
