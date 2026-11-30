@@ -86,3 +86,18 @@
   - `py -3.13 -m pytest backend/tests/ -v`: 5 passed in 0.18s.
   - `py -3.13 -m compileall engines backend/app/engine_adapters`: PASSED (0 errors).
   - Total repository tests: 53/53 passing.
+
+### 2026-11-30 — Prompt 06: Final Computational Acceptance & Release Handoff
+- **Task IDs**: `ENG-101`..`ENG-105`, `ENG-401` (B1–B6 Final Acceptance)
+- **Scope & Refinements Implemented**:
+  - **Benchmark Scenario & Independent Evaluator (`ENG-401`)**: Replaced non-existent `SEG-COAST-01` with `SEG-DIRECT-ESCAPE-4` in `coastal-cyclone-hist-01.json`; added `validate_closure_schedule()`. Upgraded `evaluate_allocation_plan()` to independently verify origin, connectivity, direction, destination, road status, congestion-adjusted traversal, closure & hazard deadlines, capacity, and population conservation. Exported `data/benchmark_results.json`.
+  - **Final Edge Cases (`ENG-105`)**: Excluded `UNKNOWN_HAZARD`/`UNKNOWN` from verified hazard impacts in `DeterministicShelterEngine`; preserved unresolved population when `shelters=[]`; added cross-process determinism subprocess test.
+  - **Quality & Static Typing**: Resolved all Ruff lints (0 errors) and Mypy typing issues (0 issues across 10 source files).
+  - **Integrated Acceptance (`rc/v3.0-integrated` @ `418cc9e`)**: Verified 110/110 integrated tests (`backend/tests` + `engines/tests`) and 5/5 live `CHIEFCoordinator(EngineAdapter())` scenarios without test doubles.
+- **Verification & Test Evidence**:
+  - `py -3.13 -m ruff check engines backend/app/engine_adapters`: exit 0 (`All checks passed!`).
+  - `py -3.13 -m mypy engines/tts_engines backend/app/engine_adapters`: exit 0 (`Success: no issues found in 10 source files`).
+  - `py -3.13 -m pytest engines/tests/ -v`: exit 0 (`52 passed in 3.21s`).
+  - `py -3.13 scripts/validate_foundation.py`: exit 0 (`33 files, 9 JSON schemas, 8 API fixtures verified`).
+  - `py -3.13 -m compileall -q engines backend/app/engine_adapters`: exit 0.
+  - Integrated RC (`418cc9e` + `dev/engines`): `110 passed in 6.79s` + `ALL_5_INTEGRATED_ACCEPTANCE_PASSED`.

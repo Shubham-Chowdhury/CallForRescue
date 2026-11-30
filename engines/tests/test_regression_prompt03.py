@@ -18,12 +18,11 @@ Covers:
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
-import pytest
+from datetime import UTC, datetime
 
+import pytest
 from tts_contracts import (
     DataProvenance,
-    EngineCalculationReceipt,
     GeoPoint,
     HazardFeedSnapshot,
     HazardImpactResult,
@@ -34,14 +33,13 @@ from tts_contracts import (
     RouteAssessment,
     ScenarioDataset,
     ScenarioMetadata,
-    ShelterAllocation,
     ShelterFacility,
     ZoneHazardSignal,
 )
 from tts_engines.hazard_engine import DeterministicHazardEngine
 from tts_engines.routing_engine import DeterministicRoutingEngine
 from tts_engines.shelter_engine import DeterministicShelterEngine
-from tts_engines.tts_engine import DeterministicTTSEngine
+
 from backend.app.engine_adapters.adapter import EngineAdapter
 from engines.tests.test_benchmarks import (
     evaluate_allocation_plan,
@@ -282,7 +280,7 @@ def test_shelter_reachable_but_evacuation_exceeds_hazard_arrival(base_zones, bas
         data_provenance=DataProvenance.HISTORICAL_REPLAY,
         is_simulated=True,
         provenance_label="Synthetic Test",
-        generated_at=datetime.now(timezone.utc),
+        generated_at=datetime.now(UTC),
         zone_signals=[
             ZoneHazardSignal(
                 zone_id="Z1",
@@ -555,7 +553,7 @@ def test_benchmark_suite(base_zones, base_shelters):
         data_provenance=DataProvenance.HISTORICAL_REPLAY,
         is_simulated=True,
         provenance_label="Synthetic Benchmark",
-        generated_at=datetime.now(timezone.utc),
+        generated_at=datetime.now(UTC),
         zone_signals=[
             ZoneHazardSignal(
                 zone_id="Z1",
@@ -574,8 +572,8 @@ def test_benchmark_suite(base_zones, base_shelters):
     # R1 closes early at T=8 min (departure at 10 min, so baseline route gets blocked by closure)
     closures = {"R1": 8.0}
 
-    base_routes, base_allocs, base_lat = run_conventional_baseline(base_zones, roads, base_shelters, snap, closures)
-    v3_routes, v3_allocs, v3_lat = run_time_to_safety_v3(base_zones, roads, base_shelters, snap, closures)
+    base_routes, base_allocs, _base_lat = run_conventional_baseline(base_zones, roads, base_shelters, snap, closures)
+    v3_routes, v3_allocs, _v3_lat = run_time_to_safety_v3(base_zones, roads, base_shelters, snap, closures)
 
     base_metrics = evaluate_allocation_plan(base_zones, roads, base_shelters, base_routes, base_allocs, snap, closures)
     v3_metrics = evaluate_allocation_plan(base_zones, roads, base_shelters, v3_routes, v3_allocs, snap, closures)

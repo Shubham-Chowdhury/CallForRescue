@@ -44,6 +44,22 @@
 
 ## Session Updates
 
+### 2026-11-30 — Prompt 06: Final Computational Acceptance and Release Handoff
+1. **Corrected Benchmark Scenario & Independent Evaluator (`ENG-401`)**:
+   - Replaced non-existent `SEG-COAST-01` with actual scenario segment `SEG-DIRECT-ESCAPE-4` in `coastal-cyclone-hist-01.json` and added `validate_closure_schedule()`.
+   - Upgraded `evaluate_allocation_plan()` to independently verify route origin, segment connectivity, road direction, destination node, road status, congestion-adjusted traversal, closure deadlines, hazard arrival deadlines, shelter capacities, and per-zone population conservation.
+   - Exported actual measured benchmark results to `data/benchmark_results.json` for `coastal-cyclone-hist-01` (V3.0: 10,700/10,700 feasible, 0 violations, 1.782ms initial / 0.569ms replanning vs Baseline: 4,500 feasible, 6,200 road closure violations) and `flash-flood-sim-02` (5,200 feasible, 3,100 unresolved isolated island, 0 violations).
+2. **Final Mathematical Edge Cases (`ENG-105`)**:
+   - `UNKNOWN_HAZARD` / `UNKNOWN` hazard impacts are explicitly rejected even with non-zero arrival times.
+   - Empty shelter list (`shelters=[]`) preserves full unresolved population with `shelter_id="NONE"` instead of returning `[]`.
+   - Verified cross-process determinism across separate Python subprocesses with distinct `PYTHONHASHSEED`.
+3. **Quality Checks & Integrated Acceptance**:
+   - `ruff check engines backend/app/engine_adapters`: exit 0 (0 errors).
+   - `mypy engines/tts_engines backend/app/engine_adapters`: exit 0 (0 issues in 10 source files).
+   - `pytest engines/tests/ -v`: 52 passed in 3.21s.
+   - `validate_foundation.py` & `compileall`: exit 0.
+   - Verified integrated against `rc/v3.0-integrated` (`418cc9e`): 110/110 tests passed + live `CHIEFCoordinator(EngineAdapter())` acceptance across feasible evacuation, dynamic closure, insufficient capacity, disconnected island, and `SafetyVerifier` rejection.
+
 ### 2026-11-30 — Prompt 05: Release Candidate Hardening & Final Mathematical Verification
 1. **Eliminate Missing-Hazard Bypass (`ENG-105`)**:
    - `DeterministicShelterEngine.allocate_shelters()` strictly fails closed (0 allocated, 100% unresolved overflow) when `hazard_impacts` is `None`, empty, or missing per-zone impact results. Standalone diagnostic allocation without verified hazard deadlines is prohibited from publishing positive allocations.

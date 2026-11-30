@@ -9,10 +9,9 @@ Notice:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import hashlib
 import json
-from typing import Any
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 from tts_contracts import (
@@ -155,7 +154,7 @@ class DeterministicLivestockEngine:
             "allocations": [a.model_dump() for a in allocations],
         }
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return EngineCalculationReceipt(
             engine_run_id=f"exp-livestock-{digest[:12]}",
             engine_id=EngineId.SHELTER_ENGINE,

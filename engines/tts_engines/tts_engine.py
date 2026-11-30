@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from tts_contracts import (
     EngineCalculationReceipt,
@@ -48,11 +48,12 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
                 routes_by_zone_and_shelter[key] = r
             else:
                 existing = routes_by_zone_and_shelter[key]
-                if not existing.is_available and r.is_available:
+                if not existing.is_available and r.is_available or (
+                    existing.is_available
+                    and r.is_available
+                    and r.estimated_transit_minutes < existing.estimated_transit_minutes
+                ):
                     routes_by_zone_and_shelter[key] = r
-                elif existing.is_available and r.is_available:
-                    if r.estimated_transit_minutes < existing.estimated_transit_minutes:
-                        routes_by_zone_and_shelter[key] = r
 
         routes_by_zone: dict[str, list[RouteAssessment]] = {}
         for r in routes:
@@ -71,41 +72,38 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
         canonical_input = {
             "solver": "tts_engine_v3_aligned",
             "buffer": buffer_min,
-            "zones": sorted([{"id": z.zone_id, "mob": z.baseline_mobilization_minutes, "clr": z.baseline_clearance_minutes} for z in zones], key=lambda x: x["id"]),
-            "impacts": sorted(
-                [
-                    {
-                        "zone_id": h.zone_id,
-                        "time_to_impact": h.time_to_impact_minutes,
-                        "severity": h.hazard_severity_index,
-                        "calc_ref": h.calculation_ref,
-                    }
-                    for h in hazard_impacts
-                ],
-                key=lambda x: x["zone_id"],
-            ),
-            "routes": sorted(
-                [
-                    {
-                        "route_id": r.route_id,
-                        "zone_id": r.zone_id,
-                        "dest": r.destination_shelter_id,
-                        "is_available": r.is_available,
-                        "transit": r.estimated_transit_minutes,
-                    }
-                    for r in routes
-                ],
-                key=lambda x: x["route_id"],
-            ),
-            "assigned_shelters": sorted(
-                [{"zone_id": z_id, "shelters": sorted(s_ids)} for z_id, s_ids in assigned_shelters_by_zone.items()],
-                key=lambda x: x["zone_id"],
-            ),
+            "zones": [
+                {"id": z.zone_id, "mob": z.baseline_mobilization_minutes, "clr": z.baseline_clearance_minutes}
+                for z in sorted(zones, key=lambda z: z.zone_id)
+            ],
+            "impacts": [
+                {
+                    "zone_id": h.zone_id,
+                    "time_to_impact": h.time_to_impact_minutes,
+                    "severity": h.hazard_severity_index,
+                    "calc_ref": h.calculation_ref,
+                }
+                for h in sorted(hazard_impacts, key=lambda h: h.zone_id)
+            ],
+            "routes": [
+                {
+                    "route_id": r.route_id,
+                    "zone_id": r.zone_id,
+                    "dest": r.destination_shelter_id,
+                    "is_available": r.is_available,
+                    "transit": r.estimated_transit_minutes,
+                }
+                for r in sorted(routes, key=lambda r: r.route_id)
+            ],
+            "assigned_shelters": [
+                {"zone_id": z_id, "shelters": sorted(s_ids)}
+                for z_id, s_ids in sorted(assigned_shelters_by_zone.items(), key=lambda kv: kv[0])
+            ],
         }
         digest = hashlib.sha256(
             json.dumps(canonical_input, sort_keys=True).encode("utf-8")
         ).hexdigest()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         engine_run_id = f"eng-03-run-{digest[:12]}"
 
         tts_results: list[ZoneTimeToSafetyResult] = []

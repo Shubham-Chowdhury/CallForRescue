@@ -1,6 +1,7 @@
 """Integration tests for EngineAdapter (ENG-105)."""
 
 import json
+from datetime import UTC
 from pathlib import Path
 
 from app.engine_adapters import EngineAdapter, EngineAdapterPort
@@ -28,7 +29,8 @@ def test_engine_adapter_end_to_end_on_coastal_cyclone() -> None:
     dataset = _load_scenario_dataset("historical/coastal-cyclone-hist-01.json")
 
     # Construct snapshot
-    from datetime import datetime, timezone
+    from datetime import datetime
+
     from tts_contracts import DataProvenance, ProviderType, ZoneHazardSignal
 
     snapshot = HazardFeedSnapshot(
@@ -39,7 +41,7 @@ def test_engine_adapter_end_to_end_on_coastal_cyclone() -> None:
         data_provenance=DataProvenance.HISTORICAL_REPLAY,
         is_simulated=True,
         provenance_label="Historical Replay",
-        generated_at=datetime.now(timezone.utc),
+        generated_at=datetime.now(UTC),
         zone_signals=[
             ZoneHazardSignal(
                 zone_id="ZONE-COASTAL-01",
