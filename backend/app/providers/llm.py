@@ -37,8 +37,8 @@ class LLMProviderError(Exception):
 class GeminiLLMProvider:
     """Google Gemini structured-output adapter using google-genai SDK."""
 
-    def __init__(self, model_name: str = "gemini-2.5-flash", api_key: str | None = None) -> None:
-        self._model_name = model_name
+    def __init__(self, model_name: str | None = None, api_key: str | None = None) -> None:
+        self._model_name = model_name or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         self._api_key = api_key or os.getenv("GEMINI_API_KEY")
 
     @property
