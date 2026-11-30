@@ -1,0 +1,91 @@
+{
+  "metadata": {
+    "scenario_id": "flash-flood-sim-02",
+    "title": "Rapid Flash Flood Inundation \u2014 Brahmaputra Sector 4",
+    "hazard_type": "flash_flood",
+    "region_name": "Brahmaputra Sector 4",
+    "provider_type": "synthetic_simulation",
+    "data_provenance": "simulated",
+    "is_simulated": true,
+    "provenance_label": "Synthetic Simulation (Hydrological Stress Model)",
+    "summary": "High-intensity upstream cloudburst simulation causing embankment breaches and bridge washouts."
+  },
+  "zones": [
+    {
+      "zone_id": "ZONE-NORTH-SECTOR-A",
+      "name": "Upper Floodplain Colony",
+      "centroid": {
+        "lat": 26.18,
+        "lon": 91.73
+      },
+      "total_population": 5200,
+      "vulnerable_population": 1200,
+      "critical_facilities": [
+        "District General Hospital",
+        "Water Filtration Station #1"
+      ],
+      "baseline_mobilization_minutes": 20.0,
+      "baseline_clearance_minutes": 30.0
+    },
+    {
+      "zone_id": "ZONE-SOUTH-ISLAND-B",
+      "name": "Low Island Settlement",
+      "centroid": {
+        "lat": 26.14,
+        "lon": 91.76
+      },
+      "total_population": 3100,
+      "vulnerable_population": 950,
+      "critical_facilities": [
+        "Primary School Shelter Support"
+      ],
+      "baseline_mobilization_minutes": 35.0,
+      "baseline_clearance_minutes": 40.0
+    }
+  ],
+  "road_segments": [
+    {
+      "segment_id": "SEG-EMBANKMENT-ACCESS-1",
+      "from_node": "ZONE-NORTH-SECTOR-A",
+      "to_node": "NODE-JCT-CENTRAL",
+      "distance_km": 6.5,
+      "base_travel_minutes": 14.0,
+      "capacity_vehicles_per_hour": 1100,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-ISLAND-BRIDGE-2",
+      "from_node": "ZONE-SOUTH-ISLAND-B",
+      "to_node": "NODE-JCT-CENTRAL",
+      "distance_km": 4.8,
+      "base_travel_minutes": 12.0,
+      "capacity_vehicles_per_hour": 600,
+      "status": "FLOODED"
+    },
+    {
+      "segment_id": "SEG-HIGHWAY-ESCAPE-3",
+      "from_node": "NODE-JCT-CENTRAL",
+      "to_node": "NODE-SHELTER-NORTH",
+      "distance_km": 12.0,
+      "base_travel_minutes": 20.0,
+      "capacity_vehicles_per_hour": 2000,
+      "status": "OPEN"
+    }
+  ],
+  "shelters": [
+    {
+      "shelter_id": "SHLT-STADIUM-CAMPUS-01",
+      "name": "Guwahati Indoor Sports Stadium Complex",
+      "node_id": "NODE-SHELTER-NORTH",
+      "location": {
+        "lat": 26.22,
+        "lon": 91.8
+      },
+      "total_capacity": 15000,
+      "occupied_capacity": 3000,
+      "available_capacity": 12000,
+      "has_medical_support": true,
+      "has_backup_power": true
+    }
+  ]
+}

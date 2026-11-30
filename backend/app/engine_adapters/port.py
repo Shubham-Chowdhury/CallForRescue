@@ -40,8 +40,9 @@ class EngineAdapterPort(Protocol):
         hazard_impacts: list[HazardImpactResult],
         routes: list[RouteAssessment],
         safety_buffer_minutes: float = 10.0,
+        shelter_allocations: list[ShelterAllocation] | None = None,
     ) -> tuple[list[ZoneTimeToSafetyResult], EngineCalculationReceipt]:
-        """Execute ENG-03 deterministically."""
+        """Execute ENG-03 deterministically with optional assigned-shelter alignment."""
 
     def run_shelter_engine(
         self,

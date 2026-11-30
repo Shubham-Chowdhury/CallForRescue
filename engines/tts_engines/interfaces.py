@@ -40,6 +40,7 @@ class RoutingEngineProtocol(Protocol):
         road_segments: list[RoadSegment],
         shelters: list[ShelterFacility],
         blocked_segment_ids: list[str],
+        segment_closure_times: dict[str, float] | None = None,
     ) -> tuple[list[RouteAssessment], EngineCalculationReceipt]:
         """Compute primary and fallback routes avoiding blocked segments."""
 
@@ -54,6 +55,7 @@ class TimeToSafetyEngineProtocol(Protocol):
         hazard_impacts: list[HazardImpactResult],
         routes: list[RouteAssessment],
         safety_buffer_minutes: float = 10.0,
+        shelter_allocations: list[ShelterAllocation] | None = None,
     ) -> tuple[list[ZoneTimeToSafetyResult], EngineCalculationReceipt]:
         """Compute mobilization + clearance + transit + buffer and margin classification."""
 
