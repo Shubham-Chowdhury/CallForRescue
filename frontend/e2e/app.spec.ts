@@ -272,7 +272,8 @@ test.describe("Time-to-Safety V3.0 E2E & Offline PWA Verification", () => {
     await expect(
       page.getByText("SCENARIO-CONSISTENT TOPOLOGY (coastal-cyclone-hist-01")
     ).toBeVisible();
-    await expect(page.getByText("unmapped junction (NODE-JCT-1)").first()).toBeVisible();
+    await expect(page.getByText("NODE-JCT-1").first()).toBeVisible();
+    await expect(page.getByText("SYNTHETIC_GEOSPATIAL_TOPOLOGY").first()).toBeVisible();
     await expect(page.getByText("SHLT-NORTH-01")).toHaveCount(0);
 
     await page.screenshot({

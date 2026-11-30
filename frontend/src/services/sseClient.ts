@@ -1,4 +1,4 @@
-import type { AgentRoleId } from "../types/contracts";
+import type { AgentRoleId, OperationalEventRecord } from "../types/contracts";
 
 export type CoordinatorExecutionState =
   | "PENDING"
@@ -442,5 +442,151 @@ export class ChiefSseSubscriber {
     if (!this.completedReceived) {
       this.callbacks.onIntegrityChange?.("DISCONNECTED");
     }
+  }
+}
+
+const OPERATIONAL_EVENT_TYPES = [
+  "scenario.executed",
+  "chief.plan_proposed",
+  "safety.verdict",
+  "plan.approved",
+  "plan.rejected",
+  "plan.invalidated",
+  "world_state.advanced",
+  "field_report.submitted",
+  "field_report.verified",
+  "field_report.rejected",
+] as const;
+
+export interface OperationalEventStreamCallbacks {
+  onEvent: (event: OperationalEventRecord) => void;
+  onInvalidationDetected?: (event: OperationalEventRecord) => void;
+  onStreamModeChange?: (mode: "persisted_replay" | "live_stream" | "disconnected") => void;
+}
+
+export function validateOperationalEventRecord(
+  raw: unknown
+): OperationalEventRecord | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Partial<OperationalEventRecord>;
+  if (
+    typeof r.seq !== "number" ||
+    !Number.isInteger(r.seq) ||
+    typeof r.event_id !== "string" ||
+    typeof r.scenario_id !== "string" ||
+    typeof r.event_type !== "string" ||
+    typeof r.actor_id !== "string" ||
+    typeof r.created_at !== "string" ||
+    typeof r.payload !== "object" ||
+    r.payload === null
+  ) {
+    return null;
+  }
+  return {
+    seq: r.seq,
+    event_id: r.event_id,
+    scenario_id: r.scenario_id,
+    event_type: r.event_type,
+    actor_id: r.actor_id,
+    plan_id: typeof r.plan_id === "string" ? r.plan_id : null,
+    execution_id: typeof r.execution_id === "string" ? r.execution_id : null,
+    stream_mode:
+      typeof r.stream_mode === "string" ? r.stream_mode : "persisted_replay",
+    payload: r.payload,
+    created_at: r.created_at,
+  };
+}
+
+/**
+ * Persisted operational event SSE subscriber (`/api/v1/events/stream`).
+ * Supports `after_seq` / `Last-Event-ID` cursors, `event_id` deduplication,
+ * and distinguishes persisted database replay from active execution streams.
+ */
+export class OperationalEventStreamSubscriber {
+  private readonly baseUrl: string;
+  private readonly callbacks: OperationalEventStreamCallbacks;
+  private readonly seenIds = new Set<string>();
+  private lastSeq = 0;
+  private source: EventSource | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private closed = false;
+
+  constructor(
+    baseUrl: string,
+    initialAfterSeq = 0,
+    callbacks: OperationalEventStreamCallbacks
+  ) {
+    this.baseUrl = baseUrl;
+    this.lastSeq = Math.max(0, initialAfterSeq);
+    this.callbacks = callbacks;
+  }
+
+  private buildUrl(): string {
+    const sep = this.baseUrl.includes("?") ? "&" : "?";
+    return `${this.baseUrl}${sep}after_seq=${this.lastSeq}`;
+  }
+
+  connect(): void {
+    if (typeof EventSource === "undefined" || this.closed) {
+      this.callbacks.onStreamModeChange?.("disconnected");
+      return;
+    }
+    this.source = new EventSource(this.buildUrl());
+    this.callbacks.onStreamModeChange?.("persisted_replay");
+
+    const handleFrame = (msg: MessageEvent<string>) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(msg.data);
+      } catch {
+        return;
+      }
+      const evt = validateOperationalEventRecord(parsed);
+      if (!evt || this.seenIds.has(evt.event_id)) {
+        return;
+      }
+      this.seenIds.add(evt.event_id);
+      if (evt.seq > this.lastSeq) {
+        this.lastSeq = evt.seq;
+      }
+      this.callbacks.onEvent(evt);
+      if (
+        evt.event_type === "plan.invalidated" ||
+        evt.event_type === "world_state.advanced"
+      ) {
+        this.callbacks.onInvalidationDetected?.(evt);
+      }
+    };
+
+    this.source.onmessage = handleFrame;
+    for (const evtType of OPERATIONAL_EVENT_TYPES) {
+      this.source.addEventListener(evtType, (ev) =>
+        handleFrame(ev as MessageEvent<string>)
+      );
+    }
+
+    // Backend `/events/stream` closes after flushing persisted replay cursor;
+    // reconnect calmly on a 4s poll cadence while online & subscribed.
+    this.source.onerror = () => {
+      this.source?.close();
+      this.source = null;
+      if (this.closed) return;
+      this.reconnectTimer = setTimeout(() => {
+        if (!this.closed) {
+          this.connect();
+        }
+      }, 4000);
+    };
+  }
+
+  disconnect(): void {
+    this.closed = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.source?.close();
+    this.source = null;
+    this.callbacks.onStreamModeChange?.("disconnected");
   }
 }

@@ -192,9 +192,31 @@ export class FixtureMockApiClient implements TimeToSafetyApiClient {
     this.runCounter += 1;
     const planId = `PLAN-MOCK-${String(this.runCounter).padStart(3, "0")}`;
 
-    let adjustedZoneTts = template.zone_tts_results;
-    if (!shouldBlock && severity > 1.05) {
-      adjustedZoneTts = template.zone_tts_results.map((zone) => {
+    const adjustedZoneTts = template.zone_tts_results.map((zone) => {
+      if (
+        shouldBlock ||
+        zone.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
+        zone.recommended_route_id === null
+      ) {
+        const prep = Number(
+          (
+            zone.mobilization_minutes +
+            zone.clearance_minutes +
+            zone.safety_buffer_minutes
+          ).toFixed(1)
+        );
+        return {
+          ...zone,
+          transit_minutes: null,
+          time_to_safety_minutes: null,
+          safety_margin_minutes: null,
+          evacuation_feasible: false,
+          preparation_estimate_minutes: prep,
+          recommended_route_id: null,
+          evacuation_status: "SHELTER_IN_PLACE_REQUIRED" as const,
+        };
+      }
+      if (!shouldBlock && severity > 1.05) {
         if (zone.safety_margin_minutes === null) {
           return zone;
         }
@@ -204,15 +226,22 @@ export class FixtureMockApiClient implements TimeToSafetyApiClient {
         return {
           ...zone,
           safety_margin_minutes: margin,
+          evacuation_feasible: true,
           evacuation_status:
-            margin < 0
-              ? "CRITICAL_DEFICIT"
-              : margin < 15
-              ? "TIGHT_MARGIN"
-              : "SAFE_MARGIN",
+            margin < -15
+              ? ("SHELTER_IN_PLACE_REQUIRED" as const)
+              : margin < 0
+                ? ("CRITICAL_DEFICIT" as const)
+                : margin < 15
+                  ? ("TIGHT_MARGIN" as const)
+                  : ("SAFE_MARGIN" as const),
         };
-      });
-    }
+      }
+      return {
+        ...zone,
+        evacuation_feasible: true,
+      };
+    });
 
     const plan: EvacuationPlanResponse = {
       ...template,

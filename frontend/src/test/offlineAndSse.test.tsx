@@ -310,11 +310,13 @@ describe("Step 3 & Step 4: Household Guidance Safety & Version-Bound Comms", () 
           zone_id: "ZONE-COASTAL-01",
           mobilization_minutes: 25,
           clearance_minutes: 35,
-          transit_minutes: 0,
+          transit_minutes: null,
           safety_buffer_minutes: 5,
-          time_to_safety_minutes: 65,
+          time_to_safety_minutes: null,
           time_to_impact_minutes: 150,
-          safety_margin_minutes: 85,
+          safety_margin_minutes: null,
+          evacuation_feasible: false,
+          preparation_estimate_minutes: 65,
           evacuation_status: "SHELTER_IN_PLACE_REQUIRED",
           recommended_route_id: null,
           calculation_ref: "eng-03-run-coastal",
@@ -333,7 +335,7 @@ describe("Step 3 & Step 4: Household Guidance Safety & Version-Bound Comms", () 
       now: new Date("2026-11-30T07:30:00Z"),
     });
     expect(res.status).toBe("UNAVAILABLE");
-    expect(res.reason).toContain("no viable evacuation route");
+    expect(res.reason).toContain("no feasible evacuation route");
     expect(res.reason).not.toContain("negative margin");
   });
 

@@ -1,4 +1,5 @@
 import type {
+  DivisionAssessment,
   RouteAssessment,
   ShelterAllocation,
   ZoneTimeToSafetyResult,
@@ -7,30 +8,51 @@ import type {
 export interface ZoneTimingSemantics {
   isInfeasible: boolean;
   hasViableRoute: boolean;
+  isTimingAvailable: boolean;
   preparationMinutes: number;
   transitLabel: string;
+  totalTtsLabel: string;
   marginDisplayLabel: string;
-  marginDetailText: string;
   infeasibilityReason: string | null;
 }
 
 /**
- * Classifies deterministic ENG-03 / ENG-02 / ENG-04 zone timing without
- * conflating unavailable transit (`0.0m`) or preparation-only time differences
- * with feasible evacuation margins (`C1`).
+ * Safely formats nullable numeric durations without calling `.toFixed()` on `null`.
+ */
+export function formatNullableMinutes(
+  value: number | null | undefined,
+  options: { digits?: number; signed?: boolean; fallback?: string } = {}
+): string {
+  const { digits = 1, signed = false, fallback = "Unavailable" } = options;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return fallback;
+  }
+  const prefix = signed && value >= 0 ? "+" : "";
+  return `${prefix}${value.toFixed(digits)} min`;
+}
+
+/**
+ * Consumes canonical `ZoneTimeToSafetyResult` (`C10`) along with evidence from
+ * `ENG-02` routes, `ENG-04` allocations, and `DIV-02` warnings without ever
+ * substituting `null` transit with `0` or independently recomputing margins.
  */
 export function evaluateZoneTimingSemantics(
   zone: ZoneTimeToSafetyResult,
   routes: RouteAssessment[] = [],
-  allocations: ShelterAllocation[] = []
+  allocations: ShelterAllocation[] = [],
+  divisionAssessments: DivisionAssessment[] = []
 ): ZoneTimingSemantics {
-  const preparationMinutes = Number(
-    (
-      zone.mobilization_minutes +
-      zone.clearance_minutes +
-      zone.safety_buffer_minutes
-    ).toFixed(1)
-  );
+  const preparationMinutes =
+    typeof zone.preparation_estimate_minutes === "number" &&
+    Number.isFinite(zone.preparation_estimate_minutes)
+      ? Number(zone.preparation_estimate_minutes.toFixed(1))
+      : Number(
+          (
+            zone.mobilization_minutes +
+            zone.clearance_minutes +
+            zone.safety_buffer_minutes
+          ).toFixed(1)
+        );
 
   const recommendedRoute =
     zone.recommended_route_id !== null
@@ -45,15 +67,23 @@ export function evaluateZoneTimingSemantics(
     (recommendedRoute === null ||
       (recommendedRoute.is_available && recommendedRoute.blocked_segments.length === 0));
 
+  const isTimingAvailable =
+    hasViableRoute &&
+    zone.evacuation_feasible !== false &&
+    zone.transit_minutes !== null &&
+    zone.time_to_safety_minutes !== null &&
+    zone.safety_margin_minutes !== null;
+
   const isInfeasible =
     zone.evacuation_feasible === false ||
+    !isTimingAvailable ||
     !hasViableRoute ||
     zone.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
-    zone.safety_margin_minutes === null ||
-    zone.safety_margin_minutes < 0;
+    (zone.safety_margin_minutes !== null && zone.safety_margin_minutes < 0);
 
   let infeasibilityReason: string | null = null;
   if (isInfeasible) {
+    const evidenceParts: string[] = [];
     const zoneRoutes = routes.filter((r) => r.zone_id === zone.zone_id);
     const blockedSegs = Array.from(
       new Set(zoneRoutes.flatMap((r) => r.blocked_segments))
@@ -68,56 +98,67 @@ export function evaluateZoneTimingSemantics(
       0
     );
 
-    if (!hasViableRoute) {
-      if (blockedSegs.length > 0) {
-        infeasibilityReason = `No viable evacuation route before road closure or hazard onset (blocked/closed: ${blockedSegs.join(", ")}). Shelter-in-place required.`;
-      } else if (zoneRoutes.length > 0 && zoneRoutes.every((r) => !r.is_available)) {
-        infeasibilityReason =
-          "All candidate evacuation corridors close or flood before transit can complete. Shelter-in-place required.";
-      } else if (overflow > 0 && assigned === 0) {
-        infeasibilityReason = `No reachable shelter capacity available (${overflow.toLocaleString()} residents unassigned).`;
-      } else {
-        infeasibilityReason =
-          "No verified available route is assigned for this zone; route transit cannot complete safely.";
-      }
-    } else if (zone.safety_margin_minutes !== null && zone.safety_margin_minutes < 0) {
-      const ttsText =
-        zone.time_to_safety_minutes !== null
-          ? `${zone.time_to_safety_minutes.toFixed(1)}m`
-          : "N/A";
-      infeasibilityReason = `Negative evacuation margin (${zone.safety_margin_minutes.toFixed(1)} min): full evacuation duration (${ttsText}) exceeds hazard lead time (${zone.time_to_impact_minutes.toFixed(1)}m).`;
+    const div2Warnings = divisionAssessments
+      .filter((d) => d.division_id === "DIV-02")
+      .flatMap((d) => d.warnings)
+      .filter((w) => w.includes(zone.zone_id));
+
+    if (blockedSegs.length > 0) {
+      evidenceParts.push(`Blocked/closed segments: ${blockedSegs.join(", ")}`);
     }
+    if (overflow > 0 && assigned === 0) {
+      evidenceParts.push(
+        `No reachable shelter capacity (${overflow.toLocaleString()} residents unassigned)`
+      );
+    } else if (overflow > 0) {
+      evidenceParts.push(
+        `Partial shelter capacity deficit (${overflow.toLocaleString()} unassigned)`
+      );
+    }
+    if (zoneRoutes.length > 0 && zoneRoutes.every((r) => !r.is_available)) {
+      evidenceParts.push("All candidate routes are closed or miss closure/hazard deadlines");
+    }
+    if (
+      zone.safety_margin_minutes !== null &&
+      zone.safety_margin_minutes < 0
+    ) {
+      evidenceParts.push(
+        `Negative safety margin (${zone.safety_margin_minutes.toFixed(1)} min)`
+      );
+    }
+    if (div2Warnings.length > 0 && evidenceParts.length === 0) {
+      evidenceParts.push(div2Warnings.join("; "));
+    }
+
+    infeasibilityReason =
+      evidenceParts.length > 0
+        ? `${evidenceParts.join(". ")}. Shelter-in-place guidance applies.`
+        : "Evacuation timing or feasible corridor is unavailable; transit and margin omitted.";
   }
 
   const transitLabel =
     hasViableRoute && zone.transit_minutes !== null
       ? `${zone.transit_minutes.toFixed(1)} min`
-      : "Unavailable (no viable route)";
+      : "Unavailable (no feasible route)";
 
-  const signedMargin =
-    zone.safety_margin_minutes !== null
-      ? `${zone.safety_margin_minutes >= 0 ? "+" : ""}${zone.safety_margin_minutes.toFixed(1)} min`
-      : "Unavailable";
+  const totalTtsLabel =
+    isTimingAvailable && zone.time_to_safety_minutes !== null
+      ? `${zone.time_to_safety_minutes.toFixed(1)} min`
+      : `Unavailable (prep estimate ${preparationMinutes.toFixed(1)} min only)`;
 
   const marginDisplayLabel =
-    !hasViableRoute || zone.safety_margin_minutes === null
-      ? "INFEASIBLE (Transit N/A)"
-      : signedMargin;
-
-  const marginDetailText =
-    !hasViableRoute ||
-    zone.time_to_safety_minutes === null ||
-    zone.transit_minutes === null
-      ? `Prep baseline ${preparationMinutes.toFixed(1)}m (mob ${zone.mobilization_minutes.toFixed(1)} + clr ${zone.clearance_minutes.toFixed(1)} + buf ${zone.safety_buffer_minutes.toFixed(1)}); route transit, T_safety, and evacuation margin unavailable.`
-      : `T_safety ${zone.time_to_safety_minutes.toFixed(1)}m = prep ${preparationMinutes.toFixed(1)}m (mob ${zone.mobilization_minutes.toFixed(1)} + clr ${zone.clearance_minutes.toFixed(1)} + buf ${zone.safety_buffer_minutes.toFixed(1)}) + transit ${zone.transit_minutes.toFixed(1)}m vs T_impact ${zone.time_to_impact_minutes.toFixed(1)}m.`;
+    isTimingAvailable && zone.safety_margin_minutes !== null
+      ? `${zone.safety_margin_minutes >= 0 ? "+" : ""}${zone.safety_margin_minutes.toFixed(1)} min`
+      : "Unavailable (Infeasible)";
 
   return {
     isInfeasible,
     hasViableRoute,
+    isTimingAvailable,
     preparationMinutes,
     transitLabel,
+    totalTtsLabel,
     marginDisplayLabel,
-    marginDetailText,
     infeasibilityReason,
   };
 }

@@ -8,10 +8,12 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ZoneStatusBadge } from "../../components/StatusBadge";
 import {
   getScenarioTopology,
+  resolveRoutePolyline,
+  type ScenarioNodeCoordinate,
   type ScenarioRoadSegmentEdge,
   type ScenarioShelterNode,
 } from "../../fixtures/scenarioTopologies";
@@ -64,6 +66,7 @@ const ALL_LAYERS_ON: Record<MapLayerId, boolean> = {
 type SelectedFeature =
   | { kind: "shelter"; shelter: ShelterDirectoryEntry }
   | { kind: "scenario_shelter"; shelter: ScenarioShelterNode }
+  | { kind: "scenario_junction"; node: ScenarioNodeCoordinate }
   | { kind: "household"; household: HouseholdRegistryEntry }
   | { kind: "infra"; infra: CriticalInfrastructureMarker }
   | { kind: "zone"; zoneId: string }
@@ -159,6 +162,8 @@ export function OperationalMap({
       (activePlan?.zone_tts_results ?? [])
         .filter(
           (z) =>
+            z.evacuation_feasible !== false &&
+            z.safety_margin_minutes !== null &&
             z.evacuation_status !== "SHELTER_IN_PLACE_REQUIRED" &&
             z.safety_margin_minutes !== null &&
             z.safety_margin_minutes >= 0 &&
@@ -173,12 +178,27 @@ export function OperationalMap({
   const maxTimelineMinute = useMemo(() => {
     const horizons = [
       ...(activePlan?.hazard_impacts.map((h) => h.time_to_impact_minutes) ?? []),
+      ...(scenarioTopology?.hazard_timeline.map(
+        (h) => h.projected_arrival_minutes
+      ) ?? []),
       ...dataset.flood_risks.map((f) => f.onset_minute),
       120,
     ];
     const maxVal = Math.max(...horizons);
     return Math.max(120, Math.ceil(maxVal / 30) * 30);
-  }, [activePlan, dataset.flood_risks]);
+  }, [activePlan, scenarioTopology, dataset.flood_risks]);
+
+  useEffect(() => {
+    if (!activePlan || activePlan.hazard_impacts.length === 0) return;
+    const minArrival = Math.min(
+      ...activePlan.hazard_impacts.map((h) => h.time_to_impact_minutes)
+    );
+    const suggestedHorizon = Math.min(
+      maxTimelineMinute,
+      Math.max(60, Math.ceil(minArrival / 15) * 15)
+    );
+    setTimelineMinute(suggestedHorizon);
+  }, [activePlan, maxTimelineMinute]);
 
   const activeFloods = useMemo(
     () =>
@@ -222,10 +242,29 @@ export function OperationalMap({
           }))
         : [],
     };
+    const junctionsGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: visibleLayers.road_network
+        ? scenarioTopology.nodes
+            .filter((n) => n.node_type === "junction")
+            .map((j) => ({
+              type: "Feature",
+              geometry: {
+                type: "Point",
+                coordinates: [j.location.lon, j.location.lat],
+              },
+              properties: {
+                id: j.node_id,
+                highlighted:
+                  normalizedQuery.length > 0 &&
+                  j.node_id.toLowerCase().includes(normalizedQuery),
+              },
+            }))
+        : [],
+    };
     const roadsGeoJson: GeoJsonFeatureCollection = {
       type: "FeatureCollection",
       features: scenarioTopology.road_segments
-        .filter((s) => s.exact_coordinates !== null)
         .filter((s) => {
           const isBlocked =
             s.status === "CLOSED" ||
@@ -238,6 +277,7 @@ export function OperationalMap({
           geometry: { type: "LineString", coordinates: s.exact_coordinates },
           properties: {
             id: s.segment_id,
+            congested: s.status === "CONGESTED",
             blocked:
               s.status === "CLOSED" ||
               s.status === "FLOODED" ||
@@ -252,16 +292,18 @@ export function OperationalMap({
           const isPrimary = recommendedRouteIds.has(r.route_id);
           if (isPrimary && !visibleLayers.primary_routes) return null;
           if (!isPrimary && !visibleLayers.fallback_routes) return null;
-          const z = scenarioTopology.zones.find((item) => item.zone_id === r.zone_id);
-          const s = scenarioTopology.shelters.find(
-            (item) => item.shelter_id === r.destination_shelter_id
+          const coordinates = resolveRoutePolyline(
+            scenarioTopology,
+            r.segment_ids,
+            r.zone_id,
+            r.destination_shelter_id
           );
-          if (!z || !s) return null;
+          if (coordinates.length < 2) return null;
           return {
             type: "Feature" as const,
             geometry: {
               type: "LineString" as const,
-              coordinates: [z.centroid, s.coordinates],
+              coordinates,
             },
             properties: {
               id: r.route_id,
@@ -272,21 +314,34 @@ export function OperationalMap({
         })
         .filter((f): f is NonNullable<typeof f> => Boolean(f)),
     };
+    const liveHorizons = (activePlan?.hazard_impacts ?? []).map((h) => {
+      const spec = scenarioTopology.hazard_timeline.find(
+        (ht) => ht.zone_id === h.zone_id
+      );
+      return {
+        zone_id: h.zone_id,
+        projected_arrival_minutes: h.time_to_impact_minutes,
+        severity: h.impact_level.toUpperCase(),
+        coordinates: spec
+          ? [spec.center.lon, spec.center.lat]
+          : scenarioTopology.zones.find((z) => z.zone_id === h.zone_id)?.centroid,
+      };
+    });
     const hazardsGeoJson: GeoJsonFeatureCollection = {
       type: "FeatureCollection",
       features: visibleLayers.flood_risks
-        ? (activePlan?.hazard_impacts ?? [])
-            .filter((h) => h.time_to_impact_minutes <= timelineMinute)
-            .map((h) => {
-              const z = scenarioTopology.zones.find((item) => item.zone_id === h.zone_id);
-              if (!z) return null;
-              return {
-                type: "Feature" as const,
-                geometry: { type: "Point" as const, coordinates: z.centroid },
-                properties: { id: h.zone_id, severity: h.impact_level.toUpperCase() },
-              };
-            })
-            .filter((f): f is NonNullable<typeof f> => Boolean(f))
+        ? liveHorizons
+            .filter((h) => h.projected_arrival_minutes <= timelineMinute && h.coordinates)
+            .map((h) => ({
+              type: "Feature" as const,
+              geometry: { type: "Point" as const, coordinates: h.coordinates! },
+              properties: {
+                id: h.zone_id,
+                severity: h.severity,
+                visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON",
+                validated_inundation_model: false,
+              },
+            }))
         : [],
     };
     const sheltersGeoJson: GeoJsonFeatureCollection = {
@@ -309,6 +364,7 @@ export function OperationalMap({
     return {
       bounds: scenarioTopology.bounds,
       zonesGeoJson,
+      junctionsGeoJson,
       roadsGeoJson,
       routesGeoJson,
       hazardsGeoJson,
@@ -438,9 +494,20 @@ export function OperationalMap({
   }, [dataset, visibleLayers, activeFloods, matchingRoutes, normalizedQuery]);
 
   const handleMapLibreSelectFeature = useCallback(
-    (kind: "zone" | "shelter" | "road", id: string, blocked?: boolean) => {
+    (
+      kind: "zone" | "shelter" | "road" | "junction",
+      id: string,
+      blocked?: boolean
+    ) => {
       if (kind === "zone") {
         setSelected({ kind: "zone", zoneId: id });
+        return;
+      }
+      if (kind === "junction" && scenarioTopology) {
+        const jct = scenarioTopology.nodes.find((n) => n.node_id === id);
+        if (jct) {
+          setSelected({ kind: "scenario_junction", node: jct });
+        }
         return;
       }
       if (kind === "shelter") {
@@ -590,20 +657,18 @@ export function OperationalMap({
       ) : hasScenarioTopology && scenarioTopology ? (
         <div className="tts-stack">
           <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
-            <strong>Scenario-Consistent Topology Grounding:</strong>{" "}
-            Coordinates for zones and human shelters are loaded strictly from{" "}
-            <span className="mono">{scenarioTopology.scenario_id}</span>{" "}
-            (<span className="mono">{scenarioTopology.region_name}</span>).{" "}
-            {scenarioTopology.unmapped_junctions.length > 0 ? (
-              <span>
-                Intermediate junction(s){" "}
-                <span className="mono">
-                  {scenarioTopology.unmapped_junctions.join(", ")}
-                </span>{" "}
-                lack coordinates in backend data and are intentionally unmapped
-                (never synthesized).
-              </span>
-            ) : null}
+            <strong>Scenario-Consistent Synthetic Topology ({scenarioTopology.data_provenance}):</strong>{" "}
+            All zone, junction (
+            <span className="mono">
+              {scenarioTopology.nodes
+                .filter((n) => n.node_type === "junction")
+                .map((n) => n.node_id)
+                .join(", ")}
+            </span>
+            ), and shelter nodes plus complete LineString road geometries are loaded for{" "}
+            <span className="mono">{scenarioTopology.scenario_id}</span> (
+            <span className="mono">{scenarioTopology.region_name}</span>).{" "}
+            <span>{scenarioTopology.disclaimer}</span>
           </div>
 
           <div
@@ -687,6 +752,7 @@ export function OperationalMap({
                 <MapLibreVectorCanvas
                   bounds={scenarioGeoJson.bounds}
                   zonesGeoJson={scenarioGeoJson.zonesGeoJson}
+                  junctionsGeoJson={scenarioGeoJson.junctionsGeoJson}
                   roadsGeoJson={scenarioGeoJson.roadsGeoJson}
                   routesGeoJson={scenarioGeoJson.routesGeoJson}
                   hazardsGeoJson={scenarioGeoJson.hazardsGeoJson}
@@ -759,31 +825,22 @@ export function OperationalMap({
                     );
                   })}
 
-                  {/* Primary & alternative route paths across mapped endpoints */}
+                  {/* Recommended & alternative route paths stitched through intermediate junctions */}
                   {(activePlan?.route_assessments ?? []).map((route) => {
                     const isPrimary = recommendedRouteIds.has(route.route_id);
                     if (isPrimary && !visibleLayers.primary_routes) return null;
                     if (!isPrimary && !visibleLayers.fallback_routes) return null;
-                    const zoneNode = scenarioTopology.zones.find(
-                      (z) => z.zone_id === route.zone_id
+                    const coords = resolveRoutePolyline(
+                      scenarioTopology,
+                      route.segment_ids,
+                      route.zone_id,
+                      route.destination_shelter_id
                     );
-                    const shelterNode = scenarioTopology.shelters.find(
-                      (s) => s.shelter_id === route.destination_shelter_id
-                    );
-                    if (!zoneNode || !shelterNode) return null;
-                    const usesUnmappedJunction = route.segment_ids.some(
-                      (id) =>
-                        scenarioTopology.road_segments.find(
-                          (s) => s.segment_id === id
-                        )?.exact_coordinates === null
-                    );
+                    if (coords.length < 2) return null;
                     return (
                       <polyline
                         key={route.route_id}
-                        points={toPointsString(
-                          [zoneNode.centroid, shelterNode.coordinates],
-                          scenarioTopology.bounds
-                        )}
+                        points={toPointsString(coords, scenarioTopology.bounds)}
                         fill="none"
                         stroke={
                           !route.is_available
@@ -793,21 +850,66 @@ export function OperationalMap({
                             : "#1d4ed8"
                         }
                         strokeWidth={isPrimary ? 5 : 3.5}
-                        strokeDasharray={
-                          !route.is_available || usesUnmappedJunction
-                            ? "7 4"
-                            : undefined
-                        }
+                        strokeDasharray={!route.is_available ? "7 4" : undefined}
                         opacity={0.85}
                       >
                         <title>
                           {`${route.route_id}: ${route.zone_id} -> ${route.destination_shelter_id} (${
-                            route.is_available ? "AVAILABLE" : "BLOCKED"
-                          }${usesUnmappedJunction ? ", schematic junction graph" : ""})`}
+                            route.is_available ? "AVAILABLE" : "BLOCKED / INFEASIBLE"
+                          })`}
                         </title>
                       </polyline>
                     );
                   })}
+
+                  {/* Intermediate Junction Nodes */}
+                  {visibleLayers.road_network
+                    ? scenarioTopology.nodes
+                        .filter((n) => n.node_type === "junction")
+                        .map((jct) => {
+                          const [jx, jy] = projectPoint(
+                            [jct.location.lon, jct.location.lat],
+                            scenarioTopology.bounds
+                          );
+                          return (
+                            <g
+                              key={jct.node_id}
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`Inspect junction ${jct.node_id}`}
+                              onClick={() =>
+                                setSelected({ kind: "scenario_junction", node: jct })
+                              }
+                              onKeyDown={(e) =>
+                                handleKeyActivate(e, {
+                                  kind: "scenario_junction",
+                                  node: jct,
+                                })
+                              }
+                              style={{ cursor: "pointer" }}
+                            >
+                              <circle
+                                cx={jx}
+                                cy={jy}
+                                r={7}
+                                fill="#f59e0b"
+                                stroke="#0f172a"
+                                strokeWidth={2}
+                              />
+                              <text
+                                x={jx}
+                                y={jy - 12}
+                                textAnchor="middle"
+                                fontSize="10"
+                                fontWeight="700"
+                                fill="#0f172a"
+                              >
+                                {jct.node_id}
+                              </text>
+                            </g>
+                          );
+                        })
+                    : null}
 
                   {/* Hazard exposure rings from activePlan.hazard_impacts */}
                   {visibleLayers.flood_risks
@@ -966,7 +1068,7 @@ export function OperationalMap({
               )}
 
               <div className="tts-callout" style={{ fontSize: "0.78rem" }}>
-                <strong>Scenario Road Segments &amp; Junction Graph:</strong>
+                <strong>Scenario Road Segments &amp; Complete Junction Graph:</strong>
                 <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.2rem" }}>
                   {scenarioTopology.road_segments.map((seg) => {
                     const isBlocked =
@@ -976,10 +1078,8 @@ export function OperationalMap({
                     return (
                       <li key={seg.segment_id} className="mono">
                         {seg.segment_id}: {seg.from_node} &rarr; {seg.to_node} [
-                        {isBlocked ? "BLOCKED" : seg.status}] &middot;{" "}
-                        {seg.exact_coordinates
-                          ? "exact endpoint geometry"
-                          : `unmapped junction (${seg.unmapped_nodes.join(", ")}) — schematic only`}
+                        {isBlocked ? "BLOCKED" : seg.status}] &middot; complete
+                        LineString ({seg.exact_coordinates.length} pts, synthetic)
                       </li>
                     );
                   })}
@@ -1033,6 +1133,21 @@ export function OperationalMap({
                 </div>
               ) : null}
 
+              {selected?.kind === "scenario_junction" ? (
+                <div className="tts-stack">
+                  <div className="mono" style={{ fontWeight: 700 }}>
+                    {selected.node.node_id}
+                  </div>
+                  <span className="tts-badge tts-badge--warning">
+                    INTERMEDIATE JUNCTION (SYNTHETIC)
+                  </span>
+                  <div className="mono" style={{ fontSize: "0.78rem" }}>
+                    Coords: {selected.node.location.lat},{" "}
+                    {selected.node.location.lon}
+                  </div>
+                </div>
+              ) : null}
+
               {selected?.kind === "zone" ? (
                 <div className="tts-stack">
                   <div className="mono" style={{ fontWeight: 700 }}>
@@ -1050,24 +1165,25 @@ export function OperationalMap({
                     const timing = evaluateZoneTimingSemantics(
                       tts,
                       activePlan?.route_assessments ?? [],
-                      activePlan?.shelter_allocations ?? []
+                      activePlan?.shelter_allocations ?? [],
+                      activePlan?.division_assessments ?? []
                     );
                     return (
                       <div className="tts-stack" style={{ fontSize: "0.84rem" }}>
                         <ZoneStatusBadge status={tts.evacuation_status} />
                         <div className="tabular">
-                          {timing.hasViableRoute ? (
+                          {timing.isTimingAvailable ? (
                             <>
-                              Full T_safety: {tts.time_to_safety_minutes}m (Prep{" "}
+                              Full T_safety: {timing.totalTtsLabel} (Prep{" "}
                               {timing.preparationMinutes}m + Transit {timing.transitLabel})
                             </>
                           ) : (
                             <>
-                              Prep Baseline: {timing.preparationMinutes}m &middot; Transit:{" "}
+                              Prep Estimate: {timing.preparationMinutes}m &middot; Transit:{" "}
                               {timing.transitLabel}
                             </>
                           )}{" "}
-                          &middot; T_impact: {tts.time_to_impact_minutes}m &middot;{" "}
+                          &middot; T_impact: {tts.time_to_impact_minutes}m (Simulated Horizon) &middot;{" "}
                           <strong>{timing.marginDisplayLabel}</strong>
                         </div>
                         {timing.infeasibilityReason ? (
@@ -1666,20 +1782,21 @@ export function OperationalMap({
                   const timing = evaluateZoneTimingSemantics(
                     tts,
                     activePlan?.route_assessments ?? [],
-                    activePlan?.shelter_allocations ?? []
+                    activePlan?.shelter_allocations ?? [],
+                    activePlan?.division_assessments ?? []
                   );
                   return (
                     <div className="tts-stack" style={{ fontSize: "0.84rem" }}>
                       <ZoneStatusBadge status={tts.evacuation_status} />
                       <div className="tabular">
-                        {timing.hasViableRoute ? (
+                        {timing.isTimingAvailable ? (
                           <>
-                            Full T_safety: {tts.time_to_safety_minutes}m (Prep{" "}
+                            Full T_safety: {timing.totalTtsLabel} (Prep{" "}
                             {timing.preparationMinutes}m + Transit {timing.transitLabel})
                           </>
                         ) : (
                           <>
-                            Prep Baseline: {timing.preparationMinutes}m &middot; Transit:{" "}
+                            Prep Estimate: {timing.preparationMinutes}m &middot; Transit:{" "}
                             {timing.transitLabel}
                           </>
                         )}{" "}

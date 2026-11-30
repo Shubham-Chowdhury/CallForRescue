@@ -6,6 +6,27 @@
 
 ## Log Entries
 
+### 2026-11-30 — Final Frontend Integration (`C10`–`C18`) vs `rc/v3.0-integrated` (`e87ca57`) & Engines (`579a33d`) (Developer C)
+- **Task IDs**: `C10`–`C18` (`PRD-301`, `PRD-302`, `PRD-401`, `BUG-012`)
+- **Scope**:
+  - `frontend/src/types/contracts.ts`, `frontend/src/utils/timingSemantics.ts`, `frontend/src/features/command-center/PlanPreviewPanel.tsx`, `frontend/src/features/evacuation/EvacuationView.tsx`, `frontend/src/features/household/HouseholdPortal.tsx`, `frontend/src/offline/indexedDbStore.ts`, `frontend/src/services/{apiClient,httpApiClient,mockApiClient}.ts`: Integrated `C10` canonical nullable `ZoneTimeToSafetyResult` (`transit_minutes`, `time_to_safety_minutes`, `safety_margin_minutes`, `evacuation_feasible`, `preparation_estimate_minutes`), `hasViableRoute`-gated `isTimingAvailable` semantics, and evidence-backed infeasibility reasons.
+  - `frontend/src/features/volunteer/FieldOpsPortal.tsx`, `frontend/src/features/approvals/SafetyAndApprovalCentre.tsx`, `frontend/src/App.tsx`: Integrated `POST/GET /api/v1/field-reports`, `POST /api/v1/field-reports/{report_id}/verify`, and `POST /api/v1/scenarios/{scenario_id}/world-state`, offline queue -> online reconnect auto-sync, client-side `ASSISTANCE_REQUEST` PII redaction when unauthorized, and `C15` invalidation/withdrawn comms + archived `official_approval` preservation across reloads.
+  - `frontend/src/services/sseClient.ts`, `frontend/src/features/command-center/OperationsOverview.tsx`, `frontend/src/features/chief-console/ChiefConsole.tsx`, `frontend/src/features/events/EventsCommsAnalyticsView.tsx`, `frontend/src/fixtures/verifiedBenchmarks.ts`: Integrated `/api/v1/events` & `/api/v1/events/stream` (`persisted_replay`), `chief.plan_proposed` bounded planning evidence, and `579a33d` `data/benchmark_results.json` separated from live session metrics & API latency.
+  - `frontend/src/fixtures/scenarioTopologies.ts`, `frontend/src/features/operations-map/{MapLibreVectorCanvas,OperationalMap}.tsx`, `frontend/src/offline/serviceWorkerRegistration.ts`: Integrated `579a33d` geospatial overlays (`NODE-JCT-1`, `NODE-JCT-CENTRAL`, 3-pt LineStrings, congested corridors, dynamic `hazard_impacts` horizon sync, `ResizeObserver` fix, `SYNTHETIC_GEOSPATIAL_TOPOLOGY` disclaimers) and avoided offline `precache-manifest.json` 503 fetch.
+  - `frontend/src/test/{commandCenterViews.test.tsx,httpApiClient.test.ts,offlineAndSse.test.tsx}`, `frontend/e2e/{app.spec.ts,integrated.spec.ts}`, `docs/{handoffs/HANDOFF_PRODUCT.md,progress/PROGRESS_PRODUCT.md}`: Updated unit & unmocked Playwright E2E tests and logged `HO-PRD-009` for Developer A / Engines.
+- **Verification (Post-Final Edit)**:
+  - `scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `pytest backend/tests -q` (`dev/product`) -> `26 passed, 1 warning in 1.14s`
+  - `ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `mypy contracts/python/tts_contracts backend/app` -> `Success: no issues found in 35 source files`
+  - `..\CallForRescue-rc` (`e87ca57`): `pytest engines/tests backend/tests -q` -> `118 passed, 1 warning in 4.41s`
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` test files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly (`dist/assets/index-15qbgB1P.js`, `dist/assets/index-Dw_QxLAJ.css`, `dist/assets/maplibre-gl-worker-B9FtPRkf.mjs`, `dist/precache-manifest.json`)
+  - `npm run test:e2e` -> `2 passed (4.6s)` (`app.spec.ts`)
+  - `npm run test:e2e:integrated` -> `2 passed (9.5s)` (`integrated.spec.ts` unmocked vs `e87ca57`, 12 screenshots verified)
+
 ### 2026-11-30 — Functional Stabilization (`C1`–`C9`) & `BUG-012` Offline PWA Correction (Developer C)
 - **Task IDs**: `C1`–`C9`, `BUG-012` (`PRD-301`, `PRD-302`, `PRD-401`)
 - **Scope**:

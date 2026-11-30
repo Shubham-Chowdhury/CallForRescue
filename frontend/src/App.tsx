@@ -35,17 +35,31 @@ import {
 import { FixtureMockApiClient } from "./services/mockApiClient";
 import {
   ChiefSseSubscriber,
+  OperationalEventStreamSubscriber,
   type ChiefExecutionEvent,
   type StreamIntegrityStatus,
 } from "./services/sseClient";
 import type {
+  AuthSessionResponse,
+  BackendFieldReport,
+  BackendFieldReportType,
   EvacuationPlanResponse,
   HealthResponse,
   OfficialApprovalRequest,
+  OperationalEventRecord,
   ProviderType,
   ScenarioMetadata,
   ScenarioRunRequest,
 } from "./types/contracts";
+
+function mapCategoryToBackendReportType(
+  category: QueuedFieldReport["category"]
+): BackendFieldReportType | null {
+  if (category === "ROAD_CLOSURE") return "ROAD_CLOSURE";
+  if (category === "HOUSEHOLD_ASSISTANCE") return "ASSISTANCE_REQUEST";
+  if (category === "SHELTER_OCCUPANCY") return "SHELTER_CHECKIN";
+  return null;
+}
 
 type CommandSubTab =
   | "overview"
@@ -184,6 +198,28 @@ export function App({
   const [isSyncingReports, setIsSyncingReports] = useState<boolean>(false);
   const [offlineShellStatus, setOfflineShellStatus] =
     useState<OfflineShellReadiness | null>(null);
+  const [operationalEvents, setOperationalEvents] = useState<
+    OperationalEventRecord[]
+  >([]);
+  const [operationalStreamMode, setOperationalStreamMode] = useState<
+    "persisted_replay" | "live_stream" | "disconnected"
+  >("disconnected");
+  const [serverFieldReports, setServerFieldReports] = useState<
+    BackendFieldReport[]
+  >([]);
+  const [officialAuthSession, setOfficialAuthSession] =
+    useState<AuthSessionResponse | null>(null);
+  const [verifyingReportId, setVerifyingReportId] = useState<string | null>(
+    null
+  );
+  const [verifyFieldReportError, setVerifyFieldReportError] = useState<{
+    code?: string;
+    message: string;
+  } | null>(null);
+  const [lastScenarioLatencyMs, setLastScenarioLatencyMs] = useState<
+    number | null
+  >(null);
+  const isSyncInFlightRef = useRef<boolean>(false);
 
   const defaultMockClient = useMemo(
     () => mockClient ?? new FixtureMockApiClient(),
@@ -315,7 +351,11 @@ export function App({
         defaultLiveClient instanceof FetchTimeToSafetyApiClient
       ) {
         setBackendExecutionMode(defaultLiveClient.getLastExecutionMode());
+        setLastScenarioLatencyMs(defaultLiveClient.getLastScenarioLatencyMs());
+        await refreshOperationalEvents();
+        await refreshServerFieldReports();
       } else {
+        setLastScenarioLatencyMs(null);
         setBackendExecutionMode("unknown");
       }
       setSelectedScenarioId((prev) => {
@@ -395,26 +435,120 @@ export function App({
     }
   }, [activeTab, refreshOfflineShellStatus]);
 
-  const refreshActivePlanAuthoritative = useCallback(async () => {
-    const planId = activePlanIdRef.current;
-    if (isMockMode || !isOnline || !planId) return;
+  const refreshServerFieldReports = useCallback(async () => {
+    if (
+      isMockMode ||
+      !isOnline ||
+      !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
+    ) {
+      return;
+    }
     try {
-      const fresh = await defaultLiveClient.getPlan(planId);
-      setActivePlan(fresh);
-      syncMetadataForPlan(fresh.plan_id);
-      if (fresh.invalidated_at) {
-        setApprovedBriefings([]);
-        await offlineStorage.markPlanInvalidated(
-          fresh.plan_id,
-          `Invalidated by server at ${fresh.invalidated_at}.`
-        );
-        const list = await offlineStorage.listInvalidatedPlans();
-        setInvalidatedPlanIds(list.map((item) => item.plan_id));
+      const scenarioFilter =
+        activePlan?.scenario_id || selectedScenarioId || undefined;
+      const resp = await defaultLiveClient.listFieldReports({
+        scenarioId: scenarioFilter,
+      });
+      setServerFieldReports(resp.reports);
+    } catch {
+      // Preserve current registry on transient errors.
+    }
+  }, [isMockMode, isOnline, defaultLiveClient, activePlan?.scenario_id, selectedScenarioId]);
+
+  const refreshOperationalEvents = useCallback(async () => {
+    if (
+      isMockMode ||
+      !isOnline ||
+      !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
+    ) {
+      return;
+    }
+    try {
+      const scenarioFilter =
+        activePlan?.scenario_id || selectedScenarioId || undefined;
+      const resp = await defaultLiveClient.listOperationalEvents({
+        scenarioId: scenarioFilter,
+        limit: 100,
+      });
+      setOperationalEvents(resp.events);
+      if (resp.stream_mode === "persisted_replay") {
+        setOperationalStreamMode("persisted_replay");
       }
     } catch {
-      // Preserve existing state if backend is momentarily unreachable.
+      // Preserve existing events cleanly.
     }
-  }, [isMockMode, isOnline, defaultLiveClient, syncMetadataForPlan, offlineStorage]);
+  }, [isMockMode, isOnline, defaultLiveClient, activePlan?.scenario_id, selectedScenarioId]);
+
+  const cachedPlanId = cachedPlan?.plan_id ?? null;
+
+  const refreshActivePlanAuthoritative = useCallback(async () => {
+    if (isMockMode || !isOnline) return;
+    const planId = activePlanIdRef.current;
+    if (planId) {
+      try {
+        const fresh = await defaultLiveClient.getPlan(planId);
+        setActivePlan(fresh);
+        syncMetadataForPlan(fresh.plan_id);
+        if (fresh.invalidated_at) {
+          setApprovedBriefings([]);
+          await offlineStorage.markPlanInvalidated(
+            fresh.plan_id,
+            `Invalidated by server at ${fresh.invalidated_at}.`
+          );
+          const list = await offlineStorage.listInvalidatedPlans();
+          setInvalidatedPlanIds(list.map((item) => item.plan_id));
+        } else if (
+          fresh.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
+          defaultLiveClient instanceof FetchTimeToSafetyApiClient
+        ) {
+          try {
+            const briefing = await defaultLiveClient.getApprovedBriefing(
+              fresh.plan_id
+            );
+            if (!briefing.approved_for_publication) {
+              setApprovedBriefings([]);
+            }
+          } catch {
+            // Keep existing check clean.
+          }
+        }
+      } catch {
+        // Preserve existing state if backend is momentarily unreachable.
+      }
+    }
+    if (cachedPlanId && cachedPlanId !== planId) {
+      try {
+        const freshCached = await defaultLiveClient.getPlan(cachedPlanId);
+        if (!planId) {
+          setActivePlan(freshCached);
+          syncMetadataForPlan(freshCached.plan_id);
+        }
+        if (
+          freshCached.invalidated_at ||
+          freshCached.lifecycle_status !== "APPROVED_FOR_PUBLICATION"
+        ) {
+          setApprovedBriefings([]);
+          await offlineStorage.markPlanInvalidated(
+            cachedPlanId,
+            freshCached.invalidated_at
+              ? `Invalidated by server at ${freshCached.invalidated_at}.`
+              : `No longer approved (${freshCached.lifecycle_status}).`
+          );
+          const list = await offlineStorage.listInvalidatedPlans();
+          setInvalidatedPlanIds(list.map((item) => item.plan_id));
+        }
+      } catch {
+        // Ignore transient lookup issues on stale cache IDs.
+      }
+    }
+  }, [
+    isMockMode,
+    isOnline,
+    cachedPlanId,
+    defaultLiveClient,
+    syncMetadataForPlan,
+    offlineStorage,
+  ]);
 
   useEffect(() => {
     if (
@@ -424,7 +558,169 @@ export function App({
     ) {
       void refreshActivePlanAuthoritative();
     }
-  }, [activeTab, commandSubTab, refreshActivePlanAuthoritative]);
+    if (activeTab === "field" && !isMockMode && isOnline) {
+      void refreshServerFieldReports();
+    }
+    if (
+      activeTab === "command" &&
+      (commandSubTab === "events" || commandSubTab === "chief") &&
+      !isMockMode &&
+      isOnline
+    ) {
+      void refreshOperationalEvents();
+    }
+  }, [
+    activeTab,
+    commandSubTab,
+    isMockMode,
+    isOnline,
+    refreshActivePlanAuthoritative,
+    refreshServerFieldReports,
+    refreshOperationalEvents,
+  ]);
+
+  // Persisted Operational Events SSE stream (/api/v1/events/stream) in live online mode (`C12` + `C15`).
+  useEffect(() => {
+    if (
+      isMockMode ||
+      !isOnline ||
+      !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
+    ) {
+      setOperationalStreamMode("disconnected");
+      return;
+    }
+    const scenarioFilter =
+      activePlan?.scenario_id || selectedScenarioId || undefined;
+    const url = defaultLiveClient.getOperationalEventsStreamUrl(scenarioFilter);
+    const sub = new OperationalEventStreamSubscriber(url, 0, {
+      onEvent: (evt) => {
+        setOperationalEvents((prev) => {
+          if (prev.some((item) => item.event_id === evt.event_id)) {
+            return prev;
+          }
+          return [...prev, evt].sort((a, b) => a.seq - b.seq).slice(-200);
+        });
+      },
+      onInvalidationDetected: () => {
+        void refreshActivePlanAuthoritative();
+        void refreshServerFieldReports();
+      },
+      onStreamModeChange: setOperationalStreamMode,
+    });
+    sub.connect();
+    return () => {
+      sub.disconnect();
+    };
+  }, [
+    isMockMode,
+    isOnline,
+    activePlan?.scenario_id,
+    selectedScenarioId,
+    defaultLiveClient,
+    refreshActivePlanAuthoritative,
+    refreshServerFieldReports,
+  ]);
+
+  const handleSyncReports = useCallback(async () => {
+    if (!isOnline || isSyncInFlightRef.current) return;
+    isSyncInFlightRef.current = true;
+    setIsSyncingReports(true);
+    try {
+      const current = await offlineStorage.listReports();
+      if (
+        isMockMode ||
+        !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
+      ) {
+        for (const rep of current) {
+          if (rep.sync_status === "SYNCED") continue;
+          await offlineStorage.updateReport({
+            ...rep,
+            sync_status: "QUEUED",
+            last_attempt_at: new Date().toISOString(),
+            conflict_reason:
+              "Mock mode active; switch to integrated /api/v1 backend to sync.",
+          });
+        }
+        setQueuedReports(await offlineStorage.listReports());
+        return;
+      }
+
+      const fallbackScenarioId =
+        activePlan?.scenario_id ||
+        selectedScenarioId ||
+        "coastal-cyclone-hist-01";
+      for (const rep of current) {
+        if (rep.sync_status === "SYNCED") continue;
+        const backendType = mapCategoryToBackendReportType(rep.category);
+        if (!backendType) {
+          await offlineStorage.updateReport({
+            ...rep,
+            sync_status: "QUEUED",
+            last_attempt_at: new Date().toISOString(),
+            conflict_reason: `Category ${rep.category} is not supported on /api/v1/field-reports; kept in local queue.`,
+          });
+          continue;
+        }
+        try {
+          const resp = await defaultLiveClient.submitFieldReport({
+            client_submission_id: rep.client_submission_id,
+            scenario_id: rep.scenario_id || fallbackScenarioId,
+            report_type: backendType,
+            target_id: rep.target_id,
+            summary: rep.summary,
+            submitted_by: rep.submitted_by || "field-responder",
+          });
+          await offlineStorage.updateReport({
+            ...rep,
+            server_report_id: resp.report.report_id,
+            verification_state: resp.report.verification_status,
+            verified_by: resp.report.verified_by,
+            verified_at: resp.report.verified_at,
+            verification_notes: resp.report.verification_notes,
+            sync_status: "SYNCED",
+            last_attempt_at: new Date().toISOString(),
+            conflict_reason: null,
+          });
+        } catch (err: unknown) {
+          await offlineStorage.updateReport({
+            ...rep,
+            sync_status: "FAILED",
+            last_attempt_at: new Date().toISOString(),
+            conflict_reason: normalizeError(err).message,
+          });
+        }
+      }
+      setQueuedReports(await offlineStorage.listReports());
+      await refreshServerFieldReports();
+      await refreshOperationalEvents();
+    } finally {
+      isSyncInFlightRef.current = false;
+      setIsSyncingReports(false);
+    }
+  }, [
+    isOnline,
+    isMockMode,
+    defaultLiveClient,
+    offlineStorage,
+    activePlan?.scenario_id,
+    selectedScenarioId,
+    refreshServerFieldReports,
+    refreshOperationalEvents,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isMockMode &&
+      isOnline &&
+      queuedReports.some(
+        (r) =>
+          (r.sync_status === "QUEUED" || r.sync_status === "FAILED") &&
+          mapCategoryToBackendReportType(r.category) !== null
+      )
+    ) {
+      void handleSyncReports();
+    }
+  }, [isMockMode, isOnline, queuedReports, handleSyncReports]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -432,6 +728,8 @@ export function App({
       setIsOnline(true);
       void refreshActivePlanAuthoritative();
       void refreshOfflineShellStatus();
+      void handleSyncReports();
+      void refreshOperationalEvents();
     };
     const handleOffline = () => setIsOnline(false);
     const handleFocus = () => {
@@ -445,7 +743,12 @@ export function App({
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [refreshActivePlanAuthoritative, refreshOfflineShellStatus]);
+  }, [
+    refreshActivePlanAuthoritative,
+    refreshOfflineShellStatus,
+    handleSyncReports,
+    refreshOperationalEvents,
+  ]);
 
   const handleToggleBlockedSegment = (segmentId: string) => {
     setBlockedSegments((prev) =>
@@ -471,6 +774,11 @@ export function App({
         defaultLiveClient instanceof FetchTimeToSafetyApiClient
       ) {
         setBackendExecutionMode(defaultLiveClient.getLastExecutionMode());
+        setLastScenarioLatencyMs(defaultLiveClient.getLastScenarioLatencyMs());
+        await refreshOperationalEvents();
+        await refreshServerFieldReports();
+      } else {
+        setLastScenarioLatencyMs(null);
       }
     } catch (err: unknown) {
       setError(normalizeError(err));
@@ -551,6 +859,9 @@ export function App({
             // Briefing stays withheld unless backend explicitly verifies publication readiness.
           }
         }
+        if (!isMockMode && defaultLiveClient instanceof FetchTimeToSafetyApiClient) {
+          await refreshOperationalEvents();
+        }
       } catch {
         // Keep current view if plan retrieval itself fails.
       }
@@ -564,6 +875,8 @@ export function App({
       activePlan.lifecycle_status !== "APPROVED_FOR_PUBLICATION" ||
       !activePlan.safety_verification.passed ||
       !activePlan.official_approval ||
+      Boolean(activePlan.invalidated_at) ||
+      invalidatedPlanIds.includes(activePlan.plan_id) ||
       !activeWorldStateVersion ||
       !activePlanExpiresAt
     ) {
@@ -612,31 +925,33 @@ export function App({
           has_medical: false,
         })),
         public_route_summaries:
-          zoneAllocatedShelters.length > 1
-            ? activePlan.route_assessments
-              .filter(
-                (r) =>
-                  r.zone_id === zone.zone_id &&
-                  r.is_available &&
-                  r.blocked_segments.length === 0 &&
-                  zoneAllocatedShelterIds.has(r.destination_shelter_id)
-              )
-              .map(
-                (r) =>
-                  `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
-              )
-            : activePlan.route_assessments
-              .filter(
-                (r) =>
-                  r.zone_id === zone.zone_id &&
-                  r.route_id === zone.recommended_route_id &&
-                  r.is_available &&
-                  r.blocked_segments.length === 0
-              )
-              .map(
-                (r) =>
-                  `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
-              ),
+          zone.evacuation_feasible === false || zone.recommended_route_id === null
+            ? []
+            : zoneAllocatedShelters.length > 1
+              ? activePlan.route_assessments
+                .filter(
+                  (r) =>
+                    r.zone_id === zone.zone_id &&
+                    r.is_available &&
+                    r.blocked_segments.length === 0 &&
+                    zoneAllocatedShelterIds.has(r.destination_shelter_id)
+                )
+                .map(
+                  (r) =>
+                    `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
+                )
+              : activePlan.route_assessments
+                .filter(
+                  (r) =>
+                    r.zone_id === zone.zone_id &&
+                    r.route_id === zone.recommended_route_id &&
+                    r.is_available &&
+                    r.blocked_segments.length === 0
+                )
+                .map(
+                  (r) =>
+                    `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
+                ),
       });
     }
 
@@ -666,6 +981,11 @@ export function App({
   ) => {
     const record: QueuedFieldReport = {
       ...draft,
+      scenario_id:
+        draft.scenario_id ||
+        activePlan?.scenario_id ||
+        selectedScenarioId ||
+        undefined,
       verification_state: "PENDING_VERIFICATION",
       sync_status: "QUEUED",
       created_at: new Date().toISOString(),
@@ -674,28 +994,104 @@ export function App({
     };
     await offlineStorage.enqueueReport(record);
     setQueuedReports(await offlineStorage.listReports());
+    if (!isMockMode && isOnline) {
+      void handleSyncReports();
+    }
   };
 
-  const handleSyncReports = async () => {
-    if (!isOnline) return;
-    setIsSyncingReports(true);
+  const handleAuthenticateOfficial = async (token: string) => {
+    if (
+      isMockMode ||
+      !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
+    ) {
+      return;
+    }
+    setVerifyFieldReportError(null);
     try {
-      const current = await offlineStorage.listReports();
-      for (const rep of current) {
-        if (rep.sync_status === "SYNCED") continue;
-        // Without a server-confirmed report submission endpoint, reports MUST stay QUEUED.
-        const updated: QueuedFieldReport = {
-          ...rep,
-          sync_status: "QUEUED",
-          last_attempt_at: new Date().toISOString(),
-          conflict_reason:
-            "Field report submission endpoint not yet integrated; retained safely in offline queue.",
-        };
-        await offlineStorage.updateReport(updated);
+      const session = await defaultLiveClient.getAuthSession(token);
+      setOfficialAuthSession(session);
+      if (!session.authenticated) {
+        setVerifyFieldReportError({
+          code: "UNAUTHORIZED_OFFICIAL",
+          message: "Invalid official credential token.",
+        });
       }
-      setQueuedReports(await offlineStorage.listReports());
+    } catch (err: unknown) {
+      setVerifyFieldReportError(normalizeError(err));
+    }
+  };
+
+  const handleVerifyServerReport = async (
+    reportId: string,
+    decision: "VERIFIED" | "REJECTED",
+    notes: string,
+    officialToken: string
+  ) => {
+    if (
+      isMockMode ||
+      !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
+    ) {
+      return;
+    }
+    setVerifyingReportId(reportId);
+    setVerifyFieldReportError(null);
+    try {
+      const resp = await defaultLiveClient.verifyFieldReport(
+        reportId,
+        { decision, notes },
+        { officialToken }
+      );
+      const localReports = await offlineStorage.listReports();
+      const matchingLocal = localReports.find(
+        (r) =>
+          r.server_report_id === reportId ||
+          r.client_submission_id === resp.report.client_submission_id
+      );
+      if (matchingLocal) {
+        await offlineStorage.updateReport({
+          ...matchingLocal,
+          server_report_id: resp.report.report_id,
+          verification_state: resp.report.verification_status,
+          verified_by: resp.report.verified_by,
+          verified_at: resp.report.verified_at,
+          verification_notes: resp.report.verification_notes,
+        });
+        setQueuedReports(await offlineStorage.listReports());
+      }
+      await refreshServerFieldReports();
+      await refreshOperationalEvents();
+      if (decision === "VERIFIED" && resp.report.report_type === "ROAD_CLOSURE") {
+        await refreshActivePlanAuthoritative();
+      }
+    } catch (err: unknown) {
+      setVerifyFieldReportError(normalizeError(err));
     } finally {
-      setIsSyncingReports(false);
+      setVerifyingReportId(null);
+    }
+  };
+
+  const handleAdvanceWorldState = async (
+    scenarioId: string,
+    blockedSegmentId: string,
+    officialToken: string
+  ) => {
+    if (
+      isMockMode ||
+      !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
+    ) {
+      return;
+    }
+    setApprovalError(null);
+    try {
+      await defaultLiveClient.advanceWorldState(
+        scenarioId,
+        { newly_blocked_segments: [blockedSegmentId] },
+        { officialToken }
+      );
+      await refreshActivePlanAuthoritative();
+      await refreshOperationalEvents();
+    } catch (err: unknown) {
+      setApprovalError(normalizeError(err));
     }
   };
 
@@ -720,6 +1116,12 @@ export function App({
         setActivePlanExpiresAt(null);
         setActiveExecutionId(null);
         setLiveEvents([]);
+        setOperationalEvents([]);
+        setOperationalStreamMode("disconnected");
+        setServerFieldReports([]);
+        setOfficialAuthSession(null);
+        setVerifyFieldReportError(null);
+        setLastScenarioLatencyMs(null);
         setApprovedBriefings([]);
         setBlockedSegments(mode === "mock" ? ["SEG-BRIDGE-SOUTH"] : []);
         setApprovalError(null);
@@ -765,6 +1167,7 @@ export function App({
                 activePlan={activePlan}
                 scenarios={scenarios}
                 dataset={activeDataset}
+                operationalEvents={operationalEvents}
                 isMockMode={isMockMode}
               />
               <div className="tts-grid-2col">
@@ -817,6 +1220,7 @@ export function App({
             <ChiefConsole
               activePlan={activePlan}
               liveEvents={liveEvents}
+              operationalEvents={operationalEvents}
               activeExecutionId={activeExecutionId}
               streamIntegrity={streamIntegrity}
               isMockMode={isMockMode}
@@ -855,6 +1259,7 @@ export function App({
               isPlanExpired={isPlanExpired}
               isSubmitting={isSubmittingApproval}
               error={approvalError}
+              onAdvanceWorldState={handleAdvanceWorldState}
               onSubmitApproval={(planId, payload, token, digest) => {
                 void handleSubmitApproval(planId, payload, token, digest);
               }}
@@ -866,6 +1271,12 @@ export function App({
               dataset={activeDataset}
               activePlan={activePlan}
               approvedCommunications={approvedBriefings}
+              operationalEvents={operationalEvents}
+              operationalStreamMode={operationalStreamMode}
+              lastScenarioLatencyMs={lastScenarioLatencyMs}
+              onRefreshOperationalEvents={() => {
+                void refreshOperationalEvents();
+              }}
               isMockMode={isMockMode}
             />
           ) : null}
@@ -903,8 +1314,19 @@ export function App({
         <FieldOpsPortal
           dataset={activeDataset}
           reports={queuedReports}
+          serverReports={serverFieldReports}
+          activeScenarioId={activePlan?.scenario_id ?? selectedScenarioId}
+          isMockMode={isMockMode}
           isOnline={isOnline}
           isSyncing={isSyncingReports}
+          officialAuthSession={officialAuthSession}
+          verifyingReportId={verifyingReportId}
+          verifyError={verifyFieldReportError}
+          onAuthenticateOfficial={handleAuthenticateOfficial}
+          onRefreshServerReports={() => {
+            void refreshServerFieldReports();
+          }}
+          onVerifyServerReport={handleVerifyServerReport}
           onEnqueueReport={(rep) => {
             void handleEnqueueReport(rep);
           }}
