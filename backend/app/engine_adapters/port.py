@@ -31,8 +31,10 @@ class EngineAdapterPort(Protocol):
         self,
         dataset: ScenarioDataset,
         blocked_segment_ids: list[str],
+        segment_closure_times: dict[str, float] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[RouteAssessment], EngineCalculationReceipt]:
-        """Execute ENG-02 deterministically."""
+        """Execute ENG-02 deterministically with dynamic road closure schedules and safety buffers."""
 
     def run_tts_engine(
         self,
