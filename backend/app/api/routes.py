@@ -405,6 +405,8 @@ async def verify_field_report(
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     request.state.is_simulated = True
     request.state.execution_mode = orchestration.execution_mode
     return {"report": updated, "is_simulated": True}

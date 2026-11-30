@@ -509,3 +509,102 @@ def test_field_reports_idempotency_verification_and_operational_event_replay(
     assert sse.status_code == 200
     assert sse.headers["x-tts-stream-kind"] == "persisted_replay"
     assert f"id: {first_seq}" not in sse.text
+
+
+def test_cumulative_road_closures_and_field_report_security_redaction(
+    tmp_path: Path,
+) -> None:
+    """TASK 2/3: Cumulative world-state closures, rejected report isolation, 409 repeat verify, and PII redaction."""
+    client = _integrated_client(tmp_path / "task2_3_cumulative_security.db")
+
+    # 1. Submit ASSISTANCE_REQUEST with private household ID -> event log must redact PII
+    assist = client.post(
+        "/api/v1/field-reports",
+        json={
+            "client_submission_id": "sub-pii-001",
+            "scenario_id": "coastal-cyclone-hist-01",
+            "report_type": "ASSISTANCE_REQUEST",
+            "target_id": "HH-PRIVATE-999",
+            "summary": "Private medical oxygen request at House 999",
+            "submitted_by": "hh-user-999",
+        },
+    )
+    assert assist.status_code == 200
+    evts = client.get("/api/v1/events", params={"scenario_id": "coastal-cyclone-hist-01"}).json()["events"]
+    assist_evt = next(e for e in evts if e["event_type"] == "field_report.submitted")
+    assert assist_evt["actor_id"] == "redacted-household"
+    assert assist_evt["payload"].get("redacted") is True
+    assert "HH-PRIVATE-999" not in json.dumps(assist_evt)
+
+    # 2. Submit ROAD_CLOSURE and REJECT it -> must NOT advance world state; repeat verify -> 409
+    bad_road = client.post(
+        "/api/v1/field-reports",
+        json={
+            "client_submission_id": "sub-bad-road-001",
+            "scenario_id": "coastal-cyclone-hist-01",
+            "report_type": "ROAD_CLOSURE",
+            "target_id": "SEG-DIRECT-ESCAPE-4",
+            "summary": "Unconfirmed rumor",
+            "submitted_by": "anon-01",
+        },
+    )
+    bad_id = bad_road.json()["report"]["report_id"]
+    rej = client.post(
+        f"/api/v1/field-reports/{bad_id}/verify",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={"decision": "REJECTED", "notes": "Road confirmed open"},
+    )
+    assert rej.status_code == 200
+    assert "world_state_version" not in rej.json()["report"]
+
+    repeat = client.post(
+        f"/api/v1/field-reports/{bad_id}/verify",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={"decision": "VERIFIED", "notes": "Duplicate attempt"},
+    )
+    assert repeat.status_code == 409
+
+    # 3. Cumulative world-state updates: block SEG-DIRECT-ESCAPE-4, then verify SEG-COASTAL-LINK-1
+    ws1 = client.post(
+        "/api/v1/scenarios/coastal-cyclone-hist-01/world-state",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={"newly_blocked_segments": ["SEG-DIRECT-ESCAPE-4"]},
+    )
+    assert ws1.status_code == 200
+
+    good_road = client.post(
+        "/api/v1/field-reports",
+        json={
+            "client_submission_id": "sub-good-road-002",
+            "scenario_id": "coastal-cyclone-hist-01",
+            "report_type": "ROAD_CLOSURE",
+            "target_id": "SEG-COASTAL-LINK-1",
+            "summary": "Confirmed washout",
+            "submitted_by": "eng-field-02",
+        },
+    )
+    good_id = good_road.json()["report"]["report_id"]
+    ver = client.post(
+        f"/api/v1/field-reports/{good_id}/verify",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={"decision": "VERIFIED", "notes": "Confirmed"},
+    )
+    assert ver.status_code == 200
+    assert ver.json()["report"]["world_state_version"] >= 2
+
+    # Subsequent run must have BOTH segments blocked
+    run = client.post(
+        "/api/v1/scenarios/run",
+        json={
+            "scenario_id": "coastal-cyclone-hist-01",
+            "provider_type": "historical_replay",
+            "requested_by": "eoc-lead",
+            "severity_multiplier": 0.5,
+            "safety_buffer_minutes": 5.0,
+        },
+    )
+    assert run.status_code == 200
+    routes = run.json()["route_assessments"]
+    for seg in ("SEG-DIRECT-ESCAPE-4", "SEG-COASTAL-LINK-1"):
+        matching = [r for r in routes if seg in r["segment_ids"]]
+        assert all(not r["is_available"] for r in matching)

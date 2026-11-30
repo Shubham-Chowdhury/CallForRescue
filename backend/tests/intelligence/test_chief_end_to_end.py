@@ -233,3 +233,61 @@ def test_chief_end_to_end_pipeline_with_persistence_and_safety_gate(tmp_path: Pa
         )
         assert approval.lifecycle_status == PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
     engine.dispose()
+
+
+def test_bounded_chief_execution_plan_acceptance_and_fallback() -> None:
+    """TASK 4: Bounded CHIEF ExecutionPlanDraft accepts valid tools/divisions and falls back on invalid."""
+    from app.chief.planning import ExecutionPlanDraft, build_bounded_chief_plan
+    from tts_contracts import DivisionId
+
+    allowed = {
+        "engine.hazard.assess",
+        "engine.routing.evaluate",
+        "engine.shelter.allocate",
+        "engine.tts.evaluate",
+    }
+
+    class _ValidPlanLLM:
+        provider_name = "mock-gemini"
+        is_live_provider = True
+
+        def generate_structured(self, prompt: str, response_model):  # type: ignore[no-untyped-def]
+            return ExecutionPlanDraft(
+                risk_assessment="High coastal storm surge risk.",
+                prioritized_divisions=[DivisionId.DIV_01, DivisionId.DIV_02, DivisionId.DIV_05],
+                selected_tools=["engine.hazard.assess", "engine.routing.evaluate"],
+                rationale="Prioritize hazard and routing before safety gate.",
+            )
+
+    accepted = build_bounded_chief_plan(
+        llm_provider=_ValidPlanLLM(),  # type: ignore[arg-type]
+        scenario_id="coastal-cyclone-hist-01",
+        blocked_segments=[],
+        allowed_tools=allowed,
+    )
+    assert accepted.accepted is True
+    assert accepted.plan_mode == "llm_bounded_plan"
+
+    class _InvalidToolLLM:
+        provider_name = "mock-gemini"
+        is_live_provider = True
+
+        def generate_structured(self, prompt: str, response_model):  # type: ignore[no-untyped-def]
+            return ExecutionPlanDraft(
+                risk_assessment="High coastal storm surge risk.",
+                prioritized_divisions=[DivisionId.DIV_01, DivisionId.DIV_02, DivisionId.DIV_03],
+                selected_tools=["shell.exec"],
+                rationale="Missing DIV-05 and unpermitted tool.",
+            )
+
+    rejected = build_bounded_chief_plan(
+        llm_provider=_InvalidToolLLM(),  # type: ignore[arg-type]
+        scenario_id="coastal-cyclone-hist-01",
+        blocked_segments=[],
+        allowed_tools=allowed,
+    )
+    assert rejected.accepted is False
+    assert rejected.plan_mode == "deterministic_fallback"
+    assert rejected.fallback_reason is not None
+    assert "DIV-05" in rejected.fallback_reason
+    assert "shell.exec" in rejected.fallback_reason

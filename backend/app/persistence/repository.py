@@ -521,21 +521,22 @@ class SqlAlchemyPersistenceStore:
                 created_at=now,
             )
             session.add(rec)
+            event_payload: dict[str, Any] = {
+                "report_id": rec.report_id,
+                "report_type": report_type,
+                "verification_status": "PENDING_VERIFICATION",
+            }
+            if report_type == "ASSISTANCE_REQUEST":
+                event_payload["redacted"] = True
+            else:
+                event_payload["target_id"] = target_id
             session.add(
                 OperationalEventRecord(
                     event_id=f"EVT-{uuid.uuid4().hex[:12].upper()}",
                     scenario_id=scenario_id,
                     event_type="field_report.submitted",
-                    actor_id=submitted_by,
-                    payload_json=json.dumps(
-                        {
-                            "report_id": rec.report_id,
-                            "report_type": report_type,
-                            "target_id": target_id,
-                            "verification_status": "PENDING_VERIFICATION",
-                        },
-                        sort_keys=True,
-                    ),
+                    actor_id="redacted-household" if report_type == "ASSISTANCE_REQUEST" else submitted_by,
+                    payload_json=json.dumps(event_payload, sort_keys=True),
                     created_at=now,
                 )
             )
@@ -579,6 +580,10 @@ class SqlAlchemyPersistenceStore:
             ).scalar_one_or_none()
             if rec is None:
                 raise KeyError(f"Field report '{report_id}' not found.")
+            if rec.verification_status != "PENDING_VERIFICATION":
+                raise ValueError(
+                    f"Field report '{report_id}' already finalized with status '{rec.verification_status}'."
+                )
             rec.verification_status = decision
             rec.verified_by = official_id
             rec.verification_notes = notes

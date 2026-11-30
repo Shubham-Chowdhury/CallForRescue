@@ -55,6 +55,7 @@ from .coordinator import (
     ExecutionState,
 )
 from .interfaces import CHIEFCoordinatorPort
+from .planning import build_bounded_chief_plan
 
 
 class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
@@ -206,6 +207,17 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
 
         tool_registry = DeterministicToolRegistry()
         register_engine_adapter_tools(tool_registry, self._engine_adapter)
+        chief_plan = build_bounded_chief_plan(
+            llm_provider=self._llm,
+            scenario_id=effective_request.scenario_id,
+            blocked_segments=effective_request.blocked_road_segment_ids,
+            allowed_tools={
+                "engine.hazard.assess",
+                "engine.routing.evaluate",
+                "engine.shelter.allocate",
+                "engine.tts.evaluate",
+            },
+        )
 
         div1 = EnvironmentalIntelligenceDivision(self._providers, tool_registry)
         div2 = HumanEvacuationDivision(tool_registry)
@@ -412,6 +424,19 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                     execution_mode=d4["mode"],
                     is_fixture_backed=False,
                     expires_at=final_plan.expires_at,
+                )
+                self._store.append_operational_event(
+                    scenario_id=final_plan.scenario_id,
+                    event_type="chief.plan_proposed",
+                    actor_id="AGT-01",
+                    plan_id=final_plan.plan_id,
+                    execution_id=final_plan.execution_id,
+                    payload={
+                        "plan_mode": chief_plan.plan_mode,
+                        "provider_identity": chief_plan.provider_identity,
+                        "accepted": chief_plan.accepted,
+                        "fallback_reason": chief_plan.fallback_reason,
+                    },
                 )
                 self._store.append_operational_event(
                     scenario_id=final_plan.scenario_id,
