@@ -1,19 +1,10 @@
-"""Structured feasibility explanations and honest TTS diagnostics (B1 & B2).
-
-Provides:
-1. Canonical infeasibility reason codes distinguishing physical disconnection,
-   blocked/flooded roads, closure deadlines, excessive travel time, hazard arrival
-   deadlines, shelter capacity exhaustion, and missing required data.
-2. Honest Time-to-Safety diagnostics that NEVER treat missing travel time as zero
-   and preserve preparation time separately from unavailable evacuation timing.
-"""
+"""Structured feasibility explanations and canonical infeasibility reason codes (B2)."""
 
 from __future__ import annotations
 
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
-from tts_contracts import ZoneEvacuationStatus
 
 
 class InfeasibilityReasonCode(StrEnum):
@@ -38,30 +29,4 @@ class FeasibilityExplanation(BaseModel):
     is_feasible: bool
     reason_codes: list[InfeasibilityReasonCode] = Field(default_factory=list)
     details: str
-    calculation_ref: str
-
-
-class HonestZoneTTSResult(BaseModel):
-    """Mathematically honest Time-to-Safety evaluation per zone (B1).
-
-    When no feasible evacuation route/allocation exists:
-    - `preparation_minutes` (`mobilization + clearance`) is preserved.
-    - `transit_minutes`, `time_to_safety_minutes`, and `safety_margin_minutes`
-      are explicitly `None` (unavailable / not applicable), NEVER 0.0.
-    """
-
-    zone_id: str
-    mobilization_minutes: float = Field(..., ge=0.0)
-    clearance_minutes: float = Field(..., ge=0.0)
-    preparation_minutes: float = Field(..., ge=0.0)
-    transit_minutes: float | None = Field(default=None, ge=0.0)
-    safety_buffer_minutes: float = Field(..., ge=0.0)
-    time_to_safety_minutes: float | None = Field(default=None, ge=0.0)
-    time_to_impact_minutes: float | None = Field(default=None, ge=0.0)
-    safety_margin_minutes: float | None = None
-    evacuation_timing_available: bool
-    evacuation_status: ZoneEvacuationStatus
-    recommended_route_id: str | None = None
-    infeasibility_reasons: list[InfeasibilityReasonCode] = Field(default_factory=list)
-    explanation: str = ""
     calculation_ref: str

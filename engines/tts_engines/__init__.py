@@ -2,7 +2,6 @@
 
 from .diagnostics import (
     FeasibilityExplanation,
-    HonestZoneTTSResult,
     InfeasibilityReasonCode,
 )
 from .hazard_engine import DeterministicHazardEngine
@@ -29,7 +28,6 @@ __all__ = [
     "DeterministicTTSEngine",
     "FeasibilityExplanation",
     "HazardEngineProtocol",
-    "HonestZoneTTSResult",
     "InfeasibilityReasonCode",
     "LivestockAllocation",
     "LivestockHerd",

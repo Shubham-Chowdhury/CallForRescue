@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
+from typing import Any
 
 from tts_contracts import (
     EngineCalculationReceipt,
@@ -19,7 +20,6 @@ from tts_contracts import (
 
 from .diagnostics import (
     FeasibilityExplanation,
-    HonestZoneTTSResult,
     InfeasibilityReasonCode,
 )
 from .interfaces import TimeToSafetyEngineProtocol
@@ -127,8 +127,8 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
         engine_run_id = f"eng-03-run-{digest[:12]}"
 
         tts_results: list[ZoneTimeToSafetyResult] = []
-        honest_results: list[HonestZoneTTSResult] = []
         explanations: list[FeasibilityExplanation] = []
+        supports_nullable_contract = "evacuation_feasible" in ZoneTimeToSafetyResult.model_fields
 
         allocations_by_zone: dict[str, list[ShelterAllocation]] = {}
         exhausted_shelters: set[str] = set()
@@ -148,7 +148,6 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
 
             mobilization = round(zone.baseline_mobilization_minutes, 1)
             clearance = round(zone.baseline_clearance_minutes, 1)
-            preparation = round(mobilization + clearance, 1)
 
             selected_route: RouteAssessment | None = None
             has_viable_route = False
@@ -189,45 +188,63 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
                     selected_route = min(available_routes, key=lambda r: r.estimated_transit_minutes)
                     has_viable_route = True
 
-            if selected_route and has_viable_route:
-                transit = round(selected_route.estimated_transit_minutes, 1)
-                rec_route_id = selected_route.route_id
+            prep_estimate = round(mobilization + clearance + buffer_min, 4)
+            timing_available = bool(selected_route and has_viable_route and hazard_verified)
+
+            if selected_route and has_viable_route and (hazard_verified or not supports_nullable_contract):
+                transit_val = round(selected_route.estimated_transit_minutes, 1)
+                rec_route_id: str | None = selected_route.route_id
+                tts_val = round(mobilization + clearance + transit_val + buffer_min, 4)
+                margin_val = round(time_to_impact - tts_val, 4)
+
+                transit_out: float | None = transit_val
+                tts_out: float | None = tts_val
+                margin_out: float | None = margin_val
+                evac_feasible_flag = True
+
+                # Contractual classification (DATA_CONTRACTS.md)
+                if not hazard_verified or margin_val < -15.0:
+                    evac_status = ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
+                elif -15.0 <= margin_val < 0.0:
+                    evac_status = ZoneEvacuationStatus.CRITICAL_DEFICIT
+                elif 0.0 <= margin_val < 15.0:
+                    evac_status = ZoneEvacuationStatus.TIGHT_MARGIN
+                else:
+                    evac_status = ZoneEvacuationStatus.SAFE_MARGIN
             else:
-                # Unreachable or unassigned zone
-                transit = 0.0
                 rec_route_id = None
                 has_viable_route = False
-
-            tts = round(mobilization + clearance + transit + buffer_min, 4)
-            margin = round(time_to_impact - tts, 4)
-
-            # Contractual classification (DATA_CONTRACTS.md)
-            if not has_viable_route or margin < -15.0:
+                evac_feasible_flag = False
                 evac_status = ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
-            elif -15.0 <= margin < 0.0:
-                evac_status = ZoneEvacuationStatus.CRITICAL_DEFICIT
-            elif 0.0 <= margin < 15.0:
-                evac_status = ZoneEvacuationStatus.TIGHT_MARGIN
-            else:
-                evac_status = ZoneEvacuationStatus.SAFE_MARGIN
+                if supports_nullable_contract:
+                    transit_out = None
+                    tts_out = None
+                    margin_out = None
+                else:
+                    transit_out = 0.0
+                    tts_out = prep_estimate
+                    margin_out = round(time_to_impact - prep_estimate, 4)
 
-            tts_results.append(
-                ZoneTimeToSafetyResult(
-                    zone_id=zone.zone_id,
-                    mobilization_minutes=mobilization,
-                    clearance_minutes=clearance,
-                    transit_minutes=transit,
-                    safety_buffer_minutes=buffer_min,
-                    time_to_safety_minutes=tts,
-                    time_to_impact_minutes=time_to_impact,
-                    safety_margin_minutes=margin,
-                    evacuation_status=evac_status,
-                    recommended_route_id=rec_route_id,
-                    calculation_ref=engine_run_id,
-                )
-            )
+            tts_payload: dict[str, Any] = {
+                "zone_id": zone.zone_id,
+                "mobilization_minutes": mobilization,
+                "clearance_minutes": clearance,
+                "transit_minutes": transit_out,
+                "safety_buffer_minutes": buffer_min,
+                "time_to_safety_minutes": tts_out,
+                "time_to_impact_minutes": time_to_impact,
+                "safety_margin_minutes": margin_out,
+                "evacuation_status": evac_status,
+                "recommended_route_id": rec_route_id,
+                "calculation_ref": engine_run_id,
+            }
+            if supports_nullable_contract:
+                tts_payload["evacuation_feasible"] = evac_feasible_flag
+                tts_payload["preparation_estimate_minutes"] = prep_estimate
 
-            # Build mathematically honest TTS diagnostic (B1 & B2)
+            tts_results.append(ZoneTimeToSafetyResult.model_validate(tts_payload))
+
+            # Build structured TTS feasibility explanation (B2)
             zone_reasons: list[InfeasibilityReasonCode] = []
             if not hazard_verified:
                 zone_reasons.append(InfeasibilityReasonCode.MISSING_REQUIRED_DATA)
@@ -238,7 +255,6 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
                 z_allocs = allocations_by_zone.get(zone.zone_id, [])
                 if shelter_allocations is not None and not assigned_shelters_by_zone.get(zone.zone_id):
                     if avail_zone_routes:
-                        # Routes exist, so zero assignment came from hazard deadline or capacity exhaustion
                         min_avail_tts = min(
                             mobilization + clearance + r.estimated_transit_minutes + buffer_min
                             for r in avail_zone_routes
@@ -257,39 +273,16 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
                 elif not avail_zone_routes:
                     blocked_entries = [b for r in zone_routes_all for b in r.blocked_segments]
                     zone_reasons.extend(_classify_blocked_entries(blocked_entries))
+            elif margin_out is not None and margin_out < 0.0:
+                zone_reasons.append(InfeasibilityReasonCode.HAZARD_ARRIVAL_DEADLINE)
+                zone_reasons.append(InfeasibilityReasonCode.EXCESSIVE_TRAVEL_TIME)
 
-            honest_transit: float | None = transit if has_viable_route else None
-            honest_tts: float | None = tts if has_viable_route else None
-            honest_impact: float | None = time_to_impact if hazard_verified else None
-            honest_margin: float | None = (
-                margin if (has_viable_route and hazard_verified) else None
-            )
-            honest_available = bool(has_viable_route and hazard_verified)
-            honest_detail = (
-                f"Evacuation feasible via {rec_route_id} (TTS={honest_tts}m, margin={honest_margin}m)"
-                if honest_available
+            exp_detail = (
+                f"Evacuation timing available via {rec_route_id} (TTS={tts_out}m, margin={margin_out}m)"
+                if timing_available
                 else (
-                    f"Evacuation timing unavailable (preparation={preparation}m); "
+                    f"Evacuation timing unavailable (prep_estimate={prep_estimate}m); "
                     f"reasons={[c.value for c in zone_reasons]}"
-                )
-            )
-            honest_results.append(
-                HonestZoneTTSResult(
-                    zone_id=zone.zone_id,
-                    mobilization_minutes=mobilization,
-                    clearance_minutes=clearance,
-                    preparation_minutes=preparation,
-                    transit_minutes=honest_transit,
-                    safety_buffer_minutes=buffer_min,
-                    time_to_safety_minutes=honest_tts,
-                    time_to_impact_minutes=honest_impact,
-                    safety_margin_minutes=honest_margin,
-                    evacuation_timing_available=honest_available,
-                    evacuation_status=evac_status,
-                    recommended_route_id=rec_route_id,
-                    infeasibility_reasons=zone_reasons,
-                    explanation=honest_detail,
-                    calculation_ref=engine_run_id,
                 )
             )
             explanations.append(
@@ -298,14 +291,13 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
                     zone_id=zone.zone_id,
                     shelter_id=None,
                     route_id=rec_route_id,
-                    is_feasible=honest_available and evac_status != ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED,
+                    is_feasible=timing_available and (margin_out is not None and margin_out >= 0.0),
                     reason_codes=zone_reasons,
-                    details=honest_detail,
+                    details=exp_detail,
                     calculation_ref=engine_run_id,
                 )
             )
 
-        self.last_honest_results = honest_results
         self.last_explanations = explanations
         receipt = EngineCalculationReceipt(
             engine_run_id=engine_run_id,
@@ -317,21 +309,3 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
         )
 
         return tts_results, receipt
-
-    def compute_tts_honest(
-        self,
-        zones: list[PopulationZone],
-        hazard_impacts: list[HazardImpactResult],
-        routes: list[RouteAssessment],
-        safety_buffer_minutes: float = 10.0,
-        shelter_allocations: list[ShelterAllocation] | None = None,
-    ) -> tuple[list[HonestZoneTTSResult], EngineCalculationReceipt]:
-        """Compute mathematically honest Time-to-Safety results where unavailable transit/margin are None."""
-        _, receipt = self.compute_tts_margins(
-            zones=zones,
-            hazard_impacts=hazard_impacts,
-            routes=routes,
-            safety_buffer_minutes=safety_buffer_minutes,
-            shelter_allocations=shelter_allocations,
-        )
-        return list(self.last_honest_results), receipt

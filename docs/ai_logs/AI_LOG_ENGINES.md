@@ -111,3 +111,12 @@
   - `engines/tts_engines/geospatial.py` & `data/geospatial/{coastal-cyclone-hist-01-geo,flash-flood-sim-02-geo}.json`: complete synthetic node coordinates (`NODE-JCT-1`, `NODE-JCT-CENTRAL`), road LineStrings, shelter coordinates, and simulated zone-impact horizons (`validated_inundation_model: false`).
   - `data/scenarios/coastal-cyclone-households-sample.json`: synthetic household sample (`PROTOTYPE_PROPOSAL`) for B6.
   - `engines/tests/test_stabilization_b1_b4.py`: 5 stabilization regression tests covering unavailable routes, missing hazards, disconnected zones, insufficient capacity, closure/hazard deadlines, and geospatial overlays.
+
+### 2026-11-30 — Canonical Nullable Contract Consolidation (`e87ca57`)
+- **Scope**: Retired `HonestZoneTTSResult` and `compute_tts_honest()`; consolidated `DeterministicTTSEngine.compute_tts_margins()` directly onto `e87ca57`'s canonical `ZoneTimeToSafetyResult` while preserving `FeasibilityExplanation` (`last_explanations`) and live hazard timeline sync (`sync_hazard_timeline_with_impacts`).
+- **Verification**:
+  - `py -3.13 -m ruff check contracts scripts engines backend`: exit 0 (`All checks passed!`).
+  - `py -3.13 -m mypy engines/tts_engines backend/app/engine_adapters`: exit 0 (`Success: no issues found in 12 source files`).
+  - `py -3.13 scripts/validate_foundation.py`: exit 0 (`33 files, 9 JSON schemas, 8 API fixtures verified`).
+  - `py -3.13 -m pytest engines/tests backend/tests -q`: exit 0 (`62 passed in 3.79s`).
+  - Integrated `origin/rc/v3.0-integrated` (`e87ca57`) + `dev/engines`: `123 passed in 10.75s`.
