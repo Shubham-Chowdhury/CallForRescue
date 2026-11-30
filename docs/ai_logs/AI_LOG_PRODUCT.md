@@ -6,6 +6,19 @@
 
 ## Log Entries
 
+### 2026-12-01 — Page 10 Field App: Rugged Mobile-First Emergency Reporting Redesign (Developer C)
+- **Task IDs**: `PAGE-10` (Field App Final UI/UX Redesign — awaiting visual approval)
+- **Scope**:
+  - Rebuilt `frontend/src/features/volunteer/FieldOpsPortal.tsx`, added `tts-fld-*` rugged Carbon-and-Orange mobile-first CSS in `frontend/src/styles/global.css`, and updated `integrated.spec.ts` with Page 10 mobile (`390x844` offline) and desktop (`1440x900` verified) screenshots.
+  - Immediate 3-action reporting deck (`REPORT ROAD CLOSURE`, `REPORT ASSISTANCE NEEDED`, `SHELTER CHECK-IN`) with live scenario road segment / shelter quick-select chips, 3-way severity toggle (`INFO` / `WARNING` / `CRITICAL`), and explicit `PENDING_VERIFICATION` guardrails distinguishing field observations from verified closures, planned allocations, and dispatch.
+  - Preserved idempotent IndexedDB offline queue and sync engine displaying all 6 states (`SAVED LOCALLY`, `PENDING SYNC`, `SYNCHRONIZING`, `SUBMITTED`, `VERIFIED`, `FAILED` with `RETRY`), type/status filters, expandable technical diagnostics, and the PII-redacted `OFFICIAL VERIFICATION QUEUE` (`REDACTED PRIVATE ASSISTANCE DETAILS` + `redacted-household` when unauthenticated).
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 4.89s (`dist/assets/index-CH_g5XN2.js`, `dist/assets/index-DPA8-Ivf.css`)
+  - `npm run test:e2e` -> `2 passed (5.0s)`
+  - `npm run test:e2e:integrated` -> `3 passed (32.4s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), verifying real submission, offline queueing, IndexedDB reload persistence, automatic reconnection sync, PII redaction, official verification, world-state invalidation, and `409` duplicate verification rejection.
+
 ### 2026-12-01 — Citizen App: Minimal Warm-White Emergency Utility Redesign (Developer C)
 - **Task IDs**: `CITIZEN-APP` (Minimal, Accessible Citizen App Redesign — awaiting visual approval before Field App)
 - **Scope**:

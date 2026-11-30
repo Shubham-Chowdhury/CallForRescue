@@ -522,7 +522,11 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await expect(
       page.getByText("Offline verification check: bridge abutment washed out at KM 4")
     ).toBeVisible();
-    await expect(page.getByText("QUEUED").first()).toBeVisible();
+    await expect(page.getByText("SAVED LOCALLY").first()).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page10-field-mobile-offline-390x844.png`,
+      fullPage: true,
+    });
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/10-field-ops-mobile-portal.png`,
       fullPage: true,
@@ -566,7 +570,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await context.setOffline(false);
 
     // Auto-sync runs on reconnect (online event) and submits both queued reports to POST /api/v1/field-reports
-    await expect(page.getByText("SYNCED").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("SUBMITTED").first()).toBeVisible({ timeout: 10000 });
     const registrySection = page.getByRole("region", {
       name: "Official field report verification queue",
     });
@@ -600,6 +604,13 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       .filter({ hasText: "Offline verification check: bridge abutment washed out at KM 4" });
     await roadClosureRow.getByRole("button", { name: "Verify" }).click();
     await expect(roadClosureRow.getByText("VERIFIED")).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(200);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page10-field-desktop-verified-1440x900.png`,
+      fullPage: false,
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/11-field-ops-registry-verified.png`,
       fullPage: true,

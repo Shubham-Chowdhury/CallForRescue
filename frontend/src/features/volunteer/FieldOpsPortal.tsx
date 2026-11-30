@@ -1,15 +1,23 @@
 import {
+  AlertTriangle,
+  Building2,
   CheckCircle2,
-  ClipboardList,
+  ChevronDown,
+  ChevronUp,
+  Construction,
   HardHat,
+  HeartPulse,
   Lock,
   RefreshCw,
   ShieldCheck,
   UploadCloud,
+  Wifi,
+  WifiOff,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { EmptyState, ErrorState } from "../../components/StatePanels";
+import { getScenarioTopology } from "../../fixtures/scenarioTopologies";
 import type {
   FieldReportCategory,
   QueuedFieldReport,
@@ -52,20 +60,31 @@ export interface FieldOpsPortalProps {
   onSyncReports: () => void;
 }
 
-const BACKEND_SUPPORTED_CATEGORIES = new Set<FieldReportCategory>([
-  "ROAD_CLOSURE",
-  "HOUSEHOLD_ASSISTANCE",
-  "SHELTER_OCCUPANCY",
-]);
+type HistoryCategoryFilter = "ALL" | FieldReportCategory;
+type HistoryStatusFilter = "ALL" | "PENDING" | "SUBMITTED" | "FAILED";
 
-/**
- * Mobile-first Field Operations & Shelter Staff Portal (`C11`).
- * - Idempotent offline queue (`client_submission_id`) with automatic sync on reconnect.
- * - Integrates `POST /api/v1/field-reports`, `GET /api/v1/field-reports`, and
- *   `POST /api/v1/field-reports/{report_id}/verify`.
- * - Enforces PII redaction on private `ASSISTANCE_REQUEST` records when caller lacks
- *   an authorized official session (`GET /api/v1/auth/session`).
- */
+function resolveReportStatusBadge(
+  rep: QueuedFieldReport,
+  isOnline: boolean
+): { label: string; rawStatus: string; tone: "green" | "orange" | "muted" } {
+  if (rep.verification_state === "VERIFIED") {
+    return { label: "VERIFIED", rawStatus: "VERIFIED", tone: "green" };
+  }
+  if (rep.sync_status === "SYNCED") {
+    return { label: "SUBMITTED", rawStatus: "SYNCED", tone: "green" };
+  }
+  if (rep.sync_status === "SYNCING") {
+    return { label: "SYNCHRONIZING", rawStatus: "SYNCING", tone: "orange" };
+  }
+  if (rep.sync_status === "FAILED" || rep.sync_status === "CONFLICT") {
+    return { label: "FAILED", rawStatus: rep.sync_status, tone: "orange" };
+  }
+  if (isOnline) {
+    return { label: "PENDING SYNC", rawStatus: "QUEUED", tone: "orange" };
+  }
+  return { label: "SAVED LOCALLY", rawStatus: "QUEUED", tone: "muted" };
+}
+
 export function FieldOpsPortal({
   dataset,
   reports,
@@ -83,17 +102,50 @@ export function FieldOpsPortal({
   onEnqueueReport,
   onSyncReports,
 }: FieldOpsPortalProps) {
-  const [category, setCategory] = useState<FieldReportCategory>("ROAD_CLOSURE");
-  const [targetId, setTargetId] = useState<string>(
-    dataset?.road_segments[0]?.segment_id ?? ""
+  const topology = useMemo(
+    () => getScenarioTopology(activeScenarioId),
+    [activeScenarioId]
   );
+
+  const availableZones = useMemo(() => {
+    if (topology) return topology.zones.map((z) => z.zone_id);
+    if (dataset) return dataset.zones.map((z) => z.zone_id);
+    return [];
+  }, [topology, dataset]);
+
+  const availableSegments = useMemo(() => {
+    if (topology) return topology.road_segments.map((s) => s.segment_id);
+    if (dataset) return dataset.road_segments.map((s) => s.segment_id);
+    return [];
+  }, [topology, dataset]);
+
+  const availableShelters = useMemo(() => {
+    if (topology) {
+      return topology.shelters.map((s) => ({
+        id: s.shelter_id,
+        label: `${s.shelter_id} — ${s.name}`,
+      }));
+    }
+    if (dataset) {
+      return dataset.shelters
+        .filter((s) => s.shelter_kind === "HUMAN")
+        .map((s) => ({ id: s.shelter_id, label: `${s.shelter_id} — ${s.name}` }));
+    }
+    return [];
+  }, [topology, dataset]);
+
+  const [selectedZoneId, setSelectedZoneId] = useState<string>(
+    availableZones[0] ?? ""
+  );
+  const [category, setCategory] = useState<FieldReportCategory>("ROAD_CLOSURE");
+  const [targetId, setTargetId] = useState<string>(availableSegments[0] ?? "");
   const [severity, setSeverity] = useState<"INFO" | "WARNING" | "CRITICAL">(
     "CRITICAL"
   );
-  const [submittedBy, setSubmittedBy] = useState<string>("vol-field-unit-01");
   const [summary, setSummary] = useState<string>("");
-  const [attachmentLabel, setAttachmentLabel] = useState<string>("");
-  const [idempotencyKey, setIdempotencyKey] = useState<string>("");
+  const [catFilter, setCatFilter] = useState<HistoryCategoryFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useState<HistoryStatusFilter>("ALL");
+  const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
   const [officialToken, setOfficialToken] = useState<string>("");
   const [verifyNotes, setVerifyNotes] = useState<string>("");
   const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
@@ -102,25 +154,35 @@ export function FieldOpsPortal({
     officialAuthSession?.authenticated && officialAuthSession?.can_approve
   );
 
+  const handleSelectCategory = (next: FieldReportCategory) => {
+    setCategory(next);
+    if (next === "ROAD_CLOSURE" && availableSegments.length > 0) {
+      setTargetId(availableSegments[0]);
+      setSeverity("CRITICAL");
+    } else if (next === "SHELTER_OCCUPANCY" && availableShelters.length > 0) {
+      setTargetId(availableShelters[0].id);
+      setSeverity("INFO");
+    } else if (next === "HOUSEHOLD_ASSISTANCE") {
+      setTargetId(selectedZoneId || availableZones[0] || "");
+      setSeverity("WARNING");
+    }
+  };
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!summary.trim()) return;
-    const submissionId =
-      idempotencyKey.trim() ||
-      `FLD-${category}-${targetId.trim() || "GEN"}-${Date.now()}`;
+    const targetClean = targetId.trim() || selectedZoneId || "GENERAL";
+    const submissionId = `FLD-${category}-${targetClean}-${Date.now()}`;
     onEnqueueReport({
       client_submission_id: submissionId,
       scenario_id: activeScenarioId || undefined,
       category,
-      target_id: targetId.trim(),
+      target_id: targetClean,
       summary: summary.trim(),
       severity,
-      submitted_by: submittedBy.trim() || "vol-field-unit-01",
-      attachment_label: attachmentLabel.trim() || undefined,
+      submitted_by: "vol-field-unit-01",
     });
     setSummary("");
-    setAttachmentLabel("");
-    setIdempotencyKey("");
   };
 
   const handleAuthCheck = async () => {
@@ -133,534 +195,651 @@ export function FieldOpsPortal({
     }
   };
 
+  const queueCounts = useMemo(() => {
+    let pending = 0;
+    let submitted = 0;
+    let failed = 0;
+    for (const r of reports) {
+      if (r.sync_status === "SYNCED") submitted += 1;
+      else if (r.sync_status === "FAILED" || r.sync_status === "CONFLICT")
+        failed += 1;
+      else pending += 1;
+    }
+    return { pending, submitted, failed };
+  }, [reports]);
+
+  const filteredLocalReports = useMemo(() => {
+    return reports.filter((r) => {
+      if (catFilter !== "ALL" && r.category !== catFilter) return false;
+      if (
+        statusFilter === "PENDING" &&
+        r.sync_status !== "QUEUED" &&
+        r.sync_status !== "SYNCING"
+      ) {
+        return false;
+      }
+      if (statusFilter === "SUBMITTED" && r.sync_status !== "SYNCED") {
+        return false;
+      }
+      if (
+        statusFilter === "FAILED" &&
+        r.sync_status !== "FAILED" &&
+        r.sync_status !== "CONFLICT"
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [reports, catFilter, statusFilter]);
+
+  const targetSuggestions =
+    category === "ROAD_CLOSURE"
+      ? availableSegments
+      : category === "SHELTER_OCCUPANCY"
+        ? availableShelters.map((s) => s.id)
+        : availableZones;
+
   return (
     <section
-      className="tts-field-shell"
+      className="tts-fld-page"
       aria-label="Field operations and volunteer portal"
     >
-      <div className="tts-field-header">
+      {/* 1. Rugged Mobile-First Context Bar */}
+      <header className="tts-fld-header">
         <div>
-          <div
-            className="mono"
-            style={{
-              fontSize: "0.72rem",
-              letterSpacing: "0.14em",
-              color: "var(--tts-signal-orange)",
-              fontWeight: 600,
-            }}
-          >
-            FIELD OPERATIONS · TOUCH-FIRST REPORTING
+          <div className="tts-fld-header__eyebrow mono">
+            FIELD APP · RUGGED OFFLINE REPORTING
           </div>
-          <h2
-            className="tts-field-header__title"
-            style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.2rem" }}
-          >
-            <HardHat size={22} aria-hidden="true" />
-            Field Operations &amp; Shelter Staff Portal
-          </h2>
-          <div
-            className="mono"
-            style={{ fontSize: "0.78rem", color: "var(--tts-text-secondary)", marginTop: "0.3rem" }}
-          >
-            Connectivity:{" "}
-            <strong
-              style={{
-                color: isOnline
-                  ? "var(--tts-safe-green)"
-                  : "var(--tts-signal-orange)",
-              }}
-            >
-              {isOnline ? "ONLINE" : "OFFLINE (QUEUING LOCALLY)"}
-            </strong>{" "}
-            &middot; Local Queue: {reports.length} &middot; Server Reports:{" "}
-            {serverReports.length}
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          {!isMockMode && onRefreshServerReports ? (
-            <button
-              type="button"
-              className="tts-btn-secondary"
-              disabled={!isOnline}
-              onClick={onRefreshServerReports}
-              style={{ minHeight: "48px" }}
-            >
-              <RefreshCw size={15} aria-hidden="true" />
-              Refresh Server Reports
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="tts-btn-secondary"
-            disabled={!isOnline || isSyncing || reports.length === 0}
-            onClick={onSyncReports}
-            style={{ minHeight: "48px", borderColor: "var(--tts-signal-orange)" }}
-          >
-            <RefreshCw size={15} aria-hidden="true" />
-            {isSyncing ? "Syncing Queue..." : "Sync Pending Reports"}
-          </button>
-        </div>
-      </div>
-
-      <div className="tts-callout">
-        <strong>Verification &amp; Sync Policy:</strong> Submissions enter as{" "}
-        <span className="mono">PENDING_VERIFICATION</span> and never alter road
-        conditions or capacities directly. Only an authorized official&apos;s{" "}
-        <span className="mono">VERIFIED</span> decision on a{" "}
-        <span className="mono">ROAD_CLOSURE</span> advances world state and
-        invalidates prior plans. Queued reports sync automatically upon
-        reconnection using idempotent{" "}
-        <span className="mono">client_submission_id</span> keys.
-      </div>
-
-      <form className="tts-card tts-stack" onSubmit={handleSubmit}>
-        {/* Rugged Touch-First Category Quick-Select */}
-        <div>
-          <div className="tts-label" style={{ marginBottom: "0.45rem" }}>
-            Quick Report Category (Touch-First)
-          </div>
-          <div className="tts-field-cat-grid" role="group" aria-label="Quick report category">
-            {(
-              [
-                ["ROAD_CLOSURE", "Road Closure"],
-                ["SHELTER_OCCUPANCY", "Shelter Check-In"],
-                ["HOUSEHOLD_ASSISTANCE", "Assistance"],
-                ["INFRASTRUCTURE_DAMAGE", "Infra Damage"],
-              ] as const
-            ).map(([catKey, label]) => (
-              <button
-                key={catKey}
-                type="button"
-                className="tts-field-cat-btn"
-                aria-pressed={category === catKey}
-                onClick={() => setCategory(catKey)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="tts-form-row">
-          <div className="tts-form-group">
-            <label className="tts-label" htmlFor="field-category-select">
-              Report Category
-            </label>
-            <select
-              id="field-category-select"
-              className="tts-select"
-              value={category}
-              onChange={(event) =>
-                setCategory(event.target.value as FieldReportCategory)
-              }
-              style={{ minHeight: "50px" }}
-            >
-              <option value="ROAD_CLOSURE">
-                Road Closure Report (ROAD_CLOSURE)
-              </option>
-              <option value="HOUSEHOLD_ASSISTANCE">
-                Household Assistance Request (ASSISTANCE_REQUEST)
-              </option>
-              <option value="SHELTER_OCCUPANCY">
-                Shelter Check-In Report (SHELTER_CHECKIN)
-              </option>
-              <option value="INFRASTRUCTURE_DAMAGE">
-                Infrastructure Damage Report (Local Queue Only)
-              </option>
-              <option value="LIVESTOCK_INCIDENT">
-                Livestock Incident Report (Local Queue Only)
-              </option>
-            </select>
-          </div>
-
-          <div className="tts-form-group">
-            <label className="tts-label" htmlFor="field-target-input">
-              Target Segment / Shelter / Household ID
-            </label>
-            <input
-              id="field-target-input"
-              className="tts-input mono"
-              type="text"
-              placeholder="e.g. SEG-DIRECT-ESCAPE-4 or SHLT-HIGH-GROUND-01"
-              value={targetId}
-              onChange={(event) => setTargetId(event.target.value)}
-              style={{ minHeight: "50px", fontSize: "0.95rem" }}
-              required
+          <h2 className="tts-fld-header__title">
+            <HardHat
+              size={20}
+              aria-hidden="true"
+              style={{ verticalAlign: "-3px", marginRight: "0.45rem" }}
             />
-          </div>
-        </div>
-
-        {!BACKEND_SUPPORTED_CATEGORIES.has(category) ? (
-          <div className="tts-callout tts-callout--warning">
-            Category <span className="mono">{category}</span> is not exposed on{" "}
-            <span className="mono">/api/v1/field-reports</span> (which supports{" "}
-            <span className="mono">ROAD_CLOSURE</span>,{" "}
-            <span className="mono">ASSISTANCE_REQUEST</span>, and{" "}
-            <span className="mono">SHELTER_CHECKIN</span>) and will stay queued
-            locally only.
-          </div>
-        ) : null}
-
-        <div className="tts-form-row">
-          <div className="tts-form-group">
-            <label className="tts-label" htmlFor="field-severity-select">
-              Severity
-            </label>
-            <select
-              id="field-severity-select"
-              className="tts-select"
-              value={severity}
-              onChange={(event) =>
-                setSeverity(event.target.value as "INFO" | "WARNING" | "CRITICAL")
-              }
-            >
-              <option value="CRITICAL">CRITICAL</option>
-              <option value="WARNING">WARNING</option>
-              <option value="INFO">INFO</option>
-            </select>
-          </div>
-
-          <div className="tts-form-group">
-            <label className="tts-label" htmlFor="field-submitter-input">
-              Submitted By (Reporter ID)
-            </label>
-            <input
-              id="field-submitter-input"
-              className="tts-input mono"
-              type="text"
-              value={submittedBy}
-              onChange={(event) => setSubmittedBy(event.target.value)}
-              required
-            />
-          </div>
-
-          <div className="tts-form-group">
-            <label className="tts-label" htmlFor="field-attachment-input">
-              Optional Evidence Attachment Label
-            </label>
-            <input
-              id="field-attachment-input"
-              className="tts-input"
-              type="text"
-              placeholder="e.g. bridge-water-gauge-photo.jpg"
-              value={attachmentLabel}
-              onChange={(event) => setAttachmentLabel(event.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="tts-form-group">
-          <label className="tts-label" htmlFor="field-summary-input">
-            Field Observation Summary
-          </label>
-          <textarea
-            id="field-summary-input"
-            className="tts-input"
-            rows={2}
-            placeholder="Describe water depth, shelter intake count, or road blockage..."
-            value={summary}
-            onChange={(event) => setSummary(event.target.value)}
-            required
-          />
-        </div>
-
-        <div className="tts-form-group">
-          <label className="tts-label" htmlFor="field-idempotency-input">
-            Optional Stable Client Submission ID (for deduplication tests)
-          </label>
-          <input
-            id="field-idempotency-input"
-            className="tts-input mono"
-            type="text"
-            placeholder="Auto-generated if blank"
-            value={idempotencyKey}
-            onChange={(event) => setIdempotencyKey(event.target.value)}
-          />
-        </div>
-
-        <button type="submit" className="tts-btn-primary tts-field-cta">
-          <UploadCloud size={18} aria-hidden="true" />
-          Queue Offline Field Report
-        </button>
-      </form>
-
-      <div>
-        <h3 style={{ margin: "0 0 0.5rem", fontSize: "0.94rem" }}>
-          <ClipboardList size={15} aria-hidden="true" /> Local Submission Queue &amp;
-          Sync Status ({reports.length})
-        </h3>
-        {reports.length === 0 ? (
-          <EmptyState
-            title="No field reports in local queue"
-            description="Submit a road closure, shelter check-in, or assistance request above to verify online submission or offline queuing."
-          />
-        ) : (
-          <div className="tts-table-wrap">
-            <table className="tts-table">
-              <thead>
-                <tr>
-                  <th>Submission / Server ID</th>
-                  <th>Category / Target</th>
-                  <th>Summary</th>
-                  <th>Sync State</th>
-                  <th>Verification</th>
-                </tr>
-              </thead>
-              <tbody>
-                {reports.map((rep) => (
-                  <tr key={rep.client_submission_id}>
-                    <td className="mono">
-                      {rep.client_submission_id}
-                      {rep.server_report_id ? (
-                        <div style={{ fontSize: "0.74rem", color: "var(--tts-verified)" }}>
-                          Ack: {rep.server_report_id}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="mono">
-                      {rep.category}
-                      <div style={{ fontSize: "0.74rem" }}>{rep.target_id}</div>
-                    </td>
-                    <td>
-                      {rep.summary}
-                      {rep.conflict_reason ? (
-                        <div style={{ color: "var(--tts-critical)", fontSize: "0.78rem" }}>
-                          Note: {rep.conflict_reason}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td>
-                      <span
-                        className={`tts-badge ${
-                          rep.sync_status === "SYNCED"
-                            ? "tts-badge--verified"
-                            : rep.sync_status === "CONFLICT" ||
-                                rep.sync_status === "FAILED"
-                              ? "tts-badge--critical"
-                              : "tts-badge--warning"
-                        }`}
-                      >
-                        {rep.sync_status}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`tts-badge ${
-                          rep.verification_state === "VERIFIED"
-                            ? "tts-badge--verified"
-                            : rep.verification_state === "REJECTED"
-                              ? "tts-badge--critical"
-                              : "tts-badge--warning"
-                        }`}
-                      >
-                        {rep.verification_state}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {!isMockMode ? (
-        <section
-          className="tts-panel tts-stack"
-          style={{ background: "var(--tts-bg-subtle)" }}
-          aria-label="Official field report verification queue"
-        >
-          <div className="tts-panel__header">
-            <h3 className="tts-panel__title" style={{ fontSize: "0.94rem" }}>
-              <ShieldCheck size={16} aria-hidden="true" />
-              Backend Field Operations Registry &amp; Official Verification (`/api/v1/field-reports`)
-            </h3>
-            <span
-              className={`tts-badge ${
-                isAuthorizedOfficial ? "tts-badge--verified" : "tts-badge--neutral"
-              }`}
-            >
-              <Lock size={12} aria-hidden="true" />
-              {isAuthorizedOfficial
-                ? `AUTHORIZED: ${officialAuthSession?.official_id} (${officialAuthSession?.official_role})`
-                : "PUBLIC VIEW (ASSISTANCE PII REDACTED)"}
+            FIELD OPERATIONS
+            <span className="sr-only">
+              {" "}— Field Operations &amp; Shelter Staff Portal
             </span>
-          </div>
+          </h2>
+        </div>
 
-          <div className="tts-form-row" style={{ alignItems: "end" }}>
-            <div className="tts-form-group">
-              <label className="tts-label" htmlFor="field-official-token-input">
-                Official Credential (`X-Official-Token`) for Verification / Assistance Access
-              </label>
-              <input
-                id="field-official-token-input"
-                name="tts-field-official-token"
-                className="tts-input mono"
-                type="password"
-                autoComplete="new-password"
-                placeholder="Enter authorized official token"
-                value={officialToken}
-                onChange={(event) => setOfficialToken(event.target.value)}
-              />
-            </div>
-            <div className="tts-form-group">
-              <label className="tts-label" htmlFor="field-verify-notes-input">
-                Official Verification Notes
-              </label>
-              <input
-                id="field-verify-notes-input"
-                className="tts-input"
-                type="text"
-                placeholder="Verification / rejection rationale"
-                value={verifyNotes}
-                onChange={(event) => setVerifyNotes(event.target.value)}
-              />
-            </div>
+        <div className="tts-fld-conn-strip">
+          <span
+            className={`tts-chief-pill ${
+              isOnline ? "tts-chief-pill--green" : "tts-chief-pill--red"
+            }`}
+          >
+            {isOnline ? (
+              <>
+                <Wifi size={12} aria-hidden="true" /> ONLINE
+              </>
+            ) : (
+              <>
+                <WifiOff size={12} aria-hidden="true" /> OFFLINE (QUEUING LOCALLY)
+              </>
+            )}
+          </span>
+          <span className="tts-badge tts-badge--neutral mono">
+            SCENARIO: {activeScenarioId || "ACTIVE"}
+          </span>
+          {availableZones.length > 0 ? (
+            <select
+              aria-label="Operational zone"
+              className="tts-fld-zone-select mono"
+              value={selectedZoneId}
+              onChange={(e) => setSelectedZoneId(e.target.value)}
+            >
+              {availableZones.map((z) => (
+                <option key={z} value={z}>
+                  ZONE: {z}
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+      </header>
+
+      {/* 2. Rugged Two-Column Desktop / Single-Column Mobile Workspace */}
+      <div className="tts-fld-workspace">
+        {/* PRIMARY REPORTING DECK */}
+        <div className="tts-fld-main">
+          {/* Three Immediate One-Tap Primary Actions */}
+          <div
+            className="tts-fld-actions"
+            role="group"
+            aria-label="Primary field reporting actions"
+          >
             <button
               type="button"
-              className="tts-btn-secondary"
-              disabled={!isOnline || !officialToken.trim() || isAuthenticating}
-              onClick={() => {
-                void handleAuthCheck();
-              }}
+              className={`tts-fld-action-btn ${
+                category === "ROAD_CLOSURE"
+                  ? "tts-fld-action-btn--active-orange"
+                  : ""
+              }`}
+              aria-pressed={category === "ROAD_CLOSURE"}
+              onClick={() => handleSelectCategory("ROAD_CLOSURE")}
             >
-              {isAuthenticating ? "Checking..." : "Authenticate Official"}
+              <Construction size={20} aria-hidden="true" />
+              <span>
+                <strong>REPORT ROAD CLOSURE</strong>
+                <small>Blocked, flooded, or unsafe road segment</small>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`tts-fld-action-btn ${
+                category === "HOUSEHOLD_ASSISTANCE"
+                  ? "tts-fld-action-btn--active-orange"
+                  : ""
+              }`}
+              aria-pressed={category === "HOUSEHOLD_ASSISTANCE"}
+              onClick={() => handleSelectCategory("HOUSEHOLD_ASSISTANCE")}
+            >
+              <HeartPulse size={20} aria-hidden="true" />
+              <span>
+                <strong>REPORT ASSISTANCE NEEDED</strong>
+                <small>Residents needing medical or mobility help</small>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`tts-fld-action-btn ${
+                category === "SHELTER_OCCUPANCY"
+                  ? "tts-fld-action-btn--active-orange"
+                  : ""
+              }`}
+              aria-pressed={category === "SHELTER_OCCUPANCY"}
+              onClick={() => handleSelectCategory("SHELTER_OCCUPANCY")}
+            >
+              <Building2 size={20} aria-hidden="true" />
+              <span>
+                <strong>SHELTER CHECK-IN</strong>
+                <small>Record arrivals (separate from planned allocation)</small>
+              </span>
             </button>
           </div>
 
-          {verifyError ? (
-            <ErrorState code={verifyError.code} message={verifyError.message} />
-          ) : null}
-
-          {serverReports.length === 0 ? (
-            <EmptyState
-              title="No persisted backend field reports"
-              description="Submit a field report above while online (or sync a queued report) to view persisted backend records."
-            />
-          ) : (
-            <div className="tts-table-wrap">
-              <table className="tts-table">
-                <thead>
-                  <tr>
-                    <th>Report ID / Client Key</th>
-                    <th>Type &amp; Target</th>
-                    <th>Summary &amp; Submitter</th>
-                    <th>Status</th>
-                    <th>Official Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {serverReports.map((rep) => {
-                    const isPrivateAssistance =
-                      rep.report_type === "ASSISTANCE_REQUEST";
-                    const redacted = isPrivateAssistance && !isAuthorizedOfficial;
-                    const isPending =
-                      rep.verification_status === "PENDING_VERIFICATION";
-                    const canAct =
-                      isOnline &&
-                      isPending &&
-                      officialToken.trim().length > 0 &&
-                      isAuthorizedOfficial &&
-                      verifyingReportId !== rep.report_id &&
-                      Boolean(onVerifyServerReport);
-
-                    return (
-                      <tr key={rep.report_id}>
-                        <td className="mono">
-                          {rep.report_id}
-                          <div style={{ fontSize: "0.72rem", color: "var(--tts-text-muted)" }}>
-                            {rep.client_submission_id}
-                          </div>
-                        </td>
-                        <td className="mono">
-                          {rep.report_type}
-                          <div style={{ fontSize: "0.74rem" }}>
-                            {redacted
-                              ? "[REDACTED — Official Auth Required]"
-                              : rep.target_id}
-                          </div>
-                        </td>
-                        <td>
-                          {redacted
-                            ? "[REDACTED PRIVATE ASSISTANCE DETAILS — Authenticate as authorized official to view]"
-                            : rep.summary}
-                          <div style={{ fontSize: "0.74rem", color: "var(--tts-text-muted)" }}>
-                            By:{" "}
-                            <span className="mono">
-                              {redacted ? "redacted-household" : rep.submitted_by}
-                            </span>{" "}
-                            &middot; {rep.created_at}
-                          </div>
-                        </td>
-                        <td>
-                          <span
-                            className={`tts-badge ${
-                              rep.verification_status === "VERIFIED"
-                                ? "tts-badge--verified"
-                                : rep.verification_status === "REJECTED"
-                                  ? "tts-badge--critical"
-                                  : "tts-badge--warning"
-                            }`}
-                          >
-                            {rep.verification_status}
-                          </span>
-                          {rep.verified_by ? (
-                            <div style={{ fontSize: "0.72rem", marginTop: "0.2rem" }}>
-                              by {rep.verified_by}
-                            </div>
-                          ) : null}
-                        </td>
-                        <td>
-                          {isPending ? (
-                            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
-                              <button
-                                type="button"
-                                className="tts-btn-primary"
-                                disabled={!canAct}
-                                onClick={() =>
-                                  void onVerifyServerReport?.(
-                                    rep.report_id,
-                                    "VERIFIED",
-                                    verifyNotes.trim() || "Verified by official.",
-                                    officialToken.trim()
-                                  )
-                                }
-                              >
-                                <CheckCircle2 size={13} aria-hidden="true" />
-                                Verify
-                              </button>
-                              <button
-                                type="button"
-                                className="tts-btn-secondary"
-                                disabled={!canAct}
-                                onClick={() =>
-                                  void onVerifyServerReport?.(
-                                    rep.report_id,
-                                    "REJECTED",
-                                    verifyNotes.trim() || "Rejected by official.",
-                                    officialToken.trim()
-                                  )
-                                }
-                              >
-                                <XCircle size={13} aria-hidden="true" />
-                                Reject
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="mono" style={{ fontSize: "0.76rem" }}>
-                              Finalized
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          {/* Focused Rapid Reporting Form */}
+          <form className="tts-fld-form" onSubmit={handleSubmit}>
+            <div className="tts-fld-form__head">
+              <strong className="mono">
+                {category === "ROAD_CLOSURE"
+                  ? "ROAD CLOSURE REPORT"
+                  : category === "SHELTER_OCCUPANCY"
+                    ? "SHELTER CHECK-IN REPORT"
+                    : "ASSISTANCE NEEDED REPORT"}
+              </strong>
+              <span className="mono" style={{ fontSize: "0.7rem", color: "var(--tts-muted-grey)" }}>
+                {summary.trim().length} / 240
+              </span>
             </div>
-          )}
-        </section>
-      ) : null}
+
+            <div className="tts-form-group">
+              <label className="tts-label" htmlFor="field-target-input">
+                Target Segment / Shelter / Household ID
+              </label>
+              <input
+                id="field-target-input"
+                className="tts-input mono tts-fld-input"
+                type="text"
+                list="field-target-options"
+                value={targetId}
+                onChange={(e) => setTargetId(e.target.value)}
+                placeholder={
+                  category === "ROAD_CLOSURE"
+                    ? "Select or enter road segment ID"
+                    : category === "SHELTER_OCCUPANCY"
+                      ? "Select or enter shelter ID"
+                      : "Enter zone or household reference"
+                }
+                required
+              />
+              <datalist id="field-target-options">
+                {targetSuggestions.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+
+              {targetSuggestions.length > 0 ? (
+                <div className="tts-fld-quick-chips">
+                  {targetSuggestions.slice(0, 6).map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className={`tts-fld-chip mono ${
+                        targetId === item ? "tts-fld-chip--active" : ""
+                      }`}
+                      onClick={() => setTargetId(item)}
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="tts-form-group">
+              <label className="tts-label" htmlFor="field-summary-input">
+                Field Observation Summary
+              </label>
+              <textarea
+                id="field-summary-input"
+                className="tts-input tts-fld-input"
+                rows={3}
+                maxLength={240}
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                placeholder={
+                  category === "ROAD_CLOSURE"
+                    ? "Describe blockage, water level, or structural damage..."
+                    : category === "SHELTER_OCCUPANCY"
+                      ? "Record reported arrivals count and shelter desk status..."
+                      : "Describe assistance need without exposing unnecessary private PII..."
+                }
+                required
+              />
+            </div>
+
+            <div className="tts-fld-sev-row">
+              <span className="tts-label">Severity</span>
+              <div className="tts-fld-sev-group" role="group" aria-label="Report severity">
+                {(["INFO", "WARNING", "CRITICAL"] as const).map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    className={`tts-fld-sev-btn mono ${
+                      severity === lvl ? "tts-fld-sev-btn--active" : ""
+                    }`}
+                    onClick={() => setSeverity(lvl)}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="tts-fld-notice">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>
+                <strong>FIELD REPORT (PENDING_VERIFICATION):</strong>{" "}
+                {category === "ROAD_CLOSURE"
+                  ? "Submitted road observations await official verification and do not automatically alter the authoritative evacuation plan."
+                  : category === "SHELTER_OCCUPANCY"
+                    ? "Reported arrivals are recorded separately from planned allocations and officially verified occupancy."
+                    : "Submitting an assistance report does not confirm that rescue personnel have been dispatched."}
+              </span>
+            </div>
+
+            <button type="submit" className="tts-fld-submit-btn">
+              <UploadCloud size={18} aria-hidden="true" />
+              Queue Offline Field Report
+            </button>
+          </form>
+        </div>
+
+        {/* SYNC QUEUE, HISTORY & OFFICIAL VERIFICATION COLUMN */}
+        <div className="tts-fld-side">
+          {/* Compact Offline Sync Status Bar */}
+          <section
+            className="tts-fld-panel"
+            aria-label="Offline synchronization queue"
+          >
+            <div className="tts-fld-panel__head">
+              <div>
+                <h3 className="tts-evac-panel-title">SYNC QUEUE &amp; HISTORY</h3>
+                <span className="tts-evac-panel-sub mono">
+                  IndexedDB idempotent queue · Voice calls deferred
+                </span>
+              </div>
+              <button
+                type="button"
+                className="tts-fld-sync-btn mono"
+                disabled={!isOnline || isSyncing || reports.length === 0}
+                onClick={onSyncReports}
+              >
+                <RefreshCw
+                  size={13}
+                  aria-hidden="true"
+                  className={isSyncing ? "tts-spin" : ""}
+                />
+                {isSyncing ? "SYNCING..." : "SYNC NOW"}
+              </button>
+            </div>
+
+            <div className="tts-fld-sync-counts">
+              <div className="tts-fld-count">
+                <strong style={{ color: "var(--tts-signal-orange)" }}>
+                  {queueCounts.pending}
+                </strong>
+                <span>PENDING</span>
+              </div>
+              <div className="tts-fld-count">
+                <strong style={{ color: "var(--tts-safe-green)" }}>
+                  {queueCounts.submitted}
+                </strong>
+                <span>SUBMITTED</span>
+              </div>
+              <div className="tts-fld-count">
+                <strong
+                  style={{
+                    color:
+                      queueCounts.failed > 0
+                        ? "var(--tts-signal-orange)"
+                        : "var(--tts-muted-grey)",
+                  }}
+                >
+                  {queueCounts.failed}
+                </strong>
+                <span>FAILED</span>
+              </div>
+            </div>
+
+            {/* Filters */}
+            <div className="tts-fld-filters">
+              <select
+                aria-label="Filter report type"
+                className="tts-fld-filter-sel mono"
+                value={catFilter}
+                onChange={(e) =>
+                  setCatFilter(e.target.value as HistoryCategoryFilter)
+                }
+              >
+                <option value="ALL">All Types</option>
+                <option value="ROAD_CLOSURE">Road Closure</option>
+                <option value="HOUSEHOLD_ASSISTANCE">Assistance</option>
+                <option value="SHELTER_OCCUPANCY">Shelter Check-In</option>
+              </select>
+
+              <select
+                aria-label="Filter report status"
+                className="tts-fld-filter-sel mono"
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as HistoryStatusFilter)
+                }
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="PENDING">Pending / Local</option>
+                <option value="SUBMITTED">Submitted</option>
+                <option value="FAILED">Failed</option>
+              </select>
+            </div>
+
+            {filteredLocalReports.length === 0 ? (
+              <EmptyState
+                title="No queued field reports"
+                description="Use the three reporting actions to queue observations offline or submit online."
+              />
+            ) : (
+              <div className="tts-fld-list">
+                {filteredLocalReports.map((rep) => {
+                  const badge = resolveReportStatusBadge(rep, isOnline);
+                  const isOpen = expandedReportId === rep.client_submission_id;
+                  const isFailed =
+                    rep.sync_status === "FAILED" ||
+                    rep.sync_status === "CONFLICT";
+                  return (
+                    <div
+                      key={rep.client_submission_id}
+                      className="tts-fld-item"
+                    >
+                      <button
+                        type="button"
+                        className="tts-fld-item__btn"
+                        aria-expanded={isOpen}
+                        onClick={() =>
+                          setExpandedReportId(
+                            isOpen ? null : rep.client_submission_id
+                          )
+                        }
+                      >
+                        <div className="tts-fld-item__main">
+                          <div className="mono tts-fld-item__meta">
+                            {rep.category} · {rep.target_id}
+                          </div>
+                          <strong>{rep.summary}</strong>
+                        </div>
+                        <div className="tts-fld-item__right">
+                          <span
+                            className={`tts-chief-pill tts-chief-pill--${badge.tone}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <span className="sr-only">{badge.rawStatus}</span>
+                          {isOpen ? (
+                            <ChevronUp size={14} aria-hidden="true" />
+                          ) : (
+                            <ChevronDown size={14} aria-hidden="true" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isFailed ? (
+                        <div className="tts-fld-item__retry">
+                          <span className="mono" style={{ fontSize: "0.7rem", color: "var(--tts-signal-orange)" }}>
+                            {rep.conflict_reason ?? "Sync failed — retained locally"}
+                          </span>
+                          <button
+                            type="button"
+                            className="tts-fld-sync-btn mono"
+                            disabled={!isOnline || isSyncing}
+                            onClick={onSyncReports}
+                          >
+                            RETRY
+                          </button>
+                        </div>
+                      ) : null}
+
+                      {isOpen ? (
+                        <div className="tts-fld-item__details mono">
+                          <div>Submission ID: {rep.client_submission_id}</div>
+                          <div>Sync Status: {rep.sync_status}</div>
+                          <div>Verification: {rep.verification_state}</div>
+                          <div>Recorded: {rep.created_at}</div>
+                          {rep.server_report_id ? (
+                            <div>Server Report: {rep.server_report_id}</div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Official Field Report Verification Queue (Preserved C11 PII Redaction & Verification) */}
+          {!isMockMode ? (
+            <section
+              className="tts-fld-panel"
+              aria-label="Official field report verification queue"
+            >
+              <div className="tts-fld-panel__head">
+                <div>
+                  <h3 className="tts-evac-panel-title">
+                    <ShieldCheck
+                      size={15}
+                      aria-hidden="true"
+                      style={{ verticalAlign: "-2px", marginRight: "0.35rem" }}
+                    />
+                    OFFICIAL VERIFICATION QUEUE
+                  </h3>
+                  <span className="tts-evac-panel-sub">
+                    Private assistance details remain redacted until an official
+                    authenticates.
+                  </span>
+                </div>
+                {onRefreshServerReports ? (
+                  <button
+                    type="button"
+                    className="tts-fld-chip mono"
+                    disabled={!isOnline}
+                    onClick={onRefreshServerReports}
+                  >
+                    Refresh
+                  </button>
+                ) : null}
+              </div>
+
+              {verifyError ? (
+                <ErrorState
+                  code={verifyError.code}
+                  message={verifyError.message}
+                />
+              ) : null}
+
+              <div className="tts-fld-auth-row">
+                <div className="tts-form-group" style={{ flex: "1 1 180px" }}>
+                  <label className="tts-label" htmlFor="field-official-token">
+                    Official Credential
+                  </label>
+                  <input
+                    id="field-official-token"
+                    className="tts-input mono"
+                    type="password"
+                    autoComplete="new-password"
+                    value={officialToken}
+                    onChange={(e) => setOfficialToken(e.target.value)}
+                    placeholder="Enter official token"
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="tts-fld-sync-btn mono"
+                  style={{ alignSelf: "flex-end", minHeight: "42px" }}
+                  disabled={!officialToken.trim() || isAuthenticating}
+                  onClick={() => void handleAuthCheck()}
+                >
+                  <Lock size={12} aria-hidden="true" />
+                  {isAuthenticating ? "Checking..." : "Authenticate Official"}
+                </button>
+              </div>
+
+              {isAuthorizedOfficial ? (
+                <div className="tts-form-group">
+                  <label className="tts-label" htmlFor="field-verify-notes">
+                    Official Verification Notes
+                  </label>
+                  <input
+                    id="field-verify-notes"
+                    className="tts-input"
+                    type="text"
+                    value={verifyNotes}
+                    onChange={(e) => setVerifyNotes(e.target.value)}
+                    placeholder="Verification rationale (advances world state on road closures)"
+                  />
+                </div>
+              ) : null}
+
+              {serverReports.length === 0 ? (
+                <EmptyState
+                  title="No server field reports recorded"
+                  description="Synchronized field reports appear here for official review."
+                />
+              ) : (
+                <div className="tts-table-wrap">
+                  <table className="tts-table">
+                    <thead>
+                      <tr>
+                        <th>Report</th>
+                        <th>Summary</th>
+                        <th>Status / Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {serverReports.map((rep) => {
+                        const isPrivateAssistance =
+                          rep.report_type === "ASSISTANCE_REQUEST";
+                        const canSeeDetails =
+                          !isPrivateAssistance || isAuthorizedOfficial;
+                        return (
+                          <tr key={rep.report_id}>
+                            <td className="mono" style={{ fontSize: "0.72rem" }}>
+                              <strong>{rep.report_id}</strong>
+                              <div>{rep.report_type}</div>
+                              <div>{rep.target_id}</div>
+                              <div style={{ color: "var(--tts-muted-grey)" }}>
+                                {canSeeDetails
+                                  ? rep.submitted_by
+                                  : "redacted-household"}
+                              </div>
+                            </td>
+                            <td style={{ fontSize: "0.78rem" }}>
+                              {canSeeDetails ? (
+                                rep.summary
+                              ) : (
+                                <span
+                                  className="mono"
+                                  style={{ color: "var(--tts-signal-orange)" }}
+                                >
+                                  REDACTED PRIVATE ASSISTANCE DETAILS
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <span className="tts-badge tts-badge--neutral mono">
+                                {rep.verification_status}
+                              </span>
+                              {isAuthorizedOfficial &&
+                              rep.verification_status === "PENDING_VERIFICATION" &&
+                              onVerifyServerReport ? (
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    gap: "0.35rem",
+                                    marginTop: "0.35rem",
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    className="tts-fld-chip mono"
+                                    disabled={verifyingReportId === rep.report_id}
+                                    onClick={() =>
+                                      void onVerifyServerReport(
+                                        rep.report_id,
+                                        "VERIFIED",
+                                        verifyNotes.trim() ||
+                                          "Verified by official.",
+                                        officialToken.trim()
+                                      )
+                                    }
+                                  >
+                                    <CheckCircle2 size={12} aria-hidden="true" />{" "}
+                                    Verify
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="tts-fld-chip mono"
+                                    disabled={verifyingReportId === rep.report_id}
+                                    onClick={() =>
+                                      void onVerifyServerReport(
+                                        rep.report_id,
+                                        "REJECTED",
+                                        verifyNotes.trim() ||
+                                          "Rejected by official.",
+                                        officialToken.trim()
+                                      )
+                                    }
+                                  >
+                                    <XCircle size={12} aria-hidden="true" />{" "}
+                                    Reject
+                                  </button>
+                                </div>
+                              ) : null}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ) : null}
+        </div>
+      </div>
     </section>
   );
 }
