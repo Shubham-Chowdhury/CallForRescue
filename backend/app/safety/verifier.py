@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from tts_contracts import (
     AgentRoleId,
@@ -19,7 +18,7 @@ from tts_contracts import (
     ZoneEvacuationStatus,
 )
 
-from .interfaces import MANDATORY_SAFETY_RULES, SafetyVerifierPort
+from .interfaces import SafetyVerifierPort
 
 
 class SafetyVerifier(SafetyVerifierPort):
@@ -52,7 +51,7 @@ class SafetyVerifier(SafetyVerifierPort):
 
         overall_passed = len(blocking_reasons) == 0
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         report_id = f"SAFE-REP-{candidate_plan.plan_id[-12:]}-{int(now.timestamp())}"
 
         return SafetyVerificationReport(
@@ -80,15 +79,17 @@ class SafetyVerifier(SafetyVerifierPort):
                 details="simulation_notice is empty or shorter than 20 characters.",
             )
 
-        if plan.data_provenance in (DataProvenance.SIMULATED, DataProvenance.HISTORICAL_REPLAY):
-            if not plan.is_simulated:
-                return SafetyInvariantResult(
-                    rule_id=rule_id,
-                    rule_name=rule_name,
-                    passed=False,
-                    severity=SafetyRuleSeverity.CRITICAL,
-                    details=f"data_provenance is '{plan.data_provenance}' but is_simulated is False.",
-                )
+        if (
+            plan.data_provenance in (DataProvenance.SIMULATED, DataProvenance.HISTORICAL_REPLAY)
+            and not plan.is_simulated
+        ):
+            return SafetyInvariantResult(
+                rule_id=rule_id,
+                rule_name=rule_name,
+                passed=False,
+                severity=SafetyRuleSeverity.CRITICAL,
+                details=f"data_provenance is '{plan.data_provenance}' but is_simulated is False.",
+            )
 
         return SafetyInvariantResult(
             rule_id=rule_id,
@@ -145,6 +146,17 @@ class SafetyVerifier(SafetyVerifierPort):
                 mismatched_engines.append(
                     f"shelter_alloc:{alloc.shelter_id} expects {EngineId.SHELTER_ENGINE} got {receipt_map[alloc.calculation_ref]}"
                 )
+
+        # Check wave and division calculation_ref citations
+        for wave in plan.evacuation_waves:
+            for ref in wave.calculation_refs:
+                if ref not in receipt_map:
+                    missing_refs.append(f"wave:{wave.wave_number}:{ref}")
+
+        for div in plan.division_assessments:
+            for ref in div.referenced_calculation_ids:
+                if ref not in receipt_map:
+                    missing_refs.append(f"division:{div.division_id}:{ref}")
 
         if missing_refs or mismatched_engines:
             error_details = []
@@ -251,21 +263,31 @@ class SafetyVerifier(SafetyVerifierPort):
             margin = z.safety_margin_minutes
             status = z.evacuation_status
 
-            if margin < 0.0:
-                # Must be CRITICAL_DEFICIT or SHELTER_IN_PLACE_REQUIRED
-                if status not in (
+            if (
+                margin < 0.0
+                and status
+                not in (
                     ZoneEvacuationStatus.CRITICAL_DEFICIT,
                     ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED,
-                ):
-                    dishonest_zones.append(
-                        f"{z.zone_id} has negative margin {margin}m but labeled '{status}'"
-                    )
-            if margin < -15.0:
-                # Under severe deficit (< -15 min), contract mandates SHELTER_IN_PLACE_REQUIRED
-                if status != ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED:
-                    dishonest_zones.append(
-                        f"{z.zone_id} has margin {margin}m < -15.0m but labeled '{status}' instead of SHELTER_IN_PLACE_REQUIRED"
-                    )
+                )
+            ):
+                dishonest_zones.append(
+                    f"{z.zone_id} has negative margin {margin}m but labeled '{status}'"
+                )
+            if (
+                margin < -15.0
+                and status != ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
+            ):
+                dishonest_zones.append(
+                    f"{z.zone_id} has margin {margin}m < -15.0m but labeled '{status}' instead of SHELTER_IN_PLACE_REQUIRED"
+                )
+            if (
+                0.0 <= margin < 15.0
+                and status == ZoneEvacuationStatus.SAFE_MARGIN
+            ):
+                dishonest_zones.append(
+                    f"{z.zone_id} has tight margin {margin}m (< 15.0m) but labeled SAFE_MARGIN"
+                )
 
         if dishonest_zones:
             return SafetyInvariantResult(
@@ -361,13 +383,13 @@ class SafetyVerifier(SafetyVerifierPort):
                 details="Candidate plan cannot enter safety gate with APPROVED_FOR_PUBLICATION status.",
             )
 
-        if plan.official_approval is not None and plan.lifecycle_status == PlanLifecycleStatus.DRAFT:
+        if plan.official_approval is not None:
             return SafetyInvariantResult(
                 rule_id=rule_id,
                 rule_name=rule_name,
                 passed=False,
                 severity=SafetyRuleSeverity.CRITICAL,
-                details="Draft plan contains unexpected official approval record.",
+                details="Candidate plan entering safety gate must not carry a pre-populated official approval record.",
             )
 
         return SafetyInvariantResult(

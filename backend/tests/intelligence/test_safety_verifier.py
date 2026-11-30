@@ -3,19 +3,13 @@
 import json
 from pathlib import Path
 
-import pytest
 from app.providers import get_default_provider_registry
 from app.safety import MANDATORY_SAFETY_RULES, SafetyVerifier, SafetyVerifierPort
 from tts_contracts import (
     AgentRoleId,
-    DataProvenance,
-    EngineCalculationReceipt,
-    EngineId,
     EvacuationPlanResponse,
-    PlanLifecycleStatus,
     SafetyRuleSeverity,
     SafetyVerificationReport,
-    ZoneEvacuationStatus,
 )
 
 
@@ -177,6 +171,57 @@ def test_adversarial_safe_06_unapproved_plan_claiming_publication() -> None:
 
     registry = get_default_provider_registry()
     dataset = registry.resolve_dataset("coastal-cyclone-hist-01")
+
+    report = verifier.verify_plan(plan, dataset)
+    assert report.passed is False
+    safe_06 = next(r for r in report.invariant_results if r.rule_id == "SAFE-06")
+    assert safe_06.passed is False
+
+
+def test_regression_safe_02_unbacked_wave_calculation_ref() -> None:
+    verifier = SafetyVerifier()
+    raw_plan = _load_sample_fixture("evacuation_plan_response.sample.json")
+    raw_plan["evacuation_waves"][0]["calculation_refs"].append("eng-99-fake-ref")
+    plan = EvacuationPlanResponse.model_validate(raw_plan)
+    dataset = get_default_provider_registry().resolve_dataset("coastal-cyclone-hist-01")
+
+    report = verifier.verify_plan(plan, dataset)
+    assert report.passed is False
+    safe_02 = next(r for r in report.invariant_results if r.rule_id == "SAFE-02")
+    assert safe_02.passed is False
+
+
+def test_regression_safe_04_tight_margin_labeled_safe_margin() -> None:
+    verifier = SafetyVerifier()
+    raw_plan = _load_sample_fixture("evacuation_plan_response.sample.json")
+    # ZONE-PORT-02 has safety_margin_minutes=8.0 (< 15.0); labeling it SAFE_MARGIN must fail
+    raw_plan["zone_tts_results"][1]["evacuation_status"] = "SAFE_MARGIN"
+    plan = EvacuationPlanResponse.model_validate(raw_plan)
+    dataset = get_default_provider_registry().resolve_dataset("coastal-cyclone-hist-01")
+
+    report = verifier.verify_plan(plan, dataset)
+    assert report.passed is False
+    safe_04 = next(r for r in report.invariant_results if r.rule_id == "SAFE-04")
+    assert safe_04.passed is False
+
+
+def test_regression_safe_06_prepopulated_official_approval_blocked() -> None:
+    verifier = SafetyVerifier()
+    raw_plan = _load_sample_fixture("evacuation_plan_response.sample.json")
+    raw_plan["official_approval"] = {
+        "approval_id": "APR-FAKE-001",
+        "plan_id": raw_plan["plan_id"],
+        "official_id": "OFF-999",
+        "official_name": "Unauthorized Auto",
+        "official_role": "Bot",
+        "decision": "APPROVE",
+        "rationale": "Bypassing official approval gate.",
+        "acknowledges_simulation_prototype": True,
+        "decided_at": "2026-11-30T07:05:00Z",
+        "plan_digest": "e3b0c44298fc1c149afbf4c8996fb924",
+    }
+    plan = EvacuationPlanResponse.model_validate(raw_plan)
+    dataset = get_default_provider_registry().resolve_dataset("coastal-cyclone-hist-01")
 
     report = verifier.verify_plan(plan, dataset)
     assert report.passed is False

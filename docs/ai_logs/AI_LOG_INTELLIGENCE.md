@@ -27,5 +27,9 @@
   - `python scripts/validate_foundation.py`: PASSED (33 files, 9 JSON schemas, 8 API fixtures verified).
   - `pytest backend/tests/ -v`: 17 passed in 0.36s.
 
-### 2026-11-30 — Branch Reconciliation (`af49ca2` + `617f20f`) (Developer A)
-- **Scope**: Merged `origin/dev/intelligence` (`617f20f`) into local `dev/intelligence` (`af49ca2`) with backup branch `backup/dev-intelligence-adr007`; reconciled `ADR-007` to preserve Developer C's `PRD-101`..`PRD-103` work (`origin/dev/product`) and introduce `INT-104`..`INT-106` without redefining completed task IDs.
+### 2026-11-30 — Branch Reconciliation (`af49ca2` + `617f20f`) & INT-103/104/105 (Developer A)
+- **Scope**:
+  - Merged `origin/dev/intelligence` (`617f20f`) into local `dev/intelligence` (`af49ca2`) with backup branch `backup/dev-intelligence-adr007`.
+  - Reconciled `ADR-007` to preserve Developer C's `PRD-101`..`PRD-103` work (`origin/dev/product`).
+  - Audited `INT-101` & `INT-102`: hardened `SAFE-02` (wave/division `calculation_ref` checks), `SAFE-04` (tight-margin `SAFE_MARGIN` mislabeling), `SAFE-06` (any pre-populated `official_approval`), and dynamic disk-zone signal mapping in `HistoricalReplayProvider` / `SyntheticScenarioProvider`; added 3 regression tests.
+  - Implemented `INT-103` (`backend/app/agents/tool_binding.py`), `INT-104` (`backend/app/chief/coordinator.py`), and `INT-105` (`backend/app/providers/llm.py`) with unit tests.

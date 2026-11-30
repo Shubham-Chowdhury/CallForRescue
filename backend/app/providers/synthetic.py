@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import UTC, datetime
 
 from tts_contracts import (
     DataProvenance,
@@ -143,36 +142,36 @@ class SyntheticScenarioProvider(BasePredictionProvider):
         dataset = self.load_dataset(scenario_id)
         default_blocked = ["SEG-ISLAND-BRIDGE-2"]
         overrides = list(blocked_road_segment_ids or [])
-        all_blocked = sorted(list(set(default_blocked + overrides)))
+        all_blocked = sorted(set(default_blocked + overrides))
 
-        # Flash flood arrival calculation
-        north_arrival = max(15.0, 50.0 / severity_multiplier)
-        south_arrival = max(5.0, 30.0 / severity_multiplier)
-
-        signals = [
-            ZoneHazardSignal(
-                zone_id="ZONE-NORTH-SECTOR-A",
-                projected_arrival_minutes=round(north_arrival, 1),
-                raw_intensity_score=min(1.0, round(0.78 * severity_multiplier, 2)),
-                peak_metric_label="Peak Discharge 1850 m3/s",
-            ),
-            ZoneHazardSignal(
-                zone_id="ZONE-SOUTH-ISLAND-B",
-                projected_arrival_minutes=round(south_arrival, 1),
-                raw_intensity_score=min(1.0, round(0.96 * severity_multiplier, 2)),
-                peak_metric_label="Overtopping Crest +2.8m above datum",
-            ),
-        ]
+        preset_signals = {
+            "ZONE-NORTH-SECTOR-A": (50.0, 0.78, "Peak Discharge 1850 m3/s"),
+            "ZONE-SOUTH-ISLAND-B": (30.0, 0.96, "Overtopping Crest +2.8m above datum"),
+        }
+        signals: list[ZoneHazardSignal] = []
+        for idx, zone in enumerate(dataset.zones):
+            base_arrival, base_intensity, label = preset_signals.get(
+                zone.zone_id,
+                (max(15.0, 60.0 - idx * 15.0), 0.75, "Synthetic Flood Simulation"),
+            )
+            signals.append(
+                ZoneHazardSignal(
+                    zone_id=zone.zone_id,
+                    projected_arrival_minutes=round(max(5.0, base_arrival / severity_multiplier), 1),
+                    raw_intensity_score=min(1.0, round(base_intensity * severity_multiplier, 2)),
+                    peak_metric_label=label,
+                )
+            )
 
         return HazardFeedSnapshot(
-            snapshot_id=f"snap-sim-{scenario_id[:12]}-{int(datetime.now(timezone.utc).timestamp())}",
+            snapshot_id=f"snap-sim-{scenario_id[:12]}-{int(datetime.now(UTC).timestamp())}",
             scenario_id=scenario_id,
             provider_id=self.provider_id,
             provider_type=self.provider_type,
             data_provenance=self.data_provenance,
             is_simulated=True,
             provenance_label=self.provenance_label,
-            generated_at=datetime.now(timezone.utc),
+            generated_at=datetime.now(UTC),
             zone_signals=signals,
             blocked_segment_ids=all_blocked,
         )

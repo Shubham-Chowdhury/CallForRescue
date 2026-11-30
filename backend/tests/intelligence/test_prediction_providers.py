@@ -4,7 +4,6 @@ import pytest
 from app.providers import (
     HistoricalReplayProvider,
     PredictionProviderPort,
-    PredictionProviderRegistry,
     SyntheticScenarioProvider,
     get_default_provider_registry,
 )

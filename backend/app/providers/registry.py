@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Iterable
-
 from tts_contracts import ProviderType, ScenarioDataset, ScenarioMetadata
 
 from .historical import HistoricalReplayProvider

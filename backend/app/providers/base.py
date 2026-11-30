@@ -4,21 +4,14 @@ from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
-from datetime import datetime, timezone
 from pathlib import Path
 
 from tts_contracts import (
     DataProvenance,
-    GeoPoint,
     HazardFeedSnapshot,
-    PopulationZone,
     ProviderType,
-    RoadSegment,
-    RoadSegmentStatus,
     ScenarioDataset,
     ScenarioMetadata,
-    ShelterFacility,
-    ZoneHazardSignal,
 )
 
 from .interfaces import PredictionProviderPort
@@ -76,5 +69,5 @@ class BasePredictionProvider(ABC, PredictionProviderPort):
             with target_file.open("r", encoding="utf-8") as f:
                 data = json.load(f)
             return ScenarioDataset.model_validate(data)
-        except Exception:
+        except (OSError, json.JSONDecodeError, ValueError):
             return None

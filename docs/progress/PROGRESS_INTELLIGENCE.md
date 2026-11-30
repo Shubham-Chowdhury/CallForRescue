@@ -12,8 +12,8 @@
 ## Current Status Summary
 
 - **Phase 00**: Merged into `origin/main` (`d0ca795`).
-- **ADR-007 Reconciled**: Preserves `PRD-101`..`PRD-103` (`origin/dev/product`), preserves `INT-101` & `INT-102` (`617f20f`), and introduces `INT-104`..`INT-106` for persistence, security, Coordinator, Gemini, and SSE without redefining existing task IDs.
-- **Active Phase**: Auditing `INT-101` & `INT-102`, then implementing `INT-103` (Deterministic Tool-Binding Framework).
+- **ADR-007 Reconciled**: Preserves `PRD-101`..`PRD-103` (`origin/dev/product`), preserves `INT-101` & `INT-102` (`617f20f`), and introduces `INT-104`..`INT-106` without redefining existing task IDs.
+- **Active Phase**: Completed `INT-101`, `INT-102` (audited + 3 regression tests added), `INT-103` (Deterministic Tool-Binding Framework), `INT-104` (Deterministic Coordinator & SSE Event Emitter), and `INT-105` (Interchangeable LLM Provider & Gemini Adapter). Ready for `INT-106` (coordinated persistence/auth with Developer C) and `INT-201`/`INT-202` once `ENG-105` lands.
 
 ---
 
@@ -21,11 +21,11 @@
 
 | Task ID | Title | Status | Last Test Run | Notes |
 |---|---|---|---|---|
-| `INT-101` | Implement `PredictionProvider` registry (`HistoricalReplayProvider`, `SyntheticScenarioProvider`) | `DONE` | 2026-11-30 | Implemented in `617f20f`; audited & verified |
-| `INT-102` | Implement Independent Safety Verification Gate (`backend/app/safety/`) & `AGT-07` (`safety_critic`) | `DONE` | 2026-11-30 | Implemented in `617f20f`; enforces `SAFE-01`..`SAFE-06` non-overridably |
-| `INT-103` | Implement deterministic tool-binding framework for `AGT-01`..`AGT-06`, `AGT-08` | `IN_PROGRESS` | — | Typed registry, permissions, receipts, timeouts, anti-fabrication |
-| `INT-104` | Implement deterministic Coordinator (`AGT-02`) execution engine, state machine & SSE event emitter | `TODO` | — | Parallel execution, retries, audit log, independent safety gate |
-| `INT-105` | Implement interchangeable Gemini LLM provider adapter & structured output validation | `TODO` | — | Optional/pluggable; never invents safety-critical numbers |
+| `INT-101` | Implement `PredictionProvider` registry (`HistoricalReplayProvider`, `SyntheticScenarioProvider`) | `DONE` | 2026-11-30 | Implemented in `617f20f`; audited & disk-zone mapping hardened |
+| `INT-102` | Implement Independent Safety Verification Gate (`backend/app/safety/`) & `AGT-07` (`safety_critic`) | `DONE` | 2026-11-30 | Hardened SAFE-02, SAFE-04, SAFE-06 + 3 new regression tests |
+| `INT-103` | Implement deterministic tool-binding framework for `AGT-01`..`AGT-06`, `AGT-08` | `DONE` | 2026-11-30 | `DeterministicToolRegistry`, `CalculationLedger`, permissions, timeouts, audits |
+| `INT-104` | Implement deterministic Coordinator (`AGT-02`) execution engine, state machine & SSE event emitter | `DONE` | 2026-11-30 | Parallel execution, dedup, retries, mandatory safety task, SSE frames |
+| `INT-105` | Implement interchangeable Gemini LLM provider adapter & structured output validation | `DONE` | 2026-11-30 | `LLMProviderPort`, `GeminiLLMProvider`, `DeterministicMockLLMProvider` |
 | `INT-106` | Implement SQLite/SQLAlchemy persistence, world-state snapshots, registries & RBAC auth (fixing Product review findings) | `TODO` | — | Coordinated with Developer C (`PRD-101`/`PRD-102` preserved) |
 | `INT-201` | Implement 5 Divisions (`DIV-01`..`DIV-05`) & specialized agents (`AGT-03`..`AGT-06`, `AGT-08`) | `TODO` | — | Consumes `EngineAdapterPort` (`ENG-105`) |
 | `INT-202` | Implement `CHIEF` (`AGT-01`) hierarchical supervisor & `ScenarioOrchestrationPort` | `TODO` | — | Connects divisions to `SafetyVerifierPort` |
@@ -35,10 +35,7 @@
 
 ## Session Updates
 
-### 2026-11-30 — Branch Reconciliation & ADR-007 Alignment (Developer A)
-- Merged `origin/dev/intelligence` (`617f20f`) with local `ADR-007` (`af49ca2`) without force-pushing or overwriting `INT-101`/`INT-102`.
-- Reconciled `ADR-007` with `origin/dev/product` (`5e4aa4d`, `PRD-101`..`PRD-103`) so existing Product API/orchestration code is preserved and new persistence/security work uses `INT-104`..`INT-106`.
-
-### 2026-11-30 — Phase 01: INT-101 and INT-102 Implementation (Developer A)
-- Implemented `HistoricalReplayProvider`, `SyntheticScenarioProvider`, and `PredictionProviderRegistry` in `backend/app/providers/` (`INT-101`).
-- Implemented `SafetyVerifier` evaluating `SAFE-01` through `SAFE-06` fail-closed in `backend/app/safety/` (`INT-102`).
+### 2026-11-30 — Audit, INT-103, INT-104, and INT-105 (Developer A)
+- Audited `INT-101` & `INT-102`: fixed `SAFE-02` wave/division lineage checks, `SAFE-04` tight-margin mislabeling, `SAFE-06` pre-populated approval checks, and dynamic disk-zone mapping in `HistoricalReplayProvider`/`SyntheticScenarioProvider`.
+- Implemented `INT-103` (`backend/app/agents/tool_binding.py`), `INT-104` (`backend/app/chief/coordinator.py`), and `INT-105` (`backend/app/providers/llm.py`).
+- All 26 backend tests, 1 engine test, `validate_foundation.py`, `ruff`, and `mypy` passed cleanly.

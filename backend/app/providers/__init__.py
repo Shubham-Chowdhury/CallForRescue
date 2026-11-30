@@ -1,14 +1,18 @@
-"""Pluggable Prediction Providers package."""
+"""Pluggable Prediction Providers & Interchangeable LLM Providers."""
 
 from .base import BasePredictionProvider
 from .historical import HistoricalReplayProvider
 from .interfaces import PredictionProviderPort
+from .llm import DeterministicMockLLMProvider, GeminiLLMProvider, LLMProviderPort
 from .registry import PredictionProviderRegistry, get_default_provider_registry
 from .synthetic import SyntheticScenarioProvider
 
 __all__ = [
     "BasePredictionProvider",
+    "DeterministicMockLLMProvider",
+    "GeminiLLMProvider",
     "HistoricalReplayProvider",
+    "LLMProviderPort",
     "PredictionProviderPort",
     "PredictionProviderRegistry",
     "SyntheticScenarioProvider",

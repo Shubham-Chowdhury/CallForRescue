@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import UTC, datetime
 
 from tts_contracts import (
     DataProvenance,
@@ -144,34 +143,35 @@ class HistoricalReplayProvider(BasePredictionProvider):
         dataset = self.load_dataset(scenario_id)
         blocked_segments = list(blocked_road_segment_ids or [])
 
-        # In the historical replay, coastal zone arrives at 75 min base * (1/multiplier)
-        z1_arrival = max(10.0, 75.0 / severity_multiplier)
-        z2_arrival = max(15.0, 110.0 / severity_multiplier)
-
-        signals = [
-            ZoneHazardSignal(
-                zone_id="ZONE-COASTAL-01",
-                projected_arrival_minutes=round(z1_arrival, 1),
-                raw_intensity_score=min(1.0, round(0.85 * severity_multiplier, 2)),
-                peak_metric_label="Surge Elevation +3.4m MSL",
-            ),
-            ZoneHazardSignal(
-                zone_id="ZONE-INLAND-02",
-                projected_arrival_minutes=round(z2_arrival, 1),
-                raw_intensity_score=min(1.0, round(0.65 * severity_multiplier, 2)),
-                peak_metric_label="Water Inflow Rate 420 m3/s",
-            ),
-        ]
+        # Map signals directly to dataset zones (preserving deterministic defaults for built-in zones)
+        preset_signals = {
+            "ZONE-COASTAL-01": (75.0, 0.85, "Surge Elevation +3.4m MSL"),
+            "ZONE-INLAND-02": (110.0, 0.65, "Water Inflow Rate 420 m3/s"),
+        }
+        signals: list[ZoneHazardSignal] = []
+        for idx, zone in enumerate(dataset.zones):
+            base_arrival, base_intensity, label = preset_signals.get(
+                zone.zone_id,
+                (max(20.0, 90.0 - idx * 15.0), 0.70, "Historical Replay Hydrograph"),
+            )
+            signals.append(
+                ZoneHazardSignal(
+                    zone_id=zone.zone_id,
+                    projected_arrival_minutes=round(max(10.0, base_arrival / severity_multiplier), 1),
+                    raw_intensity_score=min(1.0, round(base_intensity * severity_multiplier, 2)),
+                    peak_metric_label=label,
+                )
+            )
 
         return HazardFeedSnapshot(
-            snapshot_id=f"snap-hist-{scenario_id[:12]}-{int(datetime.now(timezone.utc).timestamp())}",
+            snapshot_id=f"snap-hist-{scenario_id[:12]}-{int(datetime.now(UTC).timestamp())}",
             scenario_id=scenario_id,
             provider_id=self.provider_id,
             provider_type=self.provider_type,
             data_provenance=self.data_provenance,
             is_simulated=True,
             provenance_label=self.provenance_label,
-            generated_at=datetime.now(timezone.utc),
+            generated_at=datetime.now(UTC),
             zone_signals=signals,
             blocked_segment_ids=blocked_segments,
         )
