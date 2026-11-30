@@ -55,6 +55,7 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
 
         # Step 4: Filter candidate routes before allocation
         # Must be is_available AND evacuation must finish before hazard arrival (TTS <= T_impact)
+        # TASK 2: Missing or unknown hazard information must fail closed. Do not permit positive allocations without valid hazard impact.
         zone_by_id = {z.zone_id: z for z in zones}
         available_destinations_by_zone: dict[str, set[str]] = {}
         transit_time_by_zone_shelter: dict[tuple[str, str], float] = {}
@@ -67,8 +68,11 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
             if not z:
                 continue
 
-            # Check hazard impact deadline if impact data is supplied
-            if r.zone_id in impact_map:
+            # Check hazard impact deadline: if hazard_impacts list was provided, zone MUST be present with valid time_to_impact
+            if hazard_impacts is not None:
+                if r.zone_id not in impact_map:
+                    # Missing hazard deadline -> FAIL CLOSED (cannot verify feasibility)
+                    continue
                 time_to_impact = impact_map[r.zone_id]
                 tts_est = z.baseline_mobilization_minutes + z.baseline_clearance_minutes + r.estimated_transit_minutes + buffer_min
                 if tts_est > time_to_impact:
@@ -86,7 +90,7 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
             s.shelter_id: s.available_capacity for s in shelters
         }
 
-        # Canonical input digest capturing all material inputs
+        # Canonical input digest capturing all material inputs including mobilization and clearance
         canonical_input = {
             "solver": "networkx_min_cost_flow_v3.2",
             "safety_buffer_minutes": buffer_min,
@@ -96,6 +100,8 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
                         "id": z.zone_id,
                         "pop": z.total_population,
                         "vuln": z.vulnerable_population,
+                        "mob": z.baseline_mobilization_minutes,
+                        "clr": z.baseline_clearance_minutes,
                     }
                     for z in zones
                 ],

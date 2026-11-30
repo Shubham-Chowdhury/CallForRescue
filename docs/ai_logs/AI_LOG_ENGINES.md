@@ -24,27 +24,38 @@
 ### 2026-11-30 — Prompt 03: Computational Integration Hardening, Livestock Engine & Benchmark Suite
 - **Task IDs**: `ENG-103`, `ENG-105`, `ENG-05`, `ENG-401`
 - **Scope & Additions Implemented**:
-  - **Time-Dependent Earliest-Arrival Dijkstra (`ENG-103`)**: Re-engineered `DeterministicRoutingEngine._find_time_feasible_path()` with dynamic edge relaxation incorporating congestion-adjusted segment transit ($t_{\text{exit}} + \text{safety\_buffer} \le T_{\text{close}}$). If the shortest route closes during travel, relaxation prunes it and finds the longer open detour. Parallel road segments between same nodes are independently evaluated.
-  - **Pre-Allocation Hazard Deadline Filtering (`ENG-105`)**: In `DeterministicShelterEngine`, routes where evacuation duration exceeds the hazard arrival time ($T_{\text{TTS}} > T_{\text{impact}}$) receive 0 capacity in the flow network.
-  - **Strict Multi-Shelter Conservation Identity**: Handled multiple shelter splits for single zones and preserved isolated zones with explicit 0 assigned population and total overflow records.
-  - **Livestock Evacuation Engine (`ENG-05`)**: Created `DeterministicLivestockEngine` in `engines/tts_engines/livestock_engine.py` with animal-compatible road filtering (gradient, width) and sanctuary holding. Guarantees human evacuation corridors strictly take precedence.
-  - **Quantitative Benchmark Suite (B6)**: Built `engines/tests/test_benchmarks.py` comparing conventional baseline against Time-to-Safety V3.0. Confirmed 0 trapped individuals under V3.0 vs trapped individuals under baseline.
-  - **12 Mandatory Regression Tests**: Implemented `engines/tests/test_regression_prompt03.py` verifying all 12 architectural invariants.
+  - Time-Dependent Earliest-Arrival Dijkstra on `nx.MultiDiGraph`.
+  - Shelter pre-allocation hazard deadline filter ($T_{\text{TTS}} \le T_{\text{impact}}$).
+  - Multi-shelter allocation accounting and conservation identity.
+  - 12 regression tests and initial benchmark comparison.
+- **Verification & Test Evidence**:
+  - `pytest engines/tests/ -v`: 38 passed in 0.56s.
+
+### 2026-11-30 — Prompt 04: Final Computational Corrections & Integration Hardening
+- **Task IDs**: `ENG-103`, `ENG-105`, `ENG-401`, `ENG-EXP`
+- **Scope & Refinements Implemented**:
+  - **Fix Double Congestion (`ENG-103`)**: Removed redundant post-search congestion multiplication. Total transit is strictly $t_{\text{arrival}} - t_{\text{departure}}$. Aligned diagnostic search congestion calculation identically.
+  - **Hazard-Aware Shelter Integration (`ENG-105`, `EngineAdapterPort`, `EngineAdapter`)**: Added `hazard_impacts` and `safety_buffer_minutes` to `ShelterEngineProtocol`, `EngineAdapterPort.run_shelter_engine()`, and `EngineAdapter.run_shelter_engine()`. Zones missing from hazard signals fail closed to 0 positive allocation.
+  - **Receipt Audit (`ENG-105`)**: Added zone mobilization and clearance times to canonical input digest in `DeterministicShelterEngine`.
+  - **Restricted Livestock Module (`ENG-EXP`)**: Converted livestock engine to experimental fail-closed mode (`engines/tts_engines/livestock_engine.py`). Strictly produces `UNRESOLVED_OVERFLOW` when animal road attributes or designated holding facilities are not present. Excluded from canonical execution path.
+  - **Objective Benchmark Evaluator**: Built `evaluate_allocation_plan()` in `engines/tests/test_benchmarks.py` measuring actual feasible population, unresolved population, closure violations, hazard deadline violations, and shelter capacity violations under identical assumptions.
+  - **Precision Regression Suite**: Added `engines/tests/test_regression_prompt04.py` verifying exact congestion transit durations, closure boundary precision, adapter hazard forwarding, missing signal fail-closed behavior, and digest sensitivity.
 - **Files Modified / Created**:
   - `engines/tts_engines/routing_engine.py`
   - `engines/tts_engines/shelter_engine.py`
-  - `engines/tts_engines/livestock_engine.py` (new)
-  - `engines/tts_engines/__init__.py`
+  - `engines/tts_engines/interfaces.py`
+  - `engines/tts_engines/livestock_engine.py`
   - `backend/app/engine_adapters/port.py`
   - `backend/app/engine_adapters/adapter.py`
-  - `engines/tests/test_benchmarks.py` (new)
-  - `engines/tests/test_regression_prompt03.py` (new)
-  - `engines/tests/test_livestock_engine.py` (new)
+  - `engines/tests/test_benchmarks.py`
+  - `engines/tests/test_regression_prompt03.py`
+  - `engines/tests/test_regression_prompt04.py` (new)
+  - `engines/tests/test_livestock_engine.py`
   - `docs/progress/PROGRESS_ENGINES.md`
   - `docs/handoffs/HANDOFF_ENGINES.md`
   - `docs/ai_logs/AI_LOG_ENGINES.md`
 - **Verification & Test Evidence**:
-  - `py -3.13 scripts/validate_foundation.py`: PASSED (33 files, 9 schemas, 8 fixtures).
-  - `pytest engines/tests/ -v`: 38 passed in 0.56s.
-  - `pytest backend/tests/ -v`: 5 passed in 0.17s.
-  - Total tests passing: 43/43.
+  - `py -3.13 scripts/validate_foundation.py`: PASSED (33 files, 9 JSON schemas, 8 API fixtures).
+  - `pytest engines/tests/ -v`: 43 passed in 0.61s.
+  - `pytest backend/tests/ -v`: 5 passed in 0.19s.
+  - Total repository tests: 48/48 passing.

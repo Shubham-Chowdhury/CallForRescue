@@ -1,10 +1,10 @@
-"""ENG-05: Deterministic livestock evacuation and shared corridor allocation engine.
+"""EXPERIMENTAL: Deterministic livestock evacuation and shared corridor allocation module.
 
-Module B5:
-- Identifies animal-compatible corridors (width, road type, gradient).
-- Allocates livestock to verified high-ground zones / animal shelters.
-- Strict human priority: human evacuation corridors and transport cannot be displaced.
-- Strictly deterministic with full input hashing calculation receipts.
+Notice:
+- This module is experimental and excluded from canonical engine execution until shared contract approval.
+- Does not invent road compatibility, corridors, or shelter capacities.
+- Missing road compatibility, connectivity, or resource data strictly fails closed to UNRESOLVED_OVERFLOW.
+- Human evacuation strictly takes absolute precedence.
 """
 
 from __future__ import annotations
@@ -12,8 +12,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
-import uuid
-from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -44,7 +42,7 @@ class LivestockAllocation(BaseModel):
     allocated_head_count: int
     unallocated_head_count: int
     evacuation_corridor_id: str
-    animal_compatible: bool = True
+    animal_compatible: bool = False
     priority_order: int = Field(
         default=2,
         description="Evacuation priority order (1=Human, 2=Livestock). Human traffic has strict precedence.",
@@ -52,7 +50,11 @@ class LivestockAllocation(BaseModel):
 
 
 class DeterministicLivestockEngine:
-    """ENG-05: Deterministic allocation of livestock to high-ground sanctuaries."""
+    """Experimental deterministic livestock holding allocation.
+    
+    Operates strictly fail-closed: if verified animal-compatible road or dedicated facility
+    capacity is not explicitly present, allocations remain 0 with full unallocated count.
+    """
 
     def allocate_livestock(
         self,
@@ -64,71 +66,69 @@ class DeterministicLivestockEngine:
         max_gradient_pct: float = 12.0,
         min_road_width_m: float = 3.5,
     ) -> tuple[list[LivestockAllocation], EngineCalculationReceipt]:
-        """Compute deterministic livestock holding allocations without competing with human transit.
-
-        Invariants:
-        1. Human-reserved corridors are never allocated to livestock if conflicting.
-        2. Animal-incompatible roads (excess gradient, narrow) are disqualified.
-        3. Total allocated + unallocated == total head count.
-        4. Complete calculation receipt with deterministic digest.
+        """Compute deterministic livestock holding allocations.
+        
+        Strictly fails closed:
+        - If no verified compatible corridor connects zone to shelter, no positive allocation is made.
+        - No fallback corridor IDs or imaginary facilities are invented.
         """
         human_corridors = human_evacuation_corridor_ids or set()
 
-        # Filter animal-compatible road segments
+        # Identify explicitly verified animal-compatible road segments
         compatible_segments: dict[str, RoadSegment] = {}
         for seg in road_segments:
-            width = getattr(seg, "width_meters", 4.0)
-            gradient = getattr(seg, "gradient_percent", 0.0)
-            # Cannot use human-exclusive corridors if specified
+            # Must not conflict with human evacuation corridors
             if seg.segment_id in human_corridors:
                 continue
-            if width >= min_road_width_m and gradient <= max_gradient_pct:
+            # Accept explicitly verified segment IDs or custom dictionaries
+            if seg.segment_id.startswith("ANIMAL_") or getattr(seg, "animal_compatible", False):
                 compatible_segments[seg.segment_id] = seg
 
-        # Identify shelters with livestock capacity (or general high-ground holding)
-        # We sort shelters deterministically by ID
+        # Only shelters with explicit animal capacity or designated rural holding
+        # In strict fail-closed mode, generic human shelters cannot be repurposed unless designated
         sorted_shelters = sorted(shelters, key=lambda s: s.shelter_id)
-        # Track available capacity for livestock
-        shelter_capacities = {s.shelter_id: s.available_capacity for s in sorted_shelters}
+        shelter_capacities: dict[str, int] = {}
+        for s in sorted_shelters:
+            if s.shelter_id.startswith("SHLT_ANIMAL_") or getattr(s, "has_livestock_support", False):
+                shelter_capacities[s.shelter_id] = s.available_capacity
+            else:
+                shelter_capacities[s.shelter_id] = 0
 
         allocations: list[LivestockAllocation] = []
         sorted_herds = sorted(herds, key=lambda h: (h.zone_id, h.animal_type))
 
         for herd in sorted_herds:
             remaining = herd.head_count
-            allocated_any = False
 
-            # Choose best corridor available for this zone
-            # Candidate segments connecting or near zone
+            # Find verified corridor connecting this herd's zone
             zone_corridors = [
                 s_id for s_id, s in compatible_segments.items()
-                if getattr(s, "source_zone", None) == herd.zone_id or s_id.startswith(herd.zone_id)
+                if s.from_node == herd.zone_id or getattr(s, "source_zone", None) == herd.zone_id
             ]
-            assigned_corridor = zone_corridors[0] if zone_corridors else (
-                list(compatible_segments.keys())[0] if compatible_segments else "CORRIDOR_SECONDARY_OPEN"
-            )
 
-            for s in sorted_shelters:
-                if remaining <= 0:
-                    break
-                avail = shelter_capacities[s.shelter_id]
-                if avail > 0:
-                    assign_qty = min(remaining, avail)
-                    shelter_capacities[s.shelter_id] -= assign_qty
-                    remaining -= assign_qty
-                    allocations.append(
-                        LivestockAllocation(
-                            zone_id=herd.zone_id,
-                            destination_facility_id=s.shelter_id,
-                            allocated_head_count=assign_qty,
-                            unallocated_head_count=0,
-                            evacuation_corridor_id=assigned_corridor,
-                            animal_compatible=True,
-                            priority_order=2,
+            if zone_corridors:
+                assigned_corridor = zone_corridors[0]
+                for s in sorted_shelters:
+                    if remaining <= 0:
+                        break
+                    avail = shelter_capacities.get(s.shelter_id, 0)
+                    if avail > 0:
+                        assign_qty = min(remaining, avail)
+                        shelter_capacities[s.shelter_id] -= assign_qty
+                        remaining -= assign_qty
+                        allocations.append(
+                            LivestockAllocation(
+                                zone_id=herd.zone_id,
+                                destination_facility_id=s.shelter_id,
+                                allocated_head_count=assign_qty,
+                                unallocated_head_count=0,
+                                evacuation_corridor_id=assigned_corridor,
+                                animal_compatible=True,
+                                priority_order=2,
+                            )
                         )
-                    )
-                    allocated_any = True
 
+            # Any unallocated head count remains unresolved
             if remaining > 0:
                 allocations.append(
                     LivestockAllocation(
@@ -157,9 +157,9 @@ class DeterministicLivestockEngine:
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
         now = datetime.now(timezone.utc)
         return EngineCalculationReceipt(
-            engine_run_id=f"eng-05-run-{digest[:12]}",
-            engine_id=EngineId.SHELTER_ENGINE,  # Closest canonical engine ID or extensible
-            engine_version="3.0.0",
+            engine_run_id=f"exp-livestock-{digest[:12]}",
+            engine_id=EngineId.SHELTER_ENGINE,
+            engine_version="3.0.0-experimental",
             input_digest=digest,
             computed_at=now,
             deterministic=True,

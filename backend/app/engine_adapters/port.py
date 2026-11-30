@@ -50,5 +50,7 @@ class EngineAdapterPort(Protocol):
         self,
         dataset: ScenarioDataset,
         routes: list[RouteAssessment],
+        hazard_impacts: list[HazardImpactResult] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[ShelterAllocation], EngineCalculationReceipt]:
-        """Execute ENG-04 deterministically."""
+        """Execute ENG-04 deterministically with hazard deadline validation and safety buffers."""

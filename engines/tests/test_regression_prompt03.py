@@ -43,7 +43,11 @@ from tts_engines.routing_engine import DeterministicRoutingEngine
 from tts_engines.shelter_engine import DeterministicShelterEngine
 from tts_engines.tts_engine import DeterministicTTSEngine
 from backend.app.engine_adapters.adapter import EngineAdapter
-from engines.tests.test_benchmarks import run_conventional_baseline, run_time_to_safety_v3
+from engines.tests.test_benchmarks import (
+    evaluate_allocation_plan,
+    run_conventional_baseline,
+    run_time_to_safety_v3,
+)
 
 
 @pytest.fixture
@@ -558,13 +562,18 @@ def test_benchmark_suite(base_zones, base_shelters):
             ),
         ],
     )
-    # R1 closes early at T=8 min (departure at 10 min, so baseline gets trapped)
+    # R1 closes early at T=8 min (departure at 10 min, so baseline route gets blocked by closure)
     closures = {"R1": 8.0}
 
-    base_res = run_conventional_baseline(base_zones, roads, base_shelters, snap, closures)
-    v3_res = run_time_to_safety_v3(base_zones, roads, base_shelters, snap, closures)
+    base_routes, base_allocs, base_lat = run_conventional_baseline(base_zones, roads, base_shelters, snap, closures)
+    v3_routes, v3_allocs, v3_lat = run_time_to_safety_v3(base_zones, roads, base_shelters, snap, closures)
 
-    # Conventional trapped population > 0
-    assert base_res["trapped_by_closure_population"] > 0
-    # Time-to-Safety V3 traps 0 population
-    assert v3_res["trapped_by_closure_population"] == 0
+    base_metrics = evaluate_allocation_plan(base_zones, roads, base_shelters, base_routes, base_allocs, snap, closures)
+    v3_metrics = evaluate_allocation_plan(base_zones, roads, base_shelters, v3_routes, v3_allocs, snap, closures)
+
+    # Conventional baseline has road closure violations because it ignores temporal closure schedules
+    assert base_metrics["road_closure_violations"] > 0
+    # Time-to-Safety V3 strictly enforces temporal feasibility, yielding 0 road closure violations
+    assert v3_metrics["road_closure_violations"] == 0
+    assert v3_metrics["hazard_deadline_violations"] == 0
+    assert v3_metrics["shelter_capacity_violations"] == 0

@@ -88,9 +88,13 @@ class EngineAdapter(EngineAdapterPort):
         self,
         dataset: ScenarioDataset,
         routes: list[RouteAssessment],
+        hazard_impacts: list[HazardImpactResult] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[ShelterAllocation], EngineCalculationReceipt]:
         return self._shelter_engine.allocate_shelters(
             zones=dataset.zones,
             shelters=dataset.shelters,
             routes=routes,
+            hazard_impacts=hazard_impacts,
+            safety_buffer_minutes=safety_buffer_minutes,
         )
