@@ -1348,6 +1348,12 @@ export function App({
               isPlanExpired={isPlanExpired}
               isSubmitting={isSubmittingApproval}
               error={approvalError}
+              officialAuthSession={officialAuthSession}
+              onAuthenticateOfficial={handleAuthenticateOfficial}
+              operationalEvents={operationalEvents}
+              approvedCommunicationsCount={approvedBriefings.length}
+              onReviewFullPlan={() => setCommandSubTab("evacuation")}
+              onViewApprovedBriefing={() => setCommandSubTab("events")}
               onAdvanceWorldState={handleAdvanceWorldState}
               onSubmitApproval={(planId, payload, token, digest) => {
                 void handleSubmitApproval(planId, payload, token, digest);

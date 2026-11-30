@@ -79,6 +79,7 @@ test.describe("Time-to-Safety V3.0 E2E & Offline PWA Verification", () => {
     await page
       .getByLabel(/I confirm my authoritative decision/i)
       .check();
+    await page.getByRole("button", { name: /APPROVE & PUBLISH/i }).click();
     await page.getByRole("button", { name: "Submit Official Approval" }).click();
 
     await expect(page.getByText("APPROVED FOR PUBLICATION").first()).toBeVisible();

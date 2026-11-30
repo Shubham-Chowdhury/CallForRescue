@@ -456,5 +456,38 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     );
     expect(withdrawnApprovalHtml).toContain("WITHDRAWN");
     expect(withdrawnApprovalHtml).not.toContain(verified.executive_briefing);
+
+    // Verify safety-blocked and expired states disable approval cleanly
+    const blockedApprovalHtml = renderToStaticMarkup(
+      <SafetyAndApprovalCentre
+        activePlan={blocked}
+        planDigest="d-blocked"
+        worldStateVersion="1"
+        planExpiresAt="2099-11-30T09:00:00Z"
+        isMockMode={false}
+        isPlanExpired={false}
+        isSubmitting={false}
+        error={null}
+        onSubmitApproval={() => {}}
+      />
+    );
+    expect(blockedApprovalHtml).toContain("Approval Disabled (Safety Gate Blocked)");
+    expect(blockedApprovalHtml).toContain("FAILED");
+
+    const expiredApprovalHtml = renderToStaticMarkup(
+      <SafetyAndApprovalCentre
+        activePlan={verified}
+        planDigest="d-expired"
+        worldStateVersion="1"
+        planExpiresAt="2020-01-01T00:00:00Z"
+        isMockMode={false}
+        isPlanExpired={true}
+        isSubmitting={false}
+        error={null}
+        onSubmitApproval={() => {}}
+      />
+    );
+    expect(expiredApprovalHtml).toContain("Approval Disabled (Plan Expired / Stale)");
+    expect(expiredApprovalHtml).toContain("EXPIRED");
   });
 });

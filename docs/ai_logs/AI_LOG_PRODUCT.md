@@ -6,6 +6,20 @@
 
 ## Log Entries
 
+### 2026-12-01 — Page 06 Official Approval & Safety Verification: Final UI/UX Redesign (Developer C)
+- **Task IDs**: `PAGE-06` (Official Approval & Safety Verification Redesign — awaiting visual approval before Page 07 — Events & Communications)
+- **Scope**:
+  - Rebuilt `frontend/src/features/approvals/SafetyAndApprovalCentre.tsx`, added `tts-appr-*` & modal Swiss editorial CSS in `frontend/src/styles/global.css`, wired optional props (`officialAuthSession`, `onAuthenticateOfficial`, `operationalEvents`, `approvedCommunicationsCount`, `onReviewFullPlan`, `onViewApprovedBriefing`) in `frontend/src/App.tsx`, added safety-blocked/expired unit assertions in `commandCenterViews.test.tsx`, and updated `app.spec.ts` & `integrated.spec.ts` with confirmation dialog + Page 06 screenshot coverage.
+  - Renamed heading to `OFFICIAL APPROVAL` (`Review, authorize and publish verified evacuation plans.`), split into 70% Official Approval Workspace (`A. Plan Review`, `B. Approving Authority`, `C. Official Decision`) and 30% Compact `SAFETY VERIFICATION` sidebar (shield, `PASSED`/`FAILED`, check count, blocking reasons, and expandable `SAFE-01..SAFE-06` accordion), anchored by a slim 5-stage `PLAN LIFECYCLE` bar (`Draft → Computed → Safety Verified → Official Approval → Published`, supporting blocked/expired/rejected/withdrawn states).
+  - Added formal pre-approval Confirmation Dialog summarizing exact plan revision, affected population, unresolved residents, and expiry with explicit notice that approval does not guarantee successful evacuation; preserved `APPROVE & PUBLISH` and `REJECT / REQUEST REVISION` via existing backend endpoints.
+  - Added post-approval published state card (`View Approved Briefing`, `Audit Evidence`, deferred telephony notice) and `Audit History` drawer, while preserving all mandatory backend safeguards (zero autofill, `401`/`403` rejection, `If-Match` digest, world-state invalidation, archived approval record).
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 5.24s (`dist/assets/index-piiqcAZN.js`, `dist/assets/index-DxBcA1B1.css`)
+  - `npm run test:e2e` -> `2 passed (5.1s)`
+  - `npm run test:e2e:integrated` -> `3 passed (28.8s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), capturing & visually verifying Page 06 screenshots at `1920x1080`, `1440x900` (pending, published, and invalidated archived audit), and `390x844` mobile.
+
 ### 2026-12-01 — Page 05 Shelters & Resources: Final UI/UX Redesign (Developer C)
 - **Task IDs**: `PAGE-05` (Shelters & Resources Redesign — awaiting visual approval)
 - **Scope**:

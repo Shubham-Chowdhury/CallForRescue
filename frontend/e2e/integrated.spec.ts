@@ -262,12 +262,37 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     });
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // 6. Safety & Approvals (C4: zero autofill, unauthorized rejected, valid approved)
+    // 6. Safety & Approvals (Page 06: zero autofill, unauthorized rejected, confirmation modal, valid approved)
     await page.getByRole("button", { name: "Safety & Approvals" }).click();
+    await expect(
+      page.getByRole("heading", { name: "OFFICIAL APPROVAL" })
+    ).toBeVisible();
     await expect(page.locator("#approval-token-input")).toHaveAttribute(
       "autocomplete",
       "new-password"
     );
+
+    // Capture Page 06 pending official approval screenshots at 1920x1080, 1440x900, and 390x844
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page06-approval-pending-1920x1080.png`,
+      fullPage: false,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page06-approval-pending-1440x900.png`,
+      fullPage: false,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page06-approval-mobile-390x844.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     await page
       .getByLabel(/Authenticated Official Credential/i)
       .fill("unauthorized-token");
@@ -283,6 +308,10 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page
       .getByLabel(/I confirm my authoritative decision/i)
       .check();
+    await page.getByRole("button", { name: /APPROVE & PUBLISH/i }).click();
+    await expect(
+      page.getByRole("dialog", { name: /Confirm official approval/i })
+    ).toBeVisible();
     await page.getByRole("button", { name: "Submit Official Approval" }).click();
     await expect(page.getByText("UNAUTHORIZED_OFFICIAL")).toBeVisible();
 
@@ -292,14 +321,20 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page
       .getByLabel(/Auditable Decision Rationale/i)
       .fill("Verified real ENG-01..ENG-04 receipts and AGT-07 safety report.");
+    await page.getByRole("button", { name: /APPROVE & PUBLISH/i }).click();
     await page.getByRole("button", { name: "Submit Official Approval" }).click();
     await expect(
       page.getByText("APPROVED FOR PUBLICATION").first()
     ).toBeVisible();
     await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page06-approval-published-1440x900.png`,
+      fullPage: false,
+    });
+    await page.screenshot({
       path: `${SCREENSHOT_DIR}/06-safety-and-approvals.png`,
       fullPage: true,
     });
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // 7 & 8. Events, Comms & Analytics (C12: /api/v1/events persisted replay + C16: EN vs AS/BRX + live vs B6 separation)
     await page
@@ -642,6 +677,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page
       .getByLabel(/I confirm my authoritative decision/i)
       .check();
+    await page.getByRole("button", { name: /APPROVE & PUBLISH/i }).click();
     await page.getByRole("button", { name: "Submit Official Approval" }).click();
     await expect(
       page.getByText("APPROVED FOR PUBLICATION").first()
