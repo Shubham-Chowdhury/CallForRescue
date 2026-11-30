@@ -96,6 +96,7 @@ def test_approval_derives_identity_from_principal_and_survives_restart(tmp_path:
         request=_approval_req(),
         expected_plan_digest=digest,
         expected_world_state_version=v1,
+        expected_plan_revision=plan.plan_revision,
     )
     # Request-supplied spoofed identity MUST be ignored in favor of authenticated principal
     assert resp.approval_record.official_id == "OFF-CMD-01"
@@ -126,7 +127,12 @@ def test_concurrent_approval_only_one_succeeds(tmp_path: Path) -> None:
     def _try_approve(_: int) -> str:
         try:
             store.approve_plan_atomically(
-                plan.plan_id, principal, _approval_req(), expected_plan_digest=digest
+                plan.plan_id,
+                principal,
+                _approval_req(),
+                expected_plan_digest=digest,
+                expected_world_state_version=v1,
+                expected_plan_revision=plan.plan_revision,
             )
             return "APPROVED"
         except PersistenceConflictError as exc:

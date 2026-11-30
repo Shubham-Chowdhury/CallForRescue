@@ -194,17 +194,25 @@ async def get_approved_briefing(
     request.state.is_simulated = plan.is_simulated
     request.state.execution_mode = plan.execution_mode or orchestration.execution_mode
     now = datetime.now(UTC)
-    not_expired = plan.expires_at is None or (
-        (plan.expires_at if plan.expires_at.tzinfo else plan.expires_at.replace(tzinfo=UTC))
+    has_expiry = plan.expires_at is not None
+    not_expired = has_expiry and (
+        (
+            plan.expires_at
+            if plan.expires_at is not None and plan.expires_at.tzinfo is not None
+            else plan.expires_at.replace(tzinfo=UTC)  # type: ignore[union-attr]
+        )
         > now
     )
     store = getattr(getattr(orchestration, "_repository", None), "store", None)
     active_ws = store.get_active_world_state_version(plan.scenario_id) if store else None
-    ws_fresh = active_ws is None or active_ws == plan.world_state_version
+    ws_fresh = (active_ws is not None) and (active_ws == plan.world_state_version)
+    approval_bound = plan.official_approval is not None and bool(
+        plan.official_approval.plan_digest
+    )
 
     approved = (
         plan.lifecycle_status.value == "APPROVED_FOR_PUBLICATION"
-        and plan.official_approval is not None
+        and approval_bound
         and plan.safety_verification.passed is True
         and plan.invalidated_at is None
         and not_expired

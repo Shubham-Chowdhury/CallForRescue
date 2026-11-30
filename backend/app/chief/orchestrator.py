@@ -132,6 +132,7 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         plan_id: str,
         approval: OfficialApprovalRequest,
         principal: AuthenticatedPrincipal | None = None,
+        expected_plan_digest: str | None = None,
     ) -> OfficialApprovalResponse:
         if principal is None:
             raise PersistenceConflictError(
@@ -139,11 +140,21 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                 "Server-verified AuthenticatedPrincipal is required for official approval.",
             )
         if self._store is not None:
+            from app.persistence import compute_plan_digest as _full_digest
+
+            digest_to_check = expected_plan_digest
+            if digest_to_check is None:
+                # Derive full store digest when called via ScenarioOrchestrationService
+                existing = self._store.get_plan(plan_id)
+                if existing is not None:
+                    digest_to_check = _full_digest(existing)
             resp = self._store.approve_plan_atomically(
                 plan_id=plan_id,
                 principal=principal,
                 request=approval,
+                expected_plan_digest=digest_to_check,
                 expected_world_state_version=approval.expected_world_state_version,
+                expected_plan_revision=approval.expected_plan_revision,
             )
             persisted = self._store.get_plan(plan_id)
             if persisted is not None:

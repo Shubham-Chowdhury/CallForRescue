@@ -40,7 +40,6 @@
 
 ## 4. Final Release Candidate Readiness (`rc/v3.0-integrated`)
 
-- Integrated `dev/intelligence` (`97545fc` + Phase A4 `e8a1dd6`), `dev/engines` (`528341f`), and `dev/product` (`0a41ffd`).
-- Consolidated `EngineAdapter.run_shelter_engine` hazard/buffer forwarding, authoritative world-state advancement & prior-plan invalidation, principal-bound atomic approval, briefing publication safety, and CORS `X-TTS-Execution-Id` exposure.
-- Verified: `validate_foundation.py` (33 files, 9 schemas, 8 fixtures), `engines/tests` (43 passed), `backend/tests` (58 passed), `ruff` (contracts/scripts/backend clean), and `frontend` (`typecheck`, `eslint`, `vitest` 21/21, `vite build`).
-- Remaining cross-track items: `engines/` lint/mypy cleanup (`dev/engines`), Playwright E2E package approval (`HO-PRD-002`), and final PR review into `main`.
+- Integrated `dev/intelligence` (`97545fc` + Phase A4 `e8a1dd6`), `dev/engines` (`8d4b4d8`), and `dev/product` (`0a41ffd`).
+- Final Closeout hardening: previously approved plans are invalidated for guidance/publication when world state advances (preserving historical approval audit records); `approve_plan_atomically` requires exact `expected_plan_digest`, `expected_world_state_version`, and `expected_plan_revision`; `/briefing` fails closed when expiry, active world-state, or approval binding is missing.
+- Remaining cross-track items: `engines/` lint/mypy cleanup (`dev/engines`), Playwright E2E package approval (`HO-PRD-002`), live `GEMINI_API_KEY` runtime verification, and final PR review into `main`.

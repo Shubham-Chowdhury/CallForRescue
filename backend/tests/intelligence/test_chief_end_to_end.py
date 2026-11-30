@@ -214,6 +214,8 @@ def test_chief_end_to_end_pipeline_with_persistence_and_safety_gate(tmp_path: Pa
             }
         )
         principal = auth.authenticate_approval_official("cmd-token")
+        from app.persistence import compute_plan_digest
+
         approval = chief.submit_official_approval(
             plan.plan_id,
             OfficialApprovalRequest(
@@ -223,8 +225,11 @@ def test_chief_end_to_end_pipeline_with_persistence_and_safety_gate(tmp_path: Pa
                 decision=ApprovalDecision.APPROVE,
                 rationale="All 5 divisions and safety gate verified.",
                 acknowledges_simulation_prototype=True,
+                expected_world_state_version=plan.world_state_version,
+                expected_plan_revision=plan.plan_revision,
             ),
             principal=principal,
+            expected_plan_digest=compute_plan_digest(reloaded),
         )
         assert approval.lifecycle_status == PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
     engine.dispose()

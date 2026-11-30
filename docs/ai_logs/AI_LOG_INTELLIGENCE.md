@@ -60,3 +60,10 @@
   - Updated `ShelterEngineInput` & `HumanEvacuationDivision` to require/forward `hazard_impacts` and `safety_buffer_minutes` to `EngineAdapter`.
   - Implemented authoritative world-state advancement & automatic prior-plan invalidation (`create_world_state_snapshot`, `POST /api/v1/scenarios/{scenario_id}/world-state`), consolidated principal-bound `CHIEFCoordinator.submit_official_approval`, hardened `GET /api/v1/plans/{plan_id}/briefing`, and exposed `X-TTS-Execution-Id` in CORS.
   - Added regression test `test_world_state_advancement_invalidates_prior_plan_for_approval_and_briefing` and updated `README.md` deployment guide.
+
+### 2026-11-30 — Final Closeout Corrections (`rc/v3.0-integrated`) (Developer A)
+- **Scope**:
+  - Merged `origin/dev/engines` (`8d4b4d8`).
+  - Updated `create_world_state_snapshot` to invalidate previously `APPROVED_FOR_PUBLICATION` plans on world-state change while preserving `official_approval` & `ApprovalAuditRecord` history.
+  - Enforced mandatory exact `expected_plan_digest`, `expected_world_state_version`, and `expected_plan_revision` inside `SqlAlchemyPersistenceStore.approve_plan_atomically`.
+  - Made `GET /api/v1/plans/{plan_id}/briefing` strictly fail-closed when `expires_at`, active world-state, or approval binding is missing.

@@ -105,16 +105,39 @@ def test_scenario_1_feasible_evacuation_with_real_engines_and_persistence(
             "decision": "APPROVE",
             "rationale": "Real engine calculations and safety gate verified.",
             "acknowledges_simulation_prototype": True,
+            "expected_world_state_version": plan.world_state_version,
+            "expected_plan_revision": plan.plan_revision,
         },
     )
     assert apr_resp.status_code == 200
     assert apr_resp.json()["lifecycle_status"] == "APPROVED_FOR_PUBLICATION"
+
+    # Briefing is now approved_for_publication=True
+    live_briefing = client.get(f"/api/v1/plans/{plan.plan_id}/briefing")
+    assert live_briefing.status_code == 200
+    assert live_briefing.json()["approved_for_publication"] is True
 
     # Restart app against same SQLite file and verify plan survives
     client2 = _integrated_client(db_file)
     reloaded = client2.get(f"/api/v1/plans/{plan.plan_id}")
     assert reloaded.status_code == 200
     assert reloaded.json()["lifecycle_status"] == "APPROVED_FOR_PUBLICATION"
+
+    # Advancing world state invalidates even a previously APPROVED plan for publication
+    # while preserving historical official_approval audit record!
+    ws_adv = client2.post(
+        "/api/v1/scenarios/coastal-cyclone-hist-01/world-state",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={"newly_blocked_segments": ["SEG-POST-APPROVAL-CLOSURE"]},
+    )
+    assert ws_adv.status_code == 200
+    post_ws_briefing = client2.get(f"/api/v1/plans/{plan.plan_id}/briefing")
+    assert post_ws_briefing.status_code == 200
+    assert post_ws_briefing.json()["approved_for_publication"] is False
+    assert post_ws_briefing.json()["briefing_label"] == "DRAFT_UNAPPROVED_DO_NOT_PUBLISH"
+    reloaded_after = client2.get(f"/api/v1/plans/{plan.plan_id}").json()
+    assert reloaded_after["official_approval"] is not None
+    assert reloaded_after["invalidated_at"] is not None
 
     # Verify execution status endpoint
     exec_status = client.get(f"/api/v1/executions/{exec_id}")

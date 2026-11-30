@@ -100,12 +100,10 @@ class SqlAlchemyPersistenceStore:
                     if (
                         plan.world_state_version < snap.version
                         and plan.invalidated_at is None
-                        and plan.lifecycle_status
-                        not in (
-                            PlanLifecycleStatus.APPROVED_FOR_PUBLICATION,
-                            PlanLifecycleStatus.REJECTED_BY_OFFICIAL,
-                        )
+                        and plan.lifecycle_status != PlanLifecycleStatus.REJECTED_BY_OFFICIAL
                     ):
+                        # Invalidate both unapproved and previously approved plans when world state
+                        # changes, while preserving official_approval & ApprovalAuditRecord history.
                         invalidated = plan.model_copy(update={"invalidated_at": now})
                         row.plan_json = invalidated.model_dump_json()
             return snap.version
@@ -206,6 +204,7 @@ class SqlAlchemyPersistenceStore:
         request: OfficialApprovalRequest,
         expected_plan_digest: str | None = None,
         expected_world_state_version: int | None = None,
+        expected_plan_revision: int | None = None,
     ) -> OfficialApprovalResponse:
         """Atomically verify safety, freshness, identity, and apply official decision."""
         now = datetime.now(UTC)
@@ -247,7 +246,7 @@ class SqlAlchemyPersistenceStore:
                     f"Plan '{plan_id}' expired at {row.expires_at.isoformat()} and requires re-evaluation.",
                 )
 
-            # 4. World-state version freshness check
+            # 4. World-state version freshness check (mandatory exact match)
             active_version = session.execute(
                 select(WorldStateSnapshotRecord.version)
                 .where(
@@ -257,23 +256,45 @@ class SqlAlchemyPersistenceStore:
                 .order_by(WorldStateSnapshotRecord.version.desc())
                 .limit(1)
             ).scalar_one_or_none()
-            if active_version is not None and int(active_version) != row.world_state_version:
+            if active_version is None:
+                raise PersistenceConflictError(
+                    "MISSING_WORLD_STATE",
+                    f"No active world-state snapshot exists for scenario '{row.scenario_id}'.",
+                )
+            if int(active_version) != row.world_state_version:
                 raise PersistenceConflictError(
                     "STALE_WORLD_STATE",
                     f"Plan '{plan_id}' was built on world_state_version={row.world_state_version}, "
                     f"but active version is {active_version}.",
                 )
-            if expected_world_state_version is not None and expected_world_state_version != row.world_state_version:
+            req_ws_ver = (
+                expected_world_state_version
+                if expected_world_state_version is not None
+                else request.expected_world_state_version
+            )
+            if req_ws_ver is None or req_ws_ver != row.world_state_version:
                 raise PersistenceConflictError(
                     "WORLD_STATE_VERSION_MISMATCH",
-                    f"Expected world_state_version={expected_world_state_version}, got {row.world_state_version}.",
+                    f"Exact expected_world_state_version ({row.world_state_version}) is required, got {req_ws_ver}.",
                 )
 
-            # 5. Digest verification
-            if expected_plan_digest is not None and expected_plan_digest != row.plan_digest:
+            # 4b. Plan revision check (mandatory exact match)
+            req_rev = (
+                expected_plan_revision
+                if expected_plan_revision is not None
+                else request.expected_plan_revision
+            )
+            if req_rev is None or req_rev != plan.plan_revision:
+                raise PersistenceConflictError(
+                    "PLAN_REVISION_MISMATCH",
+                    f"Exact expected_plan_revision ({plan.plan_revision}) is required, got {req_rev}.",
+                )
+
+            # 5. Digest verification (mandatory exact match)
+            if not expected_plan_digest or expected_plan_digest.strip() != row.plan_digest:
                 raise PersistenceConflictError(
                     "PLAN_DIGEST_MISMATCH",
-                    "Submitted plan_digest does not match validated plan.",
+                    "Exact expected_plan_digest matching validated plan is required.",
                 )
 
             # 6. Derive authoritative identity strictly from server-authenticated principal
