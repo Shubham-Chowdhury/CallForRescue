@@ -101,3 +101,13 @@
   - `py -3.13 scripts/validate_foundation.py`: exit 0 (`33 files, 9 JSON schemas, 8 API fixtures verified`).
   - `py -3.13 -m compileall -q engines backend/app/engine_adapters`: exit 0.
   - Integrated RC (`418cc9e` + `dev/engines`): `110 passed in 6.79s` + `ALL_5_INTEGRATED_ACCEPTANCE_PASSED`.
+
+### 2026-11-30 — Functional Stabilization (B1–B7)
+- **Task IDs**: `B1`–`B7` (Functional Stabilization)
+- **Scope Implemented**:
+  - `engines/tts_engines/diagnostics.py`: `InfeasibilityReasonCode`, `FeasibilityExplanation`, `HonestZoneTTSResult`.
+  - `engines/tts_engines/tts_engine.py`: `compute_tts_honest()`, `_classify_blocked_entries()`, `last_honest_results`, `last_explanations`.
+  - `engines/tts_engines/routing_engine.py` & `shelter_engine.py`: `last_explanations` distinguishing all 7 infeasibility reason codes with `calculation_ref`.
+  - `engines/tts_engines/geospatial.py` & `data/geospatial/{coastal-cyclone-hist-01-geo,flash-flood-sim-02-geo}.json`: complete synthetic node coordinates (`NODE-JCT-1`, `NODE-JCT-CENTRAL`), road LineStrings, shelter coordinates, and simulated zone-impact horizons (`validated_inundation_model: false`).
+  - `data/scenarios/coastal-cyclone-households-sample.json`: synthetic household sample (`PROTOTYPE_PROPOSAL`) for B6.
+  - `engines/tests/test_stabilization_b1_b4.py`: 5 stabilization regression tests covering unavailable routes, missing hazards, disconnected zones, insufficient capacity, closure/hazard deadlines, and geospatial overlays.

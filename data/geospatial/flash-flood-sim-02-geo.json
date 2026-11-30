@@ -1,0 +1,77 @@
+{
+  "scenario_id": "flash-flood-sim-02",
+  "data_provenance": "SYNTHETIC_GEOSPATIAL_TOPOLOGY",
+  "is_synthetic": true,
+  "disclaimer": "Synthetic coordinates, junction positions, road LineStrings, and zone-impact horizons for prototype decision-support visualization only; not verified real-world roads or hydrological flood inundation polygons.",
+  "nodes": [
+    {
+      "node_id": "ZONE-NORTH-SECTOR-A",
+      "node_type": "zone",
+      "location": { "lat": 26.18, "lon": 91.73 },
+      "is_synthetic": true
+    },
+    {
+      "node_id": "ZONE-SOUTH-ISLAND-B",
+      "node_type": "zone",
+      "location": { "lat": 26.14, "lon": 91.76 },
+      "is_synthetic": true
+    },
+    {
+      "node_id": "NODE-JCT-CENTRAL",
+      "node_type": "junction",
+      "location": { "lat": 26.19, "lon": 91.77 },
+      "is_synthetic": true
+    },
+    {
+      "node_id": "NODE-SHELTER-NORTH",
+      "node_type": "shelter",
+      "location": { "lat": 26.22, "lon": 91.80 },
+      "is_synthetic": true
+    }
+  ],
+  "segment_geometries": [
+    {
+      "segment_id": "SEG-EMBANKMENT-ACCESS-1",
+      "from_node": "ZONE-NORTH-SECTOR-A",
+      "to_node": "NODE-JCT-CENTRAL",
+      "coordinates_lon_lat": [[91.73, 26.18], [91.75, 26.185], [91.77, 26.19]],
+      "is_synthetic": true
+    },
+    {
+      "segment_id": "SEG-ISLAND-BRIDGE-2",
+      "from_node": "ZONE-SOUTH-ISLAND-B",
+      "to_node": "NODE-JCT-CENTRAL",
+      "coordinates_lon_lat": [[91.76, 26.14], [91.765, 26.165], [91.77, 26.19]],
+      "is_synthetic": true
+    },
+    {
+      "segment_id": "SEG-HIGHWAY-ESCAPE-3",
+      "from_node": "NODE-JCT-CENTRAL",
+      "to_node": "NODE-SHELTER-NORTH",
+      "coordinates_lon_lat": [[91.77, 26.19], [91.785, 26.205], [91.80, 26.22]],
+      "is_synthetic": true
+    }
+  ],
+  "hazard_timeline": [
+    {
+      "zone_id": "ZONE-NORTH-SECTOR-A",
+      "projected_arrival_minutes": 200.0,
+      "severity_index": 0.70,
+      "peak_metric_label": "Flood Depth",
+      "center": { "lat": 26.18, "lon": 91.73 },
+      "impact_radius_km": 3.0,
+      "visualization_type": "SIMULATED_ZONE_IMPACT_HORIZON",
+      "validated_inundation_model": false
+    },
+    {
+      "zone_id": "ZONE-SOUTH-ISLAND-B",
+      "projected_arrival_minutes": 90.0,
+      "severity_index": 0.92,
+      "peak_metric_label": "Flood Depth",
+      "center": { "lat": 26.14, "lon": 91.76 },
+      "impact_radius_km": 2.5,
+      "visualization_type": "SIMULATED_ZONE_IMPACT_HORIZON",
+      "validated_inundation_model": false
+    }
+  ]
+}
