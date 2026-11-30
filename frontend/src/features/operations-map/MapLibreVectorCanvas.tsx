@@ -58,6 +58,7 @@ export interface MapLibreVectorCanvasProps {
   routesGeoJson: GeoJsonFeatureCollection;
   hazardsGeoJson: GeoJsonFeatureCollection;
   sheltersGeoJson: GeoJsonFeatureCollection;
+  contextGeoJson?: GeoJsonFeatureCollection;
   annotations?: MapAnnotation[];
   zoomScale: number;
   onWebGLUnsupported: () => void;
@@ -353,6 +354,7 @@ export function MapLibreVectorCanvas({
   routesGeoJson,
   hazardsGeoJson,
   sheltersGeoJson,
+  contextGeoJson = EMPTY_COLLECTION,
   annotations = [],
   zoomScale,
   onWebGLUnsupported,
@@ -463,6 +465,10 @@ export function MapLibreVectorCanvas({
           type: "geojson",
           data: buildCartographicGraticule(bounds) as unknown as GeoJSON.FeatureCollection,
         });
+        map.addSource("tts-context", {
+          type: "geojson",
+          data: contextGeoJson as unknown as GeoJSON.FeatureCollection,
+        });
         map.addSource("tts-zones", {
           type: "geojson",
           data: zonesGeoJson as unknown as GeoJSON.FeatureCollection,
@@ -527,6 +533,70 @@ export function MapLibreVectorCanvas({
               ["literal", [4, 4]],
               ["literal", [1, 0]],
             ],
+          },
+        });
+
+        // 1b. Contextual Geography Layers (HO-PRD-011, strictly non-routable, visually subordinate to operational routes)
+        map.addLayer({
+          id: "tts-ctx-river-fill",
+          type: "fill",
+          source: "tts-context",
+          filter: ["==", ["get", "layer"], "river_geometry"],
+          paint: {
+            "fill-color": "#090c0c",
+            "fill-opacity": 0.92,
+          },
+        });
+        map.addLayer({
+          id: "tts-ctx-river-outline",
+          type: "line",
+          source: "tts-context",
+          filter: ["==", ["get", "layer"], "river_geometry"],
+          paint: {
+            "line-color": "rgba(116, 146, 152, 0.32)",
+            "line-width": 1.1,
+          },
+        });
+        map.addLayer({
+          id: "tts-ctx-contours",
+          type: "line",
+          source: "tts-context",
+          filter: ["==", ["get", "layer"], "terrain_contour"],
+          paint: {
+            "line-color": "rgba(147, 150, 142, 0.22)",
+            "line-width": 0.9,
+            "line-dasharray": [4, 3],
+          },
+        });
+        map.addLayer({
+          id: "tts-ctx-settlements-fill",
+          type: "fill",
+          source: "tts-context",
+          filter: ["==", ["get", "layer"], "settlement_boundary"],
+          paint: {
+            "fill-color": "#262925",
+            "fill-opacity": 0.55,
+          },
+        });
+        map.addLayer({
+          id: "tts-ctx-settlements-outline",
+          type: "line",
+          source: "tts-context",
+          filter: ["==", ["get", "layer"], "settlement_boundary"],
+          paint: {
+            "line-color": "rgba(242, 241, 235, 0.22)",
+            "line-width": 0.9,
+          },
+        });
+        map.addLayer({
+          id: "tts-ctx-local-roads",
+          type: "line",
+          source: "tts-context",
+          filter: ["==", ["get", "layer"], "contextual_road"],
+          paint: {
+            "line-color": "rgba(147, 150, 142, 0.28)",
+            "line-width": 1.05,
+            "line-dasharray": [1.5, 2.5],
           },
         });
 
@@ -978,6 +1048,7 @@ export function MapLibreVectorCanvas({
       const src = map.getSource(id) as GeoJSONSource | undefined;
       src?.setData(data as unknown as Parameters<GeoJSONSource["setData"]>[0]);
     };
+    updateSource("tts-context", contextGeoJson);
     updateSource("tts-zones", zonesGeoJson);
     updateSource("tts-junctions", junctionsGeoJson);
     updateSource("tts-roads", roadsGeoJson);
@@ -987,6 +1058,7 @@ export function MapLibreVectorCanvas({
     updateSource("tts-shelters", sheltersGeoJson);
   }, [
     mapReady,
+    contextGeoJson,
     zonesGeoJson,
     junctionsGeoJson,
     roadsGeoJson,

@@ -1,4 +1,60 @@
 import type { LonLat } from "../types/commandCenter";
+import coastalCycloneDemoV3Geo from "./coastalCycloneDemoV3Geo.json";
+
+export interface ContextGeoFeature {
+  type: "Feature";
+  geometry: {
+    type: "Point" | "LineString" | "Polygon";
+    coordinates: unknown;
+  };
+  properties: Record<string, string | number | boolean | null>;
+}
+
+export interface ContextGeoFeatureCollection {
+  type: "FeatureCollection";
+  features: ContextGeoFeature[];
+}
+
+const DEMO_V3_RAW_FEATURES =
+  coastalCycloneDemoV3Geo.features as unknown as ContextGeoFeature[];
+
+function extractDemoV3SegmentCoords(segmentId: string): LonLat[] {
+  const match = DEMO_V3_RAW_FEATURES.find(
+    (f) =>
+      f.properties.layer === "operational_road" &&
+      f.properties.segment_id === segmentId &&
+      f.geometry.type === "LineString"
+  );
+  return match ? (match.geometry.coordinates as LonLat[]) : [];
+}
+
+const DEMO_V3_ZONE_TERRITORIES: Record<string, LonLat[][]> = {};
+for (const f of DEMO_V3_RAW_FEATURES) {
+  if (
+    f.properties.layer === "zone_territory" &&
+    typeof f.properties.zone_id === "string" &&
+    f.geometry.type === "Polygon"
+  ) {
+    DEMO_V3_ZONE_TERRITORIES[f.properties.zone_id] =
+      f.geometry.coordinates as LonLat[][];
+  }
+}
+
+const CONTEXT_LAYER_NAMES = new Set([
+  "terrain_contour",
+  "river_geometry",
+  "settlement_boundary",
+  "contextual_road",
+]);
+
+const DEMO_V3_CONTEXT_GEOJSON: ContextGeoFeatureCollection = {
+  type: "FeatureCollection",
+  features: DEMO_V3_RAW_FEATURES.filter(
+    (f) =>
+      typeof f.properties.layer === "string" &&
+      CONTEXT_LAYER_NAMES.has(f.properties.layer)
+  ),
+};
 
 export interface ScenarioNodeCoordinate {
   node_id: string;
@@ -70,6 +126,9 @@ export interface ScenarioTopologyOverlay {
   shelters: ScenarioShelterNode[];
   road_segments: ScenarioRoadSegmentEdge[];
   hazard_timeline: ScenarioHazardHorizonSpec[];
+  zone_territories?: Record<string, LonLat[][]>;
+  context_geojson?: ContextGeoFeatureCollection;
+  total_geojson_feature_count?: number;
 }
 
 const SYNTHETIC_OVERLAY_DISCLAIMER =
@@ -443,11 +502,7 @@ const SCENARIO_TOPOLOGIES: Record<string, ScenarioTopologyOverlay> = {
         from_node: "ZONE-COASTAL-01",
         to_node: "NODE-JCT-1",
         status: "OPEN",
-        exact_coordinates: [
-          [94.9, 27.48],
-          [94.93, 27.51],
-          [94.96, 27.54],
-        ],
+        exact_coordinates: extractDemoV3SegmentCoords("SEG-COASTAL-LINK-1"),
         is_synthetic: true,
       },
       {
@@ -455,11 +510,7 @@ const SCENARIO_TOPOLOGIES: Record<string, ScenarioTopologyOverlay> = {
         from_node: "NODE-JCT-1",
         to_node: "NODE-SHLT-1",
         status: "OPEN",
-        exact_coordinates: [
-          [94.96, 27.54],
-          [94.99, 27.57],
-          [95.02, 27.6],
-        ],
+        exact_coordinates: extractDemoV3SegmentCoords("SEG-MAIN-HIGHWAY-2"),
         is_synthetic: true,
       },
       {
@@ -467,11 +518,7 @@ const SCENARIO_TOPOLOGIES: Record<string, ScenarioTopologyOverlay> = {
         from_node: "NODE-JCT-1",
         to_node: "NODE-SHLT-2",
         status: "OPEN",
-        exact_coordinates: [
-          [94.96, 27.54],
-          [94.92, 27.56],
-          [94.88, 27.58],
-        ],
+        exact_coordinates: extractDemoV3SegmentCoords("SEG-WEST-BYPASS-6"),
         is_synthetic: true,
       },
       {
@@ -479,11 +526,7 @@ const SCENARIO_TOPOLOGIES: Record<string, ScenarioTopologyOverlay> = {
         from_node: "ZONE-INLAND-02",
         to_node: "NODE-JCT-1",
         status: "CONGESTED",
-        exact_coordinates: [
-          [94.95, 27.52],
-          [94.955, 27.53],
-          [94.96, 27.54],
-        ],
+        exact_coordinates: extractDemoV3SegmentCoords("SEG-LOWER-CAUSEWAY-3"),
         is_synthetic: true,
       },
       {
@@ -491,11 +534,7 @@ const SCENARIO_TOPOLOGIES: Record<string, ScenarioTopologyOverlay> = {
         from_node: "ZONE-INLAND-02",
         to_node: "NODE-SHLT-1",
         status: "OPEN",
-        exact_coordinates: [
-          [94.95, 27.52],
-          [94.985, 27.56],
-          [95.02, 27.6],
-        ],
+        exact_coordinates: extractDemoV3SegmentCoords("SEG-DIRECT-ESCAPE-4"),
         is_synthetic: true,
       },
       {
@@ -503,14 +542,13 @@ const SCENARIO_TOPOLOGIES: Record<string, ScenarioTopologyOverlay> = {
         from_node: "ZONE-ESTUARY-03",
         to_node: "NODE-SHLT-1",
         status: "OPEN",
-        exact_coordinates: [
-          [94.98, 27.46],
-          [95.0, 27.53],
-          [95.02, 27.6],
-        ],
+        exact_coordinates: extractDemoV3SegmentCoords("SEG-ESTUARY-BRIDGE-5"),
         is_synthetic: true,
       },
     ],
+    zone_territories: DEMO_V3_ZONE_TERRITORIES,
+    context_geojson: DEMO_V3_CONTEXT_GEOJSON,
+    total_geojson_feature_count: DEMO_V3_RAW_FEATURES.length,
     hazard_timeline: [
       {
         zone_id: "ZONE-COASTAL-01",

@@ -33,7 +33,7 @@
   - **Verified Synthetic Benchmarks (Task 8)**: Replaced ungrounded benchmark fixture guesses in `districtMapFixture.ts` & `EventsCommsAnalyticsView.tsx` with actual measured outputs from Developer B's B6 evaluator and integrated `418cc9e` runs (`verifiedBenchmarks.ts`), explicitly showing `N/A (HO-INT-002)` for unavailable livestock metrics and zero real-world claims.
   - **Full-Stack Browser Verification & UI Polish (Tasks 3, 5, 6, 7, 9)**: Created unmocked `frontend/playwright.integrated.config.ts` & `frontend/e2e/integrated.spec.ts` driving live FastAPI `CHIEFCoordinator` + `EngineAdapter` + SQLite (`418cc9e`); verified scenario execution, SSE replay, dynamic road closures, unauthorized `401` + authorized approval, briefing publication gating, world-state invalidation (`409`), offline startup persistence (`localStorage` + IndexedDB), cached-data expiry, and desktop/mobile responsiveness across 10 captured interface screenshots.
 - **Remaining Release Action**:
-  - Coordinate `HO-PRD-011` with Developer B (`dev/engines`) to integrate authoritative GeoJSON territorial polygons & higher-resolution road polylines once available, and merge finalized `dev/product` into `rc/v3.0-integrated` (`HO-PRD-010`).
+  - Coordinate with Developer A to merge finalized `dev/product` (including `8bb187d` 27-feature GeoJSON + canonical `hackathon_demo_results.json` + complete `COMMAND` / `CITIZEN` / `FIELD` redesign) into `rc/v3.0-integrated` (`HO-PRD-010`) prior to the release PR into `main`.
 
 ---
 

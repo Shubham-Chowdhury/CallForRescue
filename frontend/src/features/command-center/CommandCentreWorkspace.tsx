@@ -393,14 +393,20 @@ export function CommandCentreWorkspace({
               activePlan?.division_assessments ?? []
             ).isInfeasible
             : false;
-          const ring = buildGeodesicCirclePolygon(
-            spec.center.lon,
-            spec.center.lat,
-            spec.impact_radius_km
-          );
+          const territoryCoords =
+            scenarioTopology.zone_territories?.[spec.zone_id];
+          const polygonCoords = territoryCoords
+            ? territoryCoords
+            : [
+                buildGeodesicCirclePolygon(
+                  spec.center.lon,
+                  spec.center.lat,
+                  spec.impact_radius_km
+                ),
+              ];
           return {
             type: "Feature" as const,
-            geometry: { type: "Polygon" as const, coordinates: [ring] },
+            geometry: { type: "Polygon" as const, coordinates: polygonCoords },
             properties: {
               id: spec.zone_id,
               highRisk: infeasible || spec.severity_index >= 0.8,
@@ -691,6 +697,7 @@ export function CommandCentreWorkspace({
                 routesGeoJson={mapGeoJson.routesGeoJson}
                 hazardsGeoJson={mapGeoJson.hazardsGeoJson}
                 sheltersGeoJson={mapGeoJson.sheltersGeoJson}
+                contextGeoJson={scenarioTopology.context_geojson}
                 annotations={mapGeoJson.annotations}
                 zoomScale={zoom}
                 onWebGLUnsupported={handleWebGLUnsupported}
@@ -808,7 +815,11 @@ export function CommandCentreWorkspace({
               {selectedFeatureInfo
                 ? selectedFeatureInfo
                 : scenarioTopology
-                  ? `${scenarioTopology.scenario_id} · SCHEMATIC ENVELOPE · ${activePlan
+                  ? `${scenarioTopology.scenario_id} · ${
+                      scenarioTopology.total_geojson_feature_count
+                        ? `GEOJSON (${scenarioTopology.total_geojson_feature_count} FEATURES · SYNTHETIC)`
+                        : "SCHEMATIC ENVELOPE"
+                    } · ${activePlan
                     ? `${activePlan.zone_tts_results.length} zones · ${activePlan.route_assessments.length} routes`
                     : "awaiting run"
                   }`

@@ -425,7 +425,7 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     expect(eventsHtml).toContain("Standalone Planning Strategy (B6)");
     expect(eventsHtml).toContain("ms (engine)");
     expect(eventsHtml).toContain("coastal-cyclone-demo-v3");
-    expect(eventsHtml).toContain("0.479 ms (engine)");
+    expect(eventsHtml).toContain("0.604 ms (engine)");
 
     const invalidatedPlan: EvacuationPlanResponse = {
       ...verified,

@@ -240,6 +240,18 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
 
     await zoneSelect.selectOption("ZONE-INLAND-02");
     await expect(page.getByText(/Approved Zone-Level Guidance/i)).toBeVisible();
+    await expect(
+      page.getByText(/NOT HOUSEHOLD GPS NAVIGATION/i)
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Preparation Window/i)
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Depart via Approved Zone Corridor/i)
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Arrive at Assigned Shelter/i)
+    ).toBeVisible();
     await page.getByRole("button", { name: "Save Approved Plan Offline" }).click();
     await expect(page.getByText(/Valid Offline Public Village Packs \(2\)/i)).toBeVisible();
     await expect(page.getByText(/OFFLINE PWA READY \(tts-v3-shell-v3/i)).toBeVisible();
@@ -575,12 +587,15 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page.getByRole("button", { name: /Demo V3: Baseline/i }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
 
-    // Verify UI-01 initial editorial metrics (12,500 / 12,500 / 0 / PASSED)
+    // Verify UI-01 initial editorial metrics (12,500 / 12,500 / 0 / PASSED) & 27-feature GeoJSON badge
     const metricsStrip = page.getByRole("region", {
       name: "Authoritative district metrics",
     });
     await expect(metricsStrip).toContainText("12,500");
     await expect(metricsStrip).toContainText("PASSED");
+    await expect(
+      page.getByText(/GEOJSON \(27 FEATURES/i).first()
+    ).toBeVisible();
     await page.waitForTimeout(450);
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/ui01-desktop-baseline-1440x900.png`,
@@ -698,7 +713,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     ).toBeVisible();
     await expect(analyticsSection.getByText("12,500 / 12,500").first()).toBeVisible();
     await expect(analyticsSection.getByText("10,700 / 12,500").first()).toBeVisible();
-    await expect(analyticsSection.getByText("0.479 ms (engine)").first()).toBeVisible();
+    await expect(analyticsSection.getByText("0.604 ms (engine)").first()).toBeVisible();
 
     expect(pageErrors).toEqual([]);
     await context.close();

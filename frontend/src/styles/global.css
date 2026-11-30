@@ -619,11 +619,11 @@ body {
 .tts-editorial-metrics__row {
   display: flex;
   align-items: flex-end;
-  gap: 2rem;
-  flex-wrap: wrap;
+  gap: clamp(1rem, 1.5vw, 2.1rem);
+  flex-wrap: nowrap;
   background: transparent;
   border-top: 1px solid rgba(242, 241, 235, 0.22);
-  padding: 0.95rem 0 0;
+  padding: 0.9rem 0 0;
   pointer-events: auto;
 }
 
@@ -631,8 +631,9 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  padding-right: 2rem;
+  padding-right: clamp(1rem, 1.5vw, 2.1rem);
   border-right: 1px solid var(--tts-border-subtle);
+  white-space: nowrap;
 }
 
 .tts-editorial-stat:last-child {
@@ -649,7 +650,7 @@ body {
 
 .tts-editorial-stat__value {
   font-family: var(--tts-font-display);
-  font-size: clamp(3.35rem, 4.9vw, 5.25rem);
+  font-size: clamp(2.5rem, 3.65vw, 4.8rem);
   font-weight: 700;
   line-height: 0.9;
   letter-spacing: -0.04em;

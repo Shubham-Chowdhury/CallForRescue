@@ -6,6 +6,23 @@
 
 ## Log Entries
 
+### 2026-12-01 — Final Frontend Integration Sprint (`8bb187d` 27-Feature GeoJSON & Canonical `hackathon_demo_results.json`) (Developer C)
+- **Task IDs**: Final Frontend Integration Tasks 1–9 (`HO-PRD-011` resolved, `HO-PRD-010` updated for RC merge)
+- **Scope**:
+  - Bundled `origin/dev/engines` `8bb187d:data/geospatial/coastal-cyclone-demo-v3.geojson` (all 27 features: 3 `zone_territory` polygons, 6 12-pt `operational_road` LineStrings, 6 `network_node` points, 4 `terrain_contour` LineStrings, 2 `river_geometry` polygons, 3 `settlement_boundary` polygons, 3 non-routable `contextual_road` LineStrings) in `frontend/src/fixtures/coastalCycloneDemoV3Geo.json` and wired into `scenarioTopologies.ts`, `MapLibreVectorCanvas.tsx`, `CommandCentreWorkspace.tsx`, and `OperationalMap.tsx` using native MapLibre layers with strict visual subordination of contextual geography vs operational evacuation routes.
+  - Updated `frontend/src/fixtures/verifiedBenchmarks.ts` and `commandCenterViews.test.tsx` / `integrated.spec.ts` with the corrected canonical `8bb187d:data/hackathon_demo_results.json` (`ZONE-ESTUARY-03` nullable TTS `null` / prep `55.0m`, `0.604 ms (engine)`).
+  - Expanded `integrated.spec.ts` to assert Citizen approved route geometry, 4-step evacuation timeline (`NOT HOUSEHOLD GPS NAVIGATION`), 27-feature GeoJSON indicator, and full withholding of unavailable, invalidated, and expired guidance.
+  - Tightened `global.css` `.tts-editorial-metrics__row` (`flex-wrap: nowrap`) so `1440x900` stays on one horizontal editorial row with zero overlap.
+- **Verification (Post-Final Edit)**:
+  - `scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `pytest backend/tests -q` -> `26 passed, 1 warning in 1.09s`
+  - `ruff check` & `mypy` -> `All checks passed!` / `Success: no issues found in 22 source files`
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 4.74s (`dist/assets/index-B9i75-3Q.js`, `dist/assets/index-D1tjCWEh.css`, `dist/precache-manifest.json`)
+  - `npm run test:e2e` -> `2 passed (5.2s)`
+  - `npm run test:e2e:integrated` -> `3 passed (14.9s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), visually verified across all pages at desktop (`1920x1080`, `1440x900`) and mobile (`390x844`).
+
 ### 2026-11-30 — Complete Role-Specific Frontend Redesign (`UI-02`: COMMAND · CITIZEN · FIELD) (Developer C)
 - **Task IDs**: `UI-02` (Complete Remaining Pages & Three Distinct Role-Specific Experiences in One React Codebase)
 - **Scope**:

@@ -50,7 +50,8 @@ export const VERIFIED_SYNTHETIC_BENCHMARKS: VerifiedBenchmarkRow[] = [
     shelter_capacity_violations: 0,
     livestock_feasible_pct: null,
     measured_latency_ms: "Deterministic replan (eng-03-run-62d2939d3d68)",
-    safety_verdict: "PASSED (ZONE-INLAND-02 detoured +30.6m; 1,800 isolated SIP)",
+    safety_verdict:
+      "PASSED (ZONE-INLAND-02 detoured +30.6m; ZONE-ESTUARY-03 1,800 SIP, TTS null / prep 55.0m)",
   },
   {
     benchmark_id: "DEMO-V3-AFTER-CLOSURE-CONV",
@@ -65,7 +66,7 @@ export const VERIFIED_SYNTHETIC_BENCHMARKS: VerifiedBenchmarkRow[] = [
     hazard_deadline_violations: 0,
     shelter_capacity_violations: 0,
     livestock_feasible_pct: null,
-    measured_latency_ms: "0.479 ms (engine)",
+    measured_latency_ms: "0.604 ms (engine)",
     safety_verdict: "UNSAFE (6,200 road closure violations; 8,000 unresolved)",
   },
   {

@@ -334,16 +334,32 @@ export function OperationalMap({
       features: visibleLayers.flood_risks
         ? liveHorizons
             .filter((h) => h.projected_arrival_minutes <= timelineMinute && h.coordinates)
-            .map((h) => ({
-              type: "Feature" as const,
-              geometry: { type: "Point" as const, coordinates: h.coordinates! },
-              properties: {
-                id: h.zone_id,
-                severity: h.severity,
-                visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON",
-                validated_inundation_model: false,
-              },
-            }))
+            .map((h) => {
+              const territory = scenarioTopology.zone_territories?.[h.zone_id];
+              return territory
+                ? {
+                    type: "Feature" as const,
+                    geometry: { type: "Polygon" as const, coordinates: territory },
+                    properties: {
+                      id: h.zone_id,
+                      highRisk: h.severity === "CRITICAL" || h.severity === "HIGH",
+                      severity: h.severity,
+                      visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON",
+                      validated_inundation_model: false,
+                    },
+                  }
+                : {
+                    type: "Feature" as const,
+                    geometry: { type: "Point" as const, coordinates: h.coordinates! },
+                    properties: {
+                      id: h.zone_id,
+                      highRisk: h.severity === "CRITICAL" || h.severity === "HIGH",
+                      severity: h.severity,
+                      visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON",
+                      validated_inundation_model: false,
+                    },
+                  };
+            })
         : [],
     };
     const sheltersGeoJson: GeoJsonFeatureCollection = {
@@ -765,6 +781,7 @@ export function OperationalMap({
                   routesGeoJson={scenarioGeoJson.routesGeoJson}
                   hazardsGeoJson={scenarioGeoJson.hazardsGeoJson}
                   sheltersGeoJson={scenarioGeoJson.sheltersGeoJson}
+                  contextGeoJson={scenarioTopology.context_geojson}
                   zoomScale={zoom}
                   onWebGLUnsupported={handleWebGLUnsupported}
                   onSelectFeature={handleMapLibreSelectFeature}
