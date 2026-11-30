@@ -227,3 +227,20 @@ def test_regression_safe_06_prepopulated_official_approval_blocked() -> None:
     assert report.passed is False
     safe_06 = next(r for r in report.invariant_results if r.rule_id == "SAFE-06")
     assert safe_06.passed is False
+
+
+def test_regression_safe_05_positive_allocation_requires_timing_evidence() -> None:
+    """SAFE-05: Positive shelter allocation without Time-to-Safety timing evidence must fail."""
+    verifier = SafetyVerifier()
+    raw_plan = _load_sample_fixture("evacuation_plan_response.sample.json")
+    raw_plan["zone_tts_results"] = [
+        z for z in raw_plan["zone_tts_results"] if z["zone_id"] != raw_plan["shelter_allocations"][0]["zone_id"]
+    ]
+    plan = EvacuationPlanResponse.model_validate(raw_plan)
+    dataset = get_default_provider_registry().resolve_dataset("coastal-cyclone-hist-01")
+
+    report = verifier.verify_plan(plan, dataset)
+    assert report.passed is False
+    safe_05 = next(r for r in report.invariant_results if r.rule_id == "SAFE-05")
+    assert safe_05.passed is False
+    assert "timing evidence" in safe_05.details

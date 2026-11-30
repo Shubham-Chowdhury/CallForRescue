@@ -228,6 +228,14 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       }
     );
     expect(staleApprove.status()).toBe(409);
+    const staleBody = (await staleApprove.json()) as {
+      detail?: string | { error_code?: string; message?: string };
+    };
+    const detailText =
+      typeof staleBody.detail === "string"
+        ? staleBody.detail
+        : JSON.stringify(staleBody.detail ?? staleBody);
+    expect(detailText).toMatch(/invalidated|world_state_version|STATE_TRANSITION_CONFLICT/i);
 
     // Dynamic Road Closure scenario (`flash-flood-sim-02` blocking `SEG-EMBANKMENT-ACCESS-1`)
     await page.getByRole("button", { name: "District Command Centre" }).click();

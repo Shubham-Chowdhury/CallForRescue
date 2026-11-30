@@ -112,9 +112,17 @@ cd frontend
 npm run dev
 ```
 
-### 4. Health Check
+### 4. Health Check & Restart/Recovery
 ```powershell
 curl http://127.0.0.1:8000/api/v1/health
 ```
+- **Deterministic Fallback**: If `GEMINI_API_KEY` is unset or unreachable, the backend automatically runs in `chief_deterministic_fallback` mode (`X-TTS-Execution-Mode: chief_deterministic_fallback`).
+- **Restart & Recovery**: SQLite runs in WAL mode (`TTS_SQLITE_DB_PATH`). Restarting `uvicorn` preserves all persisted plans, world-state versions, execution events, and approval audit records. To reset local demo state cleanly, stop `uvicorn` and remove the runtime `.db` file before restarting.
+
+### 5. Hackathon Demonstration Scenarios (Integrated Mode)
+Switch **Execution Mode** in the top bar from `Fixture Mock` to `Live Backend (/api/v1)`:
+1. **Scenario 1 — Feasible Evacuation**: Select preset `1. Feasible Evacuation` (`coastal-cyclone-hist-01`, severity `0.5`, buffer `5.0m`) → **Launch Simulation Scenario**. Inspect **Operational Map**, **CHIEF Console** (SSE replay + 5 divisions), **Evacuation & Receipts** (`ZONE-INLAND-02` `+30.6 min SAFE_MARGIN`), **Shelters** (`SHLT-HIGH-GROUND-01`), then submit unauthorized token (`401 UNAUTHORIZED_OFFICIAL`) followed by `demo-ic-token` in **Safety & Approvals** (`APPROVED_FOR_PUBLICATION`).
+2. **Scenario 2 — Dynamic Road Closure & World-State Invalidation**: Advance world state via `POST /api/v1/scenarios/coastal-cyclone-hist-01/world-state` blocking `SEG-DIRECT-ESCAPE-4`, verifying prior approved plans become ineligible (`409 STALE_OR_EXPIRED_PLAN`) and household guidance is withdrawn.
+3. **Scenario 3 — Independent Safety Rejection**: Select preset `3. Safety Gate Rejected` (`flash-flood-sim-02`, severity `1.0`, `SEG-EMBANKMENT-ACCESS-1` blocked) → **Launch Simulation Scenario**. Verify backend `SafetyVerifier` (`AGT-07`) and `SHELTER_IN_PLACE_REQUIRED` escalation cannot be bypassed by CHIEF or official approval.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TASK_REGISTRY.md](docs/TASK_REGISTRY.md) for active task tracking.

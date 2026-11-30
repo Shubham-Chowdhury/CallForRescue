@@ -1,14 +1,34 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 
 const configDir = path.dirname(fileURLToPath(import.meta.url));
-const rcRoot = path.resolve(configDir, "../../CallForRescue-rc");
-const rcPython = path.join(rcRoot, ".venv", "Scripts", "python.exe");
+const repoRoot = path.resolve(configDir, "..");
+const venvPython = path.join(
+  repoRoot,
+  ".venv",
+  process.platform === "win32" ? "Scripts" : "bin",
+  process.platform === "win32" ? "python.exe" : "python"
+);
+const pythonBin =
+  process.env.TTS_PYTHON ??
+  process.env.PYTHON_BIN ??
+  (fs.existsSync(venvPython)
+    ? venvPython
+    : process.platform === "win32"
+      ? "python"
+      : "python3");
 const e2eDbPath = path.resolve(
   configDir,
   "node_modules/.cache/playwright-results/integrated_e2e.db"
 );
+const pythonPath = [
+  repoRoot,
+  path.join(repoRoot, "backend"),
+  path.join(repoRoot, "engines"),
+  path.join(repoRoot, "contracts", "python"),
+].join(path.delimiter);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -20,20 +40,20 @@ export default defineConfig({
   retries: 0,
   use: {
     baseURL: "http://127.0.0.1:4173",
-    channel: "chrome",
+    channel: process.env.CI ? undefined : "chrome",
     headless: true,
     viewport: { width: 1280, height: 800 },
   },
   webServer: [
     {
-      command: `"${rcPython}" -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000`,
-      cwd: rcRoot,
+      command: `"${pythonBin}" -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000`,
+      cwd: repoRoot,
       url: "http://127.0.0.1:8000/api/v1/health",
       reuseExistingServer: false,
       timeout: 60_000,
       env: {
         ...process.env,
-        PYTHONPATH: rcRoot,
+        PYTHONPATH: pythonPath,
         TTS_PROTOTYPE_MODE: "true",
         TTS_ALLOW_LIVE_FORECAST_PUBLISH: "false",
         TTS_SQLITE_DB_PATH: e2eDbPath,

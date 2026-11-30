@@ -49,6 +49,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Python 3.12 (for integrated backend E2E)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python workspace packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ./contracts/python -e ./engines -e ./backend
+
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -66,10 +76,16 @@ jobs:
           npm test
           npm run build
 
-      - name: Install Playwright browser
+      - name: Install Playwright browsers
         working-directory: frontend
-        run: npx playwright install --with-deps chrome
+        run: npx playwright install --with-deps chrome chromium
 
-      - name: Run Playwright E2E browser tests
+      - name: Run Playwright E2E browser tests (mocked & route-intercepted)
         working-directory: frontend
-        run: npx playwright test
+        run: npx playwright test --browser=chromium
+
+      - name: Run Playwright unmocked full-stack integrated E2E tests
+        working-directory: frontend
+        env:
+          PYTHON_BIN: python
+        run: npm run test:e2e:integrated

@@ -99,3 +99,18 @@
   - Playwright E2E test 2 uses mocked backend via `page.route()`; full end-to-end with live FastAPI not automated.
 - **Safety Rules Verified**: LLMs never produce risk scores or TTS values; `AGT-07` / `backend/app/safety/` non-bypassable; publication requires explicit `AuthenticatedPrincipal` approval; `APPROVED_FOR_PUBLICATION` plans are invalidated on world-state advance.
 - **Status**: READY FOR FINAL PR. Awaiting project-lead review and approval before merge into `main`.
+
+### 2026-11-30 — Final Release Freeze (`rc/v3.0-integrated`) (Lead Integration & Release Manager)
+- **Peer Commits Incorporated**: Merged `origin/dev/product` (`d7d4839`) cleanly alongside `origin/dev/engines` (`d1cca17`) and `origin/dev/intelligence` (`97545fc`).
+- **Release Corrections Applied**:
+  - `backend/app/services/orchestration_service.py`: Checked `plan.invalidated_at is not None` before `PlanAlreadyFinalizedError` so world-state-invalidated approved plans fail with `StaleOrExpiredPlanError` (`409 STALE_OR_EXPIRED_PLAN`) rather than `PLAN_ALREADY_FINALIZED`.
+  - `backend/app/safety/verifier.py`: Enforced route travel-time (`estimated_transit_minutes > 0`) and `ZoneTimeToSafetyResult` timing evidence for every positive shelter allocation (`SAFE-05`) + added `test_regression_safe_05_positive_allocation_requires_timing_evidence`.
+  - `frontend/playwright.integrated.config.ts`: Removed hardcoded `../../CallForRescue-rc` and `.venv/Scripts/python.exe`; made Python/venv resolution portable across Windows and Linux.
+  - `frontend/src/fixtures/verifiedBenchmarks.ts`: Bound directly to Developer B's final `data/benchmark_results.json` (`d1cca17`), distinguishing standalone benchmarks from integrated app execution.
+  - `.github/workflows/ci.yml`: Added Python 3.12 setup and `npm run test:e2e:integrated` to `frontend-and-e2e-checks`.
+- **Observed Test Results**:
+  - `validate_foundation.py`: PASSED (33 files, 9 schemas, 8 fixtures).
+  - `pytest engines/tests -q`: 52 passed.
+  - `pytest backend/tests/ -q`: 59 passed.
+  - `ruff` + `mypy`: 0 errors (58 Python source files).
+  - `frontend`: `typecheck` (0), `lint` (0), `vitest` (23 passed), `vite build` (built), `test:e2e` (2 passed), `test:e2e:integrated` (1 passed + 10 screenshots captured).

@@ -240,6 +240,12 @@ class ScenarioOrchestrationService:
                 ]
                 raise SafetyGateBlockedError(plan_id, failed_rules=failed_rules)
 
+            if plan.invalidated_at is not None:
+                raise StaleOrExpiredPlanError(
+                    plan_id,
+                    f"Plan {plan_id} was invalidated at {plan.invalidated_at.isoformat()} due to world-state changes.",
+                )
+
             if plan.lifecycle_status in {
                 PlanLifecycleStatus.APPROVED_FOR_PUBLICATION,
                 PlanLifecycleStatus.REJECTED_BY_OFFICIAL,
@@ -248,12 +254,6 @@ class ScenarioOrchestrationService:
 
             if plan.lifecycle_status != PlanLifecycleStatus.PENDING_OFFICIAL_APPROVAL:
                 raise InvalidPlanStateError(plan_id, plan.lifecycle_status.value)
-
-            if plan.invalidated_at is not None:
-                raise StaleOrExpiredPlanError(
-                    plan_id,
-                    f"Plan {plan_id} was invalidated at {plan.invalidated_at.isoformat()} due to world-state changes.",
-                )
 
             if plan.expires_at is not None:
                 exp_utc = (

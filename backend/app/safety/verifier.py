@@ -350,19 +350,35 @@ class SafetyVerifier(SafetyVerifierPort):
                         f"Zone {z.zone_id} recommends unavailable route {z.recommended_route_id} (blocked segments: {rec_route.blocked_segments})"
                     )
 
-        # 3. Verify route-to-shelter consistency (no population assigned to unreachable shelter)
-        available_zone_shelter_pairs = {
-            (r.zone_id, r.destination_shelter_id)
+        # 3. Verify route-to-shelter consistency and timing evidence
+        # (no population assigned to unreachable shelter or without valid route/timing evidence)
+        available_routes_by_pair = {
+            (r.zone_id, r.destination_shelter_id): r
             for r in plan.route_assessments
             if r.is_available
         }
+        tts_by_zone = {z.zone_id: z for z in plan.zone_tts_results}
         for alloc in plan.shelter_allocations:
-            if (
-                alloc.assigned_population > 0
-                and (alloc.zone_id, alloc.shelter_id) not in available_zone_shelter_pairs
-            ):
+            if alloc.assigned_population <= 0:
+                continue
+            matched_route = available_routes_by_pair.get((alloc.zone_id, alloc.shelter_id))
+            if matched_route is None:
                 route_violations.append(
                     f"Shelter allocation {alloc.zone_id} -> {alloc.shelter_id} ({alloc.assigned_population} evacuees) has no available evacuation route."
+                )
+                continue
+            if matched_route.estimated_transit_minutes <= 0:
+                route_violations.append(
+                    f"Shelter allocation {alloc.zone_id} -> {alloc.shelter_id} lacks positive route travel time evidence ({matched_route.estimated_transit_minutes} min)."
+                )
+            zone_tts = tts_by_zone.get(alloc.zone_id)
+            if zone_tts is None:
+                route_violations.append(
+                    f"Shelter allocation {alloc.zone_id} -> {alloc.shelter_id} lacks Time-to-Safety timing evidence."
+                )
+            elif zone_tts.evacuation_status == ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED:
+                route_violations.append(
+                    f"Shelter allocation {alloc.zone_id} -> {alloc.shelter_id} ({alloc.assigned_population} evacuees) conflicts with SHELTER_IN_PLACE_REQUIRED status."
                 )
 
         if route_violations:
