@@ -46,3 +46,10 @@
   - Consolidated `SqlAlchemyPlanRepository` (`backend/app/services/plan_repository.py`), wired `create_integrated_app()` (`backend/app/main.py`) with `EngineAdapter` + `CHIEFCoordinator`, and added `/api/v1/executions/{execution_id}` + SSE `/events` (`backend/app/api/routes.py`).
   - Fixed double-scaling of `severity_multiplier` (applied once in `ENG-01`), aligned `HistoricalReplayProvider` provenance to `DataProvenance.SIMULATED` per `data/PROVENANCE.md`, added 2-pass `ENG-03` (`shelter_allocations`) verification, and strengthened `SAFE-05` route-to-shelter consistency.
   - Added 3 end-to-end real-engine integration tests in `backend/tests/integration/test_phase_a4_integrated.py`.
+
+### 2026-11-30 — Phase A5–A6 Release Candidate (`rc/v3.0-integrated`) (Developer A)
+- **Scope**:
+  - Merged `origin/dev/engines` (`46ff8ea`) and `origin/dev/product` (`0a41ffd`) onto `rc/v3.0-integrated` (from `integrate/phase-a4` `e8a1dd6`).
+  - Consolidated contract extensions (`RoadSegment.closure_time_minutes`/`is_one_way`, `EvacuationPlanResponse.execution_id`/`plan_revision`/`world_state_version`/`expires_at`/`invalidated_at`/`execution_mode`, `OfficialApprovalRequest.expected_world_state_version`/`expected_plan_revision`), re-exported JSON Schemas, and updated `frontend/src/types/contracts.ts`.
+  - Wired `segment_closure_times` + `safety_buffer_minutes` forwarding in `tool_binding.py` & `pipeline.py`, and added `GET /api/v1/auth/session` + `GET /api/v1/plans/{plan_id}/briefing` in `routes.py`.
+  - Verified full suite: `validate_foundation.py`, `engines/tests` (38 passed), `backend/tests` (57 passed), `ruff` (contracts/scripts/backend clean), and `frontend` (`typecheck`, `eslint`, `vitest` 21/21, `vite build`).

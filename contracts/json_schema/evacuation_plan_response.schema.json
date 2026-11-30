@@ -316,6 +316,32 @@
         "decision": {
           "$ref": "#/$defs/ApprovalDecision"
         },
+        "expected_plan_revision": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Plan Revision"
+        },
+        "expected_world_state_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected World State Version"
+        },
         "official_id": {
           "minLength": 3,
           "title": "Official Id",
@@ -749,10 +775,40 @@
       "title": "Evacuation Waves",
       "type": "array"
     },
+    "execution_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Execution Id"
+    },
+    "execution_mode": {
+      "default": "chief_deterministic_fallback",
+      "title": "Execution Mode",
+      "type": "string"
+    },
     "executive_briefing": {
       "minLength": 20,
       "title": "Executive Briefing",
       "type": "string"
+    },
+    "expires_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expires At"
     },
     "hazard_impacts": {
       "items": {
@@ -761,6 +817,19 @@
       "minItems": 1,
       "title": "Hazard Impacts",
       "type": "array"
+    },
+    "invalidated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Invalidated At"
     },
     "is_simulated": {
       "title": "Is Simulated",
@@ -784,6 +853,12 @@
       "minLength": 4,
       "title": "Plan Id",
       "type": "string"
+    },
+    "plan_revision": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Plan Revision",
+      "type": "integer"
     },
     "route_assessments": {
       "items": {
@@ -813,6 +888,12 @@
       "minLength": 20,
       "title": "Simulation Notice",
       "type": "string"
+    },
+    "world_state_version": {
+      "default": 1,
+      "minimum": 1,
+      "title": "World State Version",
+      "type": "integer"
     },
     "zone_tts_results": {
       "items": {

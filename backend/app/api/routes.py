@@ -155,6 +155,54 @@ async def submit_official_approval(
     return response
 
 
+@router.get("/auth/session", tags=["auth"])
+async def get_auth_session(
+    request: Request,
+    settings: Annotated[AppSettings, Depends(get_settings)],
+) -> dict[str, object]:
+    """Introspect current official authentication session without leaking secrets."""
+    from .auth import _extract_token
+
+    token = _extract_token(request)
+    if not token:
+        return {"authenticated": False, "official_id": None, "official_role": None}
+    try:
+        principal = require_authorized_official(request, settings)
+        return {
+            "authenticated": True,
+            "official_id": principal.official_id,
+            "official_name": principal.official_name,
+            "official_role": principal.official_role,
+            "can_approve": principal.can_approve,
+        }
+    except Exception:  # noqa: BLE001
+        return {"authenticated": False, "official_id": None, "official_role": None}
+
+
+@router.get("/plans/{plan_id}/briefing", tags=["plans"])
+async def get_approved_briefing(
+    plan_id: str,
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Return verified briefing artifact; publication flag is True only after human approval."""
+    plan = orchestration.get_plan(plan_id)
+    request.state.is_simulated = plan.is_simulated
+    request.state.execution_mode = orchestration.execution_mode
+    approved = plan.lifecycle_status.value == "APPROVED_FOR_PUBLICATION"
+    return {
+        "plan_id": plan.plan_id,
+        "lifecycle_status": plan.lifecycle_status.value,
+        "approved_for_publication": approved,
+        "is_simulated": plan.is_simulated,
+        "simulation_notice": plan.simulation_notice,
+        "executive_briefing": plan.executive_briefing,
+        "evacuation_waves": [w.model_dump(mode="json") for w in plan.evacuation_waves],
+    }
+
+
 @router.get("/executions/{execution_id}", tags=["executions"])
 async def get_execution_status(
     execution_id: str,

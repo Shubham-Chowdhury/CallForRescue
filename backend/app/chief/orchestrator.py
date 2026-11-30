@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tts_contracts import (
@@ -343,10 +343,24 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                 if report.passed
                 else PlanLifecycleStatus.SAFETY_CHECK_BLOCKED
             )
+            ws_version = 1
+            if self._store is not None:
+                existing_v = self._store.get_active_world_state_version(request.scenario_id)
+                if existing_v is None:
+                    ws_version = self._store.create_world_state_snapshot(
+                        request.scenario_id,
+                        {"blocked_segments": request.blocked_road_segment_ids},
+                    )
+                else:
+                    ws_version = existing_v
+
             final_plan = candidate.model_copy(
                 update={
                     "lifecycle_status": final_status,
                     "safety_verification": report,
+                    "world_state_version": ws_version,
+                    "execution_mode": d4["mode"],
+                    "expires_at": now + timedelta(minutes=30),
                     "division_assessments": [
                         d1["assessment"],
                         d2["assessment"],
@@ -360,17 +374,12 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
             self.last_execution_mode = d4["mode"]
 
             if self._store is not None:
-                ws_version = self._store.get_active_world_state_version(request.scenario_id)
-                if ws_version is None:
-                    ws_version = self._store.create_world_state_snapshot(
-                        request.scenario_id,
-                        {"blocked_segments": request.blocked_road_segment_ids},
-                    )
                 self._store.save_plan(
                     final_plan,
                     world_state_version=ws_version,
                     execution_mode=d4["mode"],
                     is_fixture_backed=False,
+                    expires_at=final_plan.expires_at,
                 )
             return report.passed
 
@@ -410,6 +419,19 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         self.last_execution_id = record.execution_id
         self._execution_records[record.execution_id] = record
         self._execution_events[record.execution_id] = record.events
+        if plan_id in self._plans_cache:
+            updated_plan = self._plans_cache[plan_id].model_copy(
+                update={"execution_id": record.execution_id}
+            )
+            self._plans_cache[plan_id] = updated_plan
+            if self._store is not None:
+                self._store.save_plan(
+                    updated_plan,
+                    world_state_version=updated_plan.world_state_version,
+                    execution_mode=self.last_execution_mode,
+                    is_fixture_backed=False,
+                    expires_at=updated_plan.expires_at,
+                )
         if self._store is not None:
             self._store.save_execution_record(record, self.last_execution_mode)
 

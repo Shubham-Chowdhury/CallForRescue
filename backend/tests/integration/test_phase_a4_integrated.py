@@ -62,7 +62,29 @@ def test_scenario_1_feasible_evacuation_with_real_engines_and_persistence(
 
     plan = EvacuationPlanResponse.model_validate(run_resp.json())
     assert plan.is_simulated is True
+    assert plan.execution_id == exec_id
+    assert plan.world_state_version >= 1
+    assert plan.expires_at is not None
+    assert plan.execution_mode == "chief_deterministic_fallback"
     assert len(plan.division_assessments) == 5
+
+    # Unauthenticated session introspection
+    anon_session = client.get("/api/v1/auth/session")
+    assert anon_session.status_code == 200
+    assert anon_session.json()["authenticated"] is False
+
+    # Authenticated session introspection
+    auth_session = client.get(
+        "/api/v1/auth/session", headers={"Authorization": "Bearer ic-live-token"}
+    )
+    assert auth_session.status_code == 200
+    assert auth_session.json()["authenticated"] is True
+    assert auth_session.json()["official_id"] == "OFF-IC-104"
+
+    # Briefing before approval must not claim approved_for_publication
+    pre_briefing = client.get(f"/api/v1/plans/{plan.plan_id}/briefing")
+    assert pre_briefing.status_code == 200
+    assert pre_briefing.json()["approved_for_publication"] is False
     assert {r.engine_id.value for r in plan.engine_receipts} == {
         "ENG-01",
         "ENG-02",

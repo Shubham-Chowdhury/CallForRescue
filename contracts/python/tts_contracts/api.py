@@ -61,12 +61,18 @@ class EvacuationPlanResponse(StrictContractModel):
 
     plan_id: str = Field(..., min_length=4)
     scenario_id: str = Field(..., min_length=3)
+    execution_id: str | None = None
     contract_version: str = CONTRACT_VERSION
     lifecycle_status: PlanLifecycleStatus
+    plan_revision: int = Field(default=1, ge=1)
+    world_state_version: int = Field(default=1, ge=1)
+    execution_mode: str = "chief_deterministic_fallback"
     data_provenance: DataProvenance
     is_simulated: bool
     simulation_notice: str = Field(..., min_length=20)
     created_at: datetime
+    expires_at: datetime | None = None
+    invalidated_at: datetime | None = None
     engine_receipts: list[EngineCalculationReceipt] = Field(..., min_length=1)
     hazard_impacts: list[HazardImpactResult] = Field(..., min_length=1)
     route_assessments: list[RouteAssessment] = Field(..., min_length=1)

@@ -371,6 +371,8 @@ class HazardEngineOutput(StrictContractModel):
 class RoutingEngineInput(StrictContractModel):
     dataset: ScenarioDataset
     blocked_segment_ids: list[str] = Field(default_factory=list)
+    segment_closure_times: dict[str, float] = Field(default_factory=dict)
+    safety_buffer_minutes: float = Field(default=10.0, ge=0.0, le=60.0)
 
 
 class RoutingEngineOutput(StrictContractModel):
@@ -431,7 +433,14 @@ def register_engine_adapter_tools(
             input_model=RoutingEngineInput,
             output_model=RoutingEngineOutput,
             handler=lambda inp: {
-                "routes": (res := adapter.run_routing_engine(inp.dataset, inp.blocked_segment_ids))[0],
+                "routes": (
+                    res := adapter.run_routing_engine(
+                        inp.dataset,
+                        inp.blocked_segment_ids,
+                        segment_closure_times=inp.segment_closure_times or None,
+                        safety_buffer_minutes=inp.safety_buffer_minutes,
+                    )
+                )[0],
                 "receipt": res[1],
             },
             requires_calculation_receipt=True,

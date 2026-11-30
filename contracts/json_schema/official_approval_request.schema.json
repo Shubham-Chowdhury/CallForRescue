@@ -23,6 +23,32 @@
     "decision": {
       "$ref": "#/$defs/ApprovalDecision"
     },
+    "expected_plan_revision": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Plan Revision"
+    },
+    "expected_world_state_version": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected World State Version"
+    },
     "official_id": {
       "minLength": 3,
       "title": "Official Id",

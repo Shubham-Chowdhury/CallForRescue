@@ -58,6 +58,8 @@ class RoadSegment(StrictContractModel):
     base_travel_minutes: float = Field(..., gt=0.0)
     capacity_vehicles_per_hour: int = Field(..., gt=0)
     status: RoadSegmentStatus = RoadSegmentStatus.OPEN
+    closure_time_minutes: float | None = Field(default=None, ge=0.0)
+    is_one_way: bool = False
 
 
 class ShelterFacility(StrictContractModel):

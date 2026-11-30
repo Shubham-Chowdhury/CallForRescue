@@ -132,10 +132,20 @@ class HumanEvacuationDivision:
                 if seg.status.value in ("CLOSED", "FLOODED")
             }
         )
+        closure_times = {
+            seg.segment_id: seg.closure_time_minutes
+            for seg in dataset.road_segments
+            if seg.closure_time_minutes is not None
+        }
         route_res = self._tools.invoke(
             AgentRoleId.SHELTER_ALLOCATOR,
             "engine.routing.compute",
-            {"dataset": dataset, "blocked_segment_ids": blocked},
+            {
+                "dataset": dataset,
+                "blocked_segment_ids": blocked,
+                "segment_closure_times": closure_times,
+                "safety_buffer_minutes": safety_buffer_minutes,
+            },
         )
         routes: list[RouteAssessment] = route_res.output.routes
         route_receipt: EngineCalculationReceipt = route_res.receipt  # type: ignore[assignment]

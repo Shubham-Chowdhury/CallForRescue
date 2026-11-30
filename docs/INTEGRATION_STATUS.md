@@ -38,7 +38,9 @@
 
 ---
 
-## 4. Phase 00 Foundation Readiness
+## 4. Phase A5–A6 Release Candidate Readiness (`rc/v3.0-integrated`)
 
-- Phase 00 deliverables (`P0-001`..`P0-007`) merged into `origin/main` (`d0ca795`).
-- `ADR-007` aligned on `dev/intelligence` for Developer A backend ownership (`backend/**` except `engine_adapters/`), 5 divisions (`Environmental Intelligence`, `Human Evacuation`, `Livestock and Resources`, `Communication and Accessibility`, `Independent Safety and Verification`), 8 agent roles, SQLite/SQLAlchemy, Gemini provider, and SSE endpoint (`/api/v1/executions/{execution_id}/events`).
+- Integrated `dev/intelligence` (`97545fc` + Phase A4 `e8a1dd6`), `dev/engines` (`46ff8ea`), and `dev/product` (`0a41ffd`).
+- Consolidated shared contract extensions (`execution_id`, `plan_revision`, `world_state_version`, `expires_at`, `invalidated_at`, `execution_mode`, `RoadSegment.closure_time_minutes`/`is_one_way`, `OfficialApprovalRequest.expected_world_state_version`/`expected_plan_revision`) across Pydantic, JSON Schemas, and TypeScript.
+- Verified: `validate_foundation.py` (33 files, 9 schemas, 8 fixtures), `engines/tests` (38 passed), `backend/tests` (57 passed), `ruff` (contracts/scripts/backend clean), and `frontend` (`typecheck`, `eslint`, `vitest` 21/21, `vite build`).
+- Remaining cross-track items: `engines/` lint/mypy cleanup (`dev/engines`), Playwright E2E package approval (`HO-PRD-002`), and final PR review into `main`.

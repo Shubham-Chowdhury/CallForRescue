@@ -59,7 +59,11 @@ class _EngineDouble(EngineAdapterPort):
         )
 
     def run_routing_engine(
-        self, dataset: ScenarioDataset, blocked_segment_ids: list[str]
+        self,
+        dataset: ScenarioDataset,
+        blocked_segment_ids: list[str],
+        segment_closure_times: dict[str, float] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[RouteAssessment], EngineCalculationReceipt]:
         run_id = "eng-02-e2e-001"
         return [

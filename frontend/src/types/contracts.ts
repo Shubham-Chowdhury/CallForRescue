@@ -193,6 +193,8 @@ export interface OfficialApprovalRequest {
   decision: ApprovalDecision;
   rationale: string;
   acknowledges_simulation_prototype: true;
+  expected_world_state_version?: number | null;
+  expected_plan_revision?: number | null;
 }
 
 export interface OfficialApprovalRecord extends OfficialApprovalRequest {
@@ -205,12 +207,18 @@ export interface OfficialApprovalRecord extends OfficialApprovalRequest {
 export interface EvacuationPlanResponse {
   plan_id: string;
   scenario_id: string;
+  execution_id?: string | null;
   contract_version: string;
   lifecycle_status: PlanLifecycleStatus;
+  plan_revision?: number;
+  world_state_version?: number;
+  execution_mode?: string;
   data_provenance: DataProvenance;
   is_simulated: boolean;
   simulation_notice: string;
   created_at: string;
+  expires_at?: string | null;
+  invalidated_at?: string | null;
   engine_receipts: EngineCalculationReceipt[];
   hazard_impacts: HazardImpactResult[];
   route_assessments: RouteAssessment[];
