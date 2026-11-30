@@ -157,7 +157,10 @@ export function OperationsOverview({
           </div>
         </div>
         {activePlan ? (
-          <LifecycleStatusBadge status={activePlan.lifecycle_status} />
+          <LifecycleStatusBadge
+            status={activePlan.lifecycle_status}
+            invalidated={Boolean(activePlan.invalidated_at)}
+          />
         ) : (
           <span className="tts-badge tts-badge--neutral">
             AWAITING SCENARIO RUN

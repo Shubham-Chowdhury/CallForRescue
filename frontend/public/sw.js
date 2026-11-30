@@ -19,7 +19,8 @@ function isAllowlistedStaticShellRequest(url, request) {
   }
   return (
     ALLOWLISTED_EXACT_SHELL_PATHS.has(url.pathname) ||
-    url.pathname.startsWith("/assets/")
+    url.pathname.startsWith("/assets/") ||
+    url.pathname.startsWith("/fonts/")
   );
 }
 
@@ -57,7 +58,8 @@ async function precacheBuildAssets(cache) {
     (assetPath) =>
       typeof assetPath === "string" &&
       (ALLOWLISTED_EXACT_SHELL_PATHS.has(assetPath) ||
-        assetPath.startsWith("/assets/"))
+        assetPath.startsWith("/assets/") ||
+        assetPath.startsWith("/fonts/"))
   );
   if (
     !essentialAssets.includes("/index.html") ||

@@ -16,9 +16,12 @@ test.describe("Time-to-Safety V3.0 E2E & Offline PWA Verification", () => {
       page.getByText("FRONTEND FIXTURE MOCK", { exact: true })
     ).toBeVisible();
 
-    // Wait for catalog load & launch Feasible Cyclone Scenario
+    // Wait for catalog load & launch Feasible Cyclone Scenario via Schedule closure drawer
+    await page.getByRole("button", { name: "Schedule closure" }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
-    await expect(page.getByText("PENDING_OFFICIAL_APPROVAL").first()).toBeVisible();
+    await expect(
+      page.getByText("PENDING OFFICIAL APPROVAL").first()
+    ).toBeVisible();
 
     // Operational Map (MapLibre GL vector canvas or SVG schematic fallback)
     await page.getByRole("button", { name: "Operational Map" }).click();
@@ -76,6 +79,7 @@ test.describe("Time-to-Safety V3.0 E2E & Offline PWA Verification", () => {
     await page
       .getByLabel(/I confirm my authoritative decision/i)
       .check();
+    await page.getByRole("button", { name: /APPROVE & PUBLISH/i }).click();
     await page.getByRole("button", { name: "Submit Official Approval" }).click();
 
     await expect(page.getByText("APPROVED FOR PUBLICATION").first()).toBeVisible();
@@ -257,8 +261,11 @@ test.describe("Time-to-Safety V3.0 E2E & Offline PWA Verification", () => {
       page.getByText("CHIEF GEMINI-ASSISTED (gemini-2.5-flash)", { exact: true })
     ).toBeVisible();
 
+    await page.getByRole("button", { name: "Schedule closure" }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
+    await page.getByRole("button", { name: "Evidence" }).click();
     await expect(page.getByText("PLAN-INT-CYCLONE-01").first()).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // Check CHIEF Console replay distinction
     await page.getByRole("button", { name: "CHIEF Console" }).click();

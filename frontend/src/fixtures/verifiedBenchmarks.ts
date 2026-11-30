@@ -1,7 +1,6 @@
-import benchmarkData from "../../../data/benchmark_results.json";
-
 export interface VerifiedBenchmarkRow {
   benchmark_id: string;
+  benchmark_scope: "STANDALONE_ENGINES_B6" | "HACKATHON_DEMO_V3";
   strategy: string;
   scenario_scope: string;
   feasible_assigned_population: number;
@@ -15,84 +14,104 @@ export interface VerifiedBenchmarkRow {
   safety_verdict: string;
 }
 
-const cyclone = benchmarkData.scenarios["coastal-cyclone-hist-01"];
-const flood = benchmarkData.scenarios["flash-flood-sim-02"];
-
 /**
- * Directly bound to Developer B's final standalone computational benchmark artifact
- * (`data/benchmark_results.json`, provenance: SIMULATED), alongside integrated
- * FastAPI `CHIEFCoordinator` + `EngineAdapter` execution measurements.
- * Unmeasured metrics (`livestock_feasible_pct`) are explicitly `null` (`N/A`).
+ * Canonical standalone benchmark results from:
+ * - `data/hackathon_demo_results.json` (`coastal-cyclone-demo-v3` before/after dynamic closure)
+ * - `data/benchmark_results.json` (`coastal-cyclone-hist-01`, `flash-flood-sim-02`)
+ * Kept strictly distinct from live integrated API metrics computed per active session run.
  */
 export const VERIFIED_SYNTHETIC_BENCHMARKS: VerifiedBenchmarkRow[] = [
   {
-    benchmark_id: "ENG-CONV-CYCLONE",
-    strategy: "[Standalone Benchmark] Conventional Static Baseline (No Closure Lookahead)",
-    scenario_scope: "coastal-cyclone-hist-01 (SEG-DIRECT-ESCAPE-4 closes T+180m)",
-    feasible_assigned_population: cyclone.conventional_baseline.feasible_assigned_population,
-    total_population: cyclone.conventional_baseline.total_population,
-    unresolved_population: cyclone.conventional_baseline.unresolved_population,
-    road_closure_violations: cyclone.conventional_baseline.road_closure_violations,
-    hazard_deadline_violations: cyclone.conventional_baseline.hazard_deadline_violations,
-    shelter_capacity_violations: cyclone.conventional_baseline.shelter_capacity_violations,
-    livestock_feasible_pct: null,
-    measured_latency_ms: `${cyclone.conventional_baseline.calculation_latency_ms} ms (engine)`,
-    safety_verdict: `UNSAFE (${cyclone.conventional_baseline.road_closure_violations.toLocaleString()} road closure violations)`,
-  },
-  {
-    benchmark_id: "ENG-TTS-CYCLONE",
-    strategy: "[Standalone Benchmark] Time-to-Safety V3.0 Engines (Time-Aware Detour)",
-    scenario_scope: "coastal-cyclone-hist-01 (SEG-DIRECT-ESCAPE-4 closes T+180m)",
-    feasible_assigned_population: cyclone.time_to_safety_v3.feasible_assigned_population,
-    total_population: cyclone.time_to_safety_v3.total_population,
-    unresolved_population: cyclone.time_to_safety_v3.unresolved_population,
-    road_closure_violations: cyclone.time_to_safety_v3.road_closure_violations,
-    hazard_deadline_violations: cyclone.time_to_safety_v3.hazard_deadline_violations,
-    shelter_capacity_violations: cyclone.time_to_safety_v3.shelter_capacity_violations,
-    livestock_feasible_pct: null,
-    measured_latency_ms: `${cyclone.time_to_safety_v3.calculation_latency_ms} ms (replan ${cyclone.time_to_safety_v3.replanning_latency_ms} ms)`,
-    safety_verdict: "ZERO VIOLATIONS (100% feasible time-aware routing)",
-  },
-  {
-    benchmark_id: "ENG-CONV-FLOOD",
-    strategy: "[Standalone Benchmark] Conventional Static Baseline (Flash Flood)",
-    scenario_scope: "flash-flood-sim-02 (disconnected population baseline)",
-    feasible_assigned_population: flood.conventional_baseline.feasible_assigned_population,
-    total_population: flood.conventional_baseline.total_population,
-    unresolved_population: flood.conventional_baseline.unresolved_population,
-    road_closure_violations: flood.conventional_baseline.road_closure_violations,
-    hazard_deadline_violations: flood.conventional_baseline.hazard_deadline_violations,
-    shelter_capacity_violations: flood.conventional_baseline.shelter_capacity_violations,
-    livestock_feasible_pct: null,
-    measured_latency_ms: `${flood.conventional_baseline.calculation_latency_ms} ms (engine)`,
-    safety_verdict: "DISCONNECTED (3,100 unresolved)",
-  },
-  {
-    benchmark_id: "ENG-TTS-FLOOD",
-    strategy: "[Standalone Benchmark] Time-to-Safety V3.0 Engines (Flash Flood)",
-    scenario_scope: "flash-flood-sim-02 (disconnected population explicit escalation)",
-    feasible_assigned_population: flood.time_to_safety_v3.feasible_assigned_population,
-    total_population: flood.time_to_safety_v3.total_population,
-    unresolved_population: flood.time_to_safety_v3.unresolved_population,
-    road_closure_violations: flood.time_to_safety_v3.road_closure_violations,
-    hazard_deadline_violations: flood.time_to_safety_v3.hazard_deadline_violations,
-    shelter_capacity_violations: flood.time_to_safety_v3.shelter_capacity_violations,
-    livestock_feasible_pct: null,
-    measured_latency_ms: `${flood.time_to_safety_v3.calculation_latency_ms} ms (replan ${flood.time_to_safety_v3.replanning_latency_ms} ms)`,
-    safety_verdict: "ZERO VIOLATIONS (3,100 explicit SHELTER_IN_PLACE)",
-  },
-  {
-    benchmark_id: "INT-TTS-CYCLONE",
-    strategy: "[Integrated App Execution] CHIEF + Engines + SQLite",
-    scenario_scope: "coastal-cyclone-hist-01 (severity=0.5, buffer=5.0m)",
-    feasible_assigned_population: 6200,
-    total_population: 10700,
-    unresolved_population: 4500,
+    benchmark_id: "DEMO-V3-BEFORE-CLOSURE",
+    benchmark_scope: "HACKATHON_DEMO_V3",
+    strategy: "Time-to-Safety V3.0 (Demo V3 Baseline Before Closure)",
+    scenario_scope: "coastal-cyclone-demo-v3 (no closures; dual shelters)",
+    feasible_assigned_population: 12500,
+    total_population: 12500,
+    unresolved_population: 0,
     road_closure_violations: 0,
     hazard_deadline_violations: 0,
     shelter_capacity_violations: 0,
     livestock_feasible_pct: null,
-    measured_latency_ms: "53.64 ms (API + SQLite)",
-    safety_verdict: "PASSED (AGT-07 SAFE-01..06)",
+    measured_latency_ms: "Deterministic baseline (eng-01..eng-04)",
+    safety_verdict: "PASSED (12,500 / 12,500 feasible; 0 violations)",
+  },
+  {
+    benchmark_id: "DEMO-V3-AFTER-CLOSURE-V3",
+    benchmark_scope: "HACKATHON_DEMO_V3",
+    strategy: "Time-to-Safety V3.0 (Demo V3 After Scheduled & Blocked Closures)",
+    scenario_scope:
+      "coastal-cyclone-demo-v3 (SEG-DIRECT-ESCAPE-4 @ T+180m, SEG-ESTUARY-BRIDGE-5 blocked)",
+    feasible_assigned_population: 10700,
+    total_population: 12500,
+    unresolved_population: 1800,
+    road_closure_violations: 0,
+    hazard_deadline_violations: 0,
+    shelter_capacity_violations: 0,
+    livestock_feasible_pct: null,
+    measured_latency_ms: "Deterministic replan (eng-03-run-62d2939d3d68)",
+    safety_verdict:
+      "PASSED (ZONE-INLAND-02 detoured +30.6m; ZONE-ESTUARY-03 1,800 SIP, TTS null / prep 55.0m)",
+  },
+  {
+    benchmark_id: "DEMO-V3-AFTER-CLOSURE-CONV",
+    benchmark_scope: "HACKATHON_DEMO_V3",
+    strategy: "Conventional Static Baseline (Demo V3 After Sudden Closure)",
+    scenario_scope:
+      "coastal-cyclone-demo-v3 (SEG-DIRECT-ESCAPE-4 @ T+180m, SEG-ESTUARY-BRIDGE-5 blocked)",
+    feasible_assigned_population: 4500,
+    total_population: 12500,
+    unresolved_population: 8000,
+    road_closure_violations: 6200,
+    hazard_deadline_violations: 0,
+    shelter_capacity_violations: 0,
+    livestock_feasible_pct: null,
+    measured_latency_ms: "0.604 ms (engine)",
+    safety_verdict: "UNSAFE (6,200 road closure violations; 8,000 unresolved)",
+  },
+  {
+    benchmark_id: "B6-CONV-CYCLONE-CLOSURE",
+    benchmark_scope: "STANDALONE_ENGINES_B6",
+    strategy: "Conventional Static Baseline (Standalone B6 Comparator)",
+    scenario_scope: "coastal-cyclone-hist-01 (SEG-DIRECT-ESCAPE-4 closes T+180m)",
+    feasible_assigned_population: 4500,
+    total_population: 10700,
+    unresolved_population: 6200,
+    road_closure_violations: 6200,
+    hazard_deadline_violations: 0,
+    shelter_capacity_violations: 0,
+    livestock_feasible_pct: null,
+    measured_latency_ms: "1.398 ms (engine)",
+    safety_verdict: "UNSAFE (6,200 road closure violations)",
+  },
+  {
+    benchmark_id: "B6-TTS-CYCLONE-CLOSURE",
+    benchmark_scope: "STANDALONE_ENGINES_B6",
+    strategy: "Time-to-Safety V3.0 Engines (Standalone Time-Aware Replanning)",
+    scenario_scope: "coastal-cyclone-hist-01 (SEG-DIRECT-ESCAPE-4 closes T+180m)",
+    feasible_assigned_population: 10700,
+    total_population: 10700,
+    unresolved_population: 0,
+    road_closure_violations: 0,
+    hazard_deadline_violations: 0,
+    shelter_capacity_violations: 0,
+    livestock_feasible_pct: null,
+    measured_latency_ms: "2.309 ms initial / 1.335 ms (engine)",
+    safety_verdict: "PASSED (100% feasible, 0 violations)",
+  },
+  {
+    benchmark_id: "B6-TTS-FLOOD-ISOLATED",
+    benchmark_scope: "STANDALONE_ENGINES_B6",
+    strategy: "Time-to-Safety V3.0 Engines (Standalone Fail-Closed Isolated Guard)",
+    scenario_scope: "flash-flood-sim-02 (isolated ZONE-SOUTH-ISLAND-B)",
+    feasible_assigned_population: 5200,
+    total_population: 8300,
+    unresolved_population: 3100,
+    road_closure_violations: 0,
+    hazard_deadline_violations: 0,
+    shelter_capacity_violations: 0,
+    livestock_feasible_pct: null,
+    measured_latency_ms: "0.67 ms initial / 0.67 ms (engine)",
+    safety_verdict: "PASSED (3,100 isolated unresolved; 0 violations)",
   },
 ];

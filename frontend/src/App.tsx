@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DataSourceMode } from "./components/SimulationDisclaimerBanner";
+import { ImpactAnalyticsView } from "./features/analytics/ImpactAnalyticsView";
 import { SafetyAndApprovalCentre } from "./features/approvals/SafetyAndApprovalCentre";
 import { ChiefConsole } from "./features/chief-console/ChiefConsole";
-import { OperationsOverview } from "./features/command-center/OperationsOverview";
-import { PlanPreviewPanel } from "./features/command-center/PlanPreviewPanel";
-import { ScenarioLauncher } from "./features/command-center/ScenarioLauncher";
+import { CommandCentreWorkspace } from "./features/command-center/CommandCentreWorkspace";
 import { EvacuationView } from "./features/evacuation/EvacuationView";
 import { EventsCommsAnalyticsView } from "./features/events/EventsCommsAnalyticsView";
 import { HouseholdPortal } from "./features/household/HouseholdPortal";
@@ -13,7 +12,11 @@ import { SheltersLivestockView } from "./features/shelters/SheltersLivestockView
 import { FieldOpsPortal } from "./features/volunteer/FieldOpsPortal";
 import { SYNTHETIC_DISTRICT_MAP_FIXTURE } from "./fixtures/districtMapFixture";
 import { getScenarioTopology } from "./fixtures/scenarioTopologies";
-import { AppShell, type WorkspaceTab } from "./layouts/AppShell";
+import {
+  AppShell,
+  type CommandSubTab,
+  type WorkspaceTab,
+} from "./layouts/AppShell";
 import {
   createOfflineStorage,
   isRecordExpired,
@@ -44,6 +47,7 @@ import type {
   BackendFieldReport,
   BackendFieldReportType,
   EvacuationPlanResponse,
+  ExecutionStatusResponse,
   HealthResponse,
   OfficialApprovalRequest,
   OperationalEventRecord,
@@ -60,25 +64,6 @@ function mapCategoryToBackendReportType(
   if (category === "SHELTER_OCCUPANCY") return "SHELTER_CHECKIN";
   return null;
 }
-
-type CommandSubTab =
-  | "overview"
-  | "map"
-  | "chief"
-  | "evacuation"
-  | "shelters"
-  | "approvals"
-  | "events";
-
-const COMMAND_SUBTABS: { id: CommandSubTab; label: string }[] = [
-  { id: "overview", label: "Operations & Launcher" },
-  { id: "map", label: "Operational Map" },
-  { id: "chief", label: "CHIEF Console" },
-  { id: "evacuation", label: "Evacuation & Receipts" },
-  { id: "shelters", label: "Shelters & Livestock" },
-  { id: "approvals", label: "Safety & Approvals" },
-  { id: "events", label: "Events, Comms & Analytics" },
-];
 
 export interface AppProps {
   initialDataSourceMode?: DataSourceMode;
@@ -154,9 +139,14 @@ export function App({
   const [blockedSegments, setBlockedSegments] = useState<string[]>([
     "SEG-BRIDGE-SOUTH",
   ]);
+  const [segmentClosureTimes, setSegmentClosureTimes] = useState<
+    Record<string, number>
+  >({});
   const [activePlan, setActivePlan] = useState<EvacuationPlanResponse | null>(
     initialPlan
   );
+  const [previousPlan, setPreviousPlan] =
+    useState<EvacuationPlanResponse | null>(null);
   const [activePlanDigest, setActivePlanDigest] = useState<string | null>(null);
   const [activeWorldStateVersion, setActiveWorldStateVersion] = useState<
     string | null
@@ -219,6 +209,8 @@ export function App({
   const [lastScenarioLatencyMs, setLastScenarioLatencyMs] = useState<
     number | null
   >(null);
+  const [executionStatus, setExecutionStatus] =
+    useState<ExecutionStatusResponse | null>(null);
   const isSyncInFlightRef = useRef<boolean>(false);
 
   const defaultMockClient = useMemo(
@@ -282,8 +274,21 @@ export function App({
       !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)
     ) {
       setStreamIntegrity("IDLE");
+      setExecutionStatus(null);
       return;
     }
+
+    let cancelled = false;
+    void defaultLiveClient
+      .getExecutionStatus(activeExecutionId)
+      .then((statusResp) => {
+        if (!cancelled) {
+          setExecutionStatus(statusResp);
+        }
+      })
+      .catch(() => {
+        // Leave executionStatus optional if server hasn't retained in-memory execution record after restart.
+      });
 
     const eventsUrl = defaultLiveClient.getExecutionEventsUrl(activeExecutionId);
     const subscriber = new ChiefSseSubscriber(eventsUrl, activeExecutionId, {
@@ -327,6 +332,7 @@ export function App({
 
     subscriber.connect();
     return () => {
+      cancelled = true;
       subscriber.disconnect();
     };
   }, [
@@ -763,8 +769,35 @@ export function App({
     );
   };
 
+  const handleChangeSegmentClosureTime = (
+    segmentId: string,
+    closureMinutes: number | null
+  ) => {
+    setSegmentClosureTimes((prev) => {
+      const next = { ...prev };
+      if (
+        closureMinutes === null ||
+        !Number.isFinite(closureMinutes) ||
+        closureMinutes < 0
+      ) {
+        delete next[segmentId];
+      } else {
+        next[segmentId] = closureMinutes;
+      }
+      return next;
+    });
+  };
+
   const handleLaunchScenario = async (request: ScenarioRunRequest) => {
     const launchGeneration = ++planGenerationRef.current;
+    const baselineForCompare =
+      activePlan &&
+      activePlan.scenario_id === request.scenario_id &&
+      !activePlan.invalidated_at
+        ? activePlan
+        : previousPlan && previousPlan.scenario_id === request.scenario_id
+          ? previousPlan
+          : null;
     setIsRunningScenario(true);
     setError(null);
     setApprovalError(null);
@@ -774,6 +807,11 @@ export function App({
     try {
       const plan = await activeClient.runScenario(request);
       if (planGenerationRef.current !== launchGeneration) return;
+      setPreviousPlan(
+        baselineForCompare && baselineForCompare.plan_id !== plan.plan_id
+          ? baselineForCompare
+          : null
+      );
       setActivePlan(plan);
       syncMetadataForPlan(plan.plan_id);
       if (
@@ -1102,10 +1140,15 @@ export function App({
     }
   };
 
+  const isFullBleedCommandView =
+    activeTab === "command" && commandSubTab === "overview";
+
   return (
     <AppShell
       activeTab={activeTab}
       onSelectTab={setActiveTab}
+      commandSubTab={commandSubTab}
+      onSelectCommandSubTab={setCommandSubTab}
       dataSourceMode={dataSourceMode}
       backendExecutionMode={backendExecutionMode}
       onChangeDataSourceMode={(mode) => {
@@ -1129,11 +1172,20 @@ export function App({
         setOfficialAuthSession(null);
         setVerifyFieldReportError(null);
         setLastScenarioLatencyMs(null);
+        setExecutionStatus(null);
         setApprovedBriefings([]);
         setBlockedSegments(mode === "mock" ? ["SEG-BRIDGE-SOUTH"] : []);
+        setSegmentClosureTimes({});
+        setPreviousPlan(null);
         setApprovalError(null);
       }}
       health={health}
+      scenarios={scenarios}
+      selectedScenarioId={selectedScenarioId}
+      onSelectScenarioId={setSelectedScenarioId}
+      activePlan={activePlan}
+      isOnline={isOnline}
+      fullBleedMain={isFullBleedCommandView}
       activeProvenance={activePlan?.data_provenance}
       isSimulated={activePlan?.is_simulated ?? true}
       simulationNotice={
@@ -1141,84 +1193,70 @@ export function App({
       }
     >
       {activeTab === "command" ? (
+        commandSubTab === "overview" ? (
+          <CommandCentreWorkspace
+            scenarios={scenarios}
+            providerFilter={providerFilter}
+            onChangeProviderFilter={setProviderFilter}
+            selectedScenarioId={selectedScenarioId}
+            onSelectScenarioId={setSelectedScenarioId}
+            requestedBy={requestedBy}
+            onChangeRequestedBy={setRequestedBy}
+            severityMultiplier={severityMultiplier}
+            onChangeSeverityMultiplier={setSeverityMultiplier}
+            safetyBufferMinutes={safetyBufferMinutes}
+            onChangeSafetyBufferMinutes={setSafetyBufferMinutes}
+            blockedSegments={blockedSegments}
+            onToggleBlockedSegment={handleToggleBlockedSegment}
+            segmentClosureTimes={segmentClosureTimes}
+            onChangeSegmentClosureTime={handleChangeSegmentClosureTime}
+            onApplyDemoPreset={(preset) => {
+              setSelectedScenarioId(preset.scenarioId);
+              setSeverityMultiplier(preset.severityMultiplier);
+              if (preset.safetyBufferMinutes !== undefined) {
+                setSafetyBufferMinutes(preset.safetyBufferMinutes);
+              }
+              setBlockedSegments(preset.blockedSegments);
+              setSegmentClosureTimes(preset.segmentClosureTimes ?? {});
+            }}
+            isLoadingCatalog={isLoadingCatalog}
+            isRunningScenario={isRunningScenario}
+            error={error}
+            onReloadCatalog={() => {
+              void loadCatalogAndHealth();
+            }}
+            onLaunchScenario={(req) => {
+              void handleLaunchScenario(req);
+            }}
+            activePlan={activePlan}
+            previousPlan={previousPlan}
+            executionStatus={executionStatus}
+            operationalEvents={operationalEvents}
+            activeExecutionId={activeExecutionId}
+            dataset={activeDataset}
+            isMockMode={isMockMode}
+            isOnline={isOnline}
+            offlineShellStatus={offlineShellStatus}
+            hasValidCachedPlan={
+              cachedPlan !== null &&
+              !invalidatedPlanIds.includes(cachedPlan.plan_id) &&
+              !isRecordExpired(cachedPlan.expires_at, now)
+            }
+            onEnqueueReport={(rep) => {
+              void handleEnqueueReport(rep);
+            }}
+          />
+        ) : (
         <div className="tts-stack">
-          <nav
-            className="tts-chip-group"
-            aria-label="District Command Centre sections"
-          >
-            {COMMAND_SUBTABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className="tts-nav-tab"
-                style={{
-                  color:
-                    commandSubTab === tab.id
-                      ? "#ffffff"
-                      : "var(--tts-text-primary)",
-                  background:
-                    commandSubTab === tab.id ? "var(--tts-info)" : "#ffffff",
-                  borderColor: "var(--tts-border-strong)",
-                }}
-                aria-selected={commandSubTab === tab.id}
-                onClick={() => setCommandSubTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
-
-          {commandSubTab === "overview" ? (
-            <div className="tts-stack">
-              <OperationsOverview
-                activePlan={activePlan}
-                scenarios={scenarios}
-                dataset={activeDataset}
-                operationalEvents={operationalEvents}
-                isMockMode={isMockMode}
-              />
-              <div className="tts-grid-2col">
-                <ScenarioLauncher
-                  scenarios={scenarios}
-                  providerFilter={providerFilter}
-                  onChangeProviderFilter={setProviderFilter}
-                  selectedScenarioId={selectedScenarioId}
-                  onSelectScenarioId={setSelectedScenarioId}
-                  requestedBy={requestedBy}
-                  onChangeRequestedBy={setRequestedBy}
-                  severityMultiplier={severityMultiplier}
-                  onChangeSeverityMultiplier={setSeverityMultiplier}
-                  safetyBufferMinutes={safetyBufferMinutes}
-                  onChangeSafetyBufferMinutes={setSafetyBufferMinutes}
-                  blockedSegments={blockedSegments}
-                  onToggleBlockedSegment={handleToggleBlockedSegment}
-                  onApplyDemoPreset={(preset) => {
-                    setSelectedScenarioId(preset.scenarioId);
-                    setSeverityMultiplier(preset.severityMultiplier);
-                    if (preset.safetyBufferMinutes !== undefined) {
-                      setSafetyBufferMinutes(preset.safetyBufferMinutes);
-                    }
-                    setBlockedSegments(preset.blockedSegments);
-                  }}
-                  isLoadingCatalog={isLoadingCatalog}
-                  isRunningScenario={isRunningScenario}
-                  error={error}
-                  onReloadCatalog={() => {
-                    void loadCatalogAndHealth();
-                  }}
-                  onLaunchScenario={(req) => {
-                    void handleLaunchScenario(req);
-                  }}
-                />
-                <PlanPreviewPanel plan={activePlan} />
-              </div>
-            </div>
-          ) : null}
 
           {commandSubTab === "map" ? (
             <OperationalMap
               dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
               activePlan={activePlan}
+              scheduledClosures={segmentClosureTimes}
+              scenarios={scenarios}
+              selectedScenarioId={selectedScenarioId}
+              onSelectScenarioId={setSelectedScenarioId}
               isMockMode={isMockMode}
             />
           ) : null}
@@ -1228,6 +1266,7 @@ export function App({
               activePlan={activePlan}
               liveEvents={liveEvents}
               operationalEvents={operationalEvents}
+              executionStatus={executionStatus}
               activeExecutionId={activeExecutionId}
               streamIntegrity={streamIntegrity}
               isMockMode={isMockMode}
@@ -1238,8 +1277,31 @@ export function App({
             <EvacuationView
               dataset={activeDataset}
               activePlan={activePlan}
+              previousPlan={previousPlan}
               isPlanExpired={isPlanExpired}
               isMockMode={isMockMode}
+              scheduledClosures={segmentClosureTimes}
+              isRunningScenario={isRunningScenario}
+              onRecalculatePlan={() => {
+                void handleLaunchScenario({
+                  scenario_id: activePlan?.scenario_id ?? selectedScenarioId,
+                  provider_type:
+                    scenarios.find(
+                      (s) =>
+                        s.scenario_id ===
+                        (activePlan?.scenario_id ?? selectedScenarioId)
+                    )?.provider_type ??
+                    (isMockMode ? "synthetic_simulation" : "historical_replay"),
+                  requested_by: "ui-evacuation-recalculate",
+                  severity_multiplier: severityMultiplier,
+                  blocked_road_segment_ids: blockedSegments,
+                  segment_closure_times:
+                    Object.keys(segmentClosureTimes).length > 0
+                      ? segmentClosureTimes
+                      : undefined,
+                  safety_buffer_minutes: safetyBufferMinutes,
+                });
+              }}
             />
           ) : null}
 
@@ -1248,6 +1310,27 @@ export function App({
               dataset={activeDataset}
               activePlan={activePlan}
               isMockMode={isMockMode}
+              isRunningScenario={isRunningScenario}
+              onRecalculatePlan={() => {
+                void handleLaunchScenario({
+                  scenario_id: activePlan?.scenario_id ?? selectedScenarioId,
+                  provider_type:
+                    scenarios.find(
+                      (s) =>
+                        s.scenario_id ===
+                        (activePlan?.scenario_id ?? selectedScenarioId)
+                    )?.provider_type ??
+                    (isMockMode ? "synthetic_simulation" : "historical_replay"),
+                  requested_by: "ui-shelters-recalculate",
+                  severity_multiplier: severityMultiplier,
+                  blocked_road_segment_ids: blockedSegments,
+                  segment_closure_times:
+                    Object.keys(segmentClosureTimes).length > 0
+                      ? segmentClosureTimes
+                      : undefined,
+                  safety_buffer_minutes: safetyBufferMinutes,
+                });
+              }}
             />
           ) : null}
 
@@ -1266,6 +1349,12 @@ export function App({
               isPlanExpired={isPlanExpired}
               isSubmitting={isSubmittingApproval}
               error={approvalError}
+              officialAuthSession={officialAuthSession}
+              onAuthenticateOfficial={handleAuthenticateOfficial}
+              operationalEvents={operationalEvents}
+              approvedCommunicationsCount={approvedBriefings.length}
+              onReviewFullPlan={() => setCommandSubTab("evacuation")}
+              onViewApprovedBriefing={() => setCommandSubTab("events")}
               onAdvanceWorldState={handleAdvanceWorldState}
               onSubmitApproval={(planId, payload, token, digest) => {
                 void handleSubmitApproval(planId, payload, token, digest);
@@ -1287,7 +1376,16 @@ export function App({
               isMockMode={isMockMode}
             />
           ) : null}
+
+          {commandSubTab === "analytics" ? (
+            <ImpactAnalyticsView
+              activePlan={activePlan}
+              selectedScenarioId={selectedScenarioId}
+              lastScenarioLatencyMs={lastScenarioLatencyMs}
+            />
+          ) : null}
         </div>
+        )
       ) : null}
 
       {activeTab === "household" ? (
@@ -1299,6 +1397,7 @@ export function App({
           cachedPlan={cachedPlan}
           villagePacks={villagePacks}
           approvedCommunications={approvedBriefings}
+          queuedReports={queuedReports}
           invalidatedPlanIds={invalidatedPlanIds}
           latestWorldStateVersion={activeWorldStateVersion}
           offlineShellStatus={offlineShellStatus}

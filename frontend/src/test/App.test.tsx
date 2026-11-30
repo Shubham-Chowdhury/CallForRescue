@@ -8,8 +8,8 @@ import { FieldOpsPortal } from "../features/volunteer/FieldOpsPortal";
 import { SYNTHETIC_DISTRICT_MAP_FIXTURE } from "../fixtures/districtMapFixture";
 import type { EvacuationPlanResponse } from "../types/contracts";
 
-describe("PRD-103 & Shell Guardrails", () => {
-  it("renders persistent simulation disclaimer, workspace tabs, and 3 demo presets", () => {
+describe("PRD-103 & UI-00/UI-01 Shell Guardrails", () => {
+  it("renders persistent simulation disclaimer, Swiss editorial rail, and UI-01 command controls", () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain("PROTOTYPE DECISION-SUPPORT:");
     expect(html).toContain("SIMULATED / REPLAY DATA");
@@ -17,29 +17,29 @@ describe("PRD-103 & Shell Guardrails", () => {
     expect(html).toContain("District Command Centre");
     expect(html).toContain("Household Portal");
     expect(html).toContain("Field Operations");
-    expect(html).toContain("1. Feasible Evacuation");
-    expect(html).toContain("2. Tight-Margin Closure");
-    expect(html).toContain("3. Safety Gate Rejected");
+    expect(html).toContain("Schedule closure");
+    expect(html).toContain("Report blocked road");
+    expect(html).toContain("Recalculate");
+    expect(html).toContain("Evidence");
+    expect(html).toContain("EXECUTION GRAPH");
   });
 
-  it("renders verified plan preview with calculation_ref lineage and AGT-07 status", () => {
+  it("renders verified plan editorial metrics and CHIEF execution graph evidence", () => {
     const plan = verifiedPlanFixture as EvacuationPlanResponse;
     const html = renderToStaticMarkup(<App initialPlan={plan} />);
-    expect(html).toContain(plan.plan_id);
     expect(html).toContain("PENDING OFFICIAL APPROVAL");
-    expect(html).toContain("eng-03-run-20261130-001");
-    expect(html).toContain("SAFE MARGIN");
-    expect(html).toContain("TIGHT MARGIN");
-    expect(html).toContain("override_permitted: false");
+    expect(html).toContain("POPULATION AT RISK");
+    expect(html).toContain("FEASIBLE ASSIGNMENTS");
+    expect(html).toContain("UNRESOLVED");
+    expect(html).toContain("PASSED");
+    expect(html).toContain("SAFETY VERIFY");
   });
 
-  it("renders safety-blocked plan details and blocking reasons explicitly", () => {
+  it("renders safety-blocked plan editorial verdict explicitly", () => {
     const blocked = blockedPlanFixture as EvacuationPlanResponse;
     const html = renderToStaticMarkup(<App initialPlan={blocked} />);
     expect(html).toContain("SAFETY CHECK BLOCKED");
-    expect(html).toContain("AGT-07 Independent Safety Gate: BLOCKED");
-    expect(html).toContain("SAFE-04");
-    expect(html).toContain("SAFE-05");
+    expect(html).toContain("BLOCKED");
   });
 
   it("renders Household and Field Operations portals with unapproved and offline guardrails", () => {

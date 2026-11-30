@@ -2,6 +2,7 @@ import type {
   ApprovedBriefingResponse,
   AuthSessionResponse,
   EvacuationPlanResponse,
+  ExecutionStatusResponse,
   FieldReportListResponse,
   FieldReportSubmissionRequest,
   FieldReportSubmissionResponse,
@@ -88,4 +89,8 @@ export interface TimeToSafetyApiClient {
     payload: Record<string, unknown>,
     options: { officialToken: string; signal?: AbortSignal }
   ): Promise<WorldStateAdvanceResponse>;
+  getExecutionStatus?(
+    executionId: string,
+    signal?: AbortSignal
+  ): Promise<ExecutionStatusResponse>;
 }

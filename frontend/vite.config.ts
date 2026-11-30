@@ -5,7 +5,16 @@ function ttsPrecacheManifestPlugin(): Plugin {
   return {
     name: "tts-precache-manifest",
     generateBundle(_options, bundle) {
-      const assets = new Set<string>(["/", "/index.html", "/manifest.webmanifest"]);
+      const assets = new Set<string>([
+        "/",
+        "/index.html",
+        "/manifest.webmanifest",
+        "/fonts/space-grotesk-latin.woff2",
+        "/fonts/geist-latin.woff2",
+        "/fonts/ibm-plex-mono-400.woff2",
+        "/fonts/ibm-plex-mono-500.woff2",
+        "/fonts/ibm-plex-mono-600.woff2",
+      ]);
       for (const fileName of Object.keys(bundle)) {
         if (!fileName.endsWith(".map")) {
           assets.add(`/${fileName}`);

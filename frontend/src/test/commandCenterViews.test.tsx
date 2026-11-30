@@ -2,9 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import blockedPlanFixture from "../../../fixtures/api/safety_blocked_plan_response.sample.json";
 import verifiedPlanFixture from "../../../fixtures/api/evacuation_plan_response.sample.json";
+import { ImpactAnalyticsView } from "../features/analytics/ImpactAnalyticsView";
 import { SafetyAndApprovalCentre } from "../features/approvals/SafetyAndApprovalCentre";
 import { ChiefConsole } from "../features/chief-console/ChiefConsole";
 import { OperationsOverview } from "../features/command-center/OperationsOverview";
+import { PlanPreviewPanel } from "../features/command-center/PlanPreviewPanel";
 import { EvacuationView } from "../features/evacuation/EvacuationView";
 import { EventsCommsAnalyticsView } from "../features/events/EventsCommsAnalyticsView";
 import { OperationalMap } from "../features/operations-map/OperationalMap";
@@ -25,10 +27,11 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         isMockMode={true}
       />
     );
-    expect(mockMapHtml).toContain("SYNTHETIC GEOJSON SCHEMATIC");
-    expect(mockMapHtml).toContain("Map Layers (12)");
-    expect(mockMapHtml).toContain("Critical Infrastructure");
-    expect(mockMapHtml).toContain("Fallback Routes");
+    expect(mockMapHtml).toContain("Fixture Simulation · Mock");
+    expect(mockMapHtml).toContain("Population zones");
+    expect(mockMapHtml).toContain("Evacuation routes");
+    expect(mockMapHtml).toContain("Explore the map");
+    expect(mockMapHtml).toContain("Network Summary");
 
     const liveMapHtml = renderToStaticMarkup(
       <OperationalMap
@@ -101,6 +104,7 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         activePlan={verified}
         isPlanExpired={false}
         isMockMode={false}
+        initialView="schedule"
       />
     );
     expect(evacLive).toContain("Household-level registry unavailable in integrated backend");
@@ -274,6 +278,24 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         activePlan={infeasiblePlan}
         activeExecutionId="EXEC-REAL-01"
         liveEvents={[]}
+        executionStatus={{
+          execution_id: "EXEC-REAL-01",
+          state: "COMPLETED",
+          execution_mode: "chief_llm:gemini:gemini-2.5-flash",
+          event_count: 8,
+          started_at: "2026-11-30T07:00:00Z",
+          completed_at: "2026-11-30T07:01:00Z",
+          chief_reasoning: {
+            plan_mode: "llm_bounded_plan",
+            provider_identity: "gemini:gemini-2.5-flash",
+            accepted: true,
+            fallback_reason: null,
+            risk_assessment: "High coastal storm surge risk.",
+            prioritized_divisions: ["DIV-01", "DIV-02", "DIV-04", "DIV-05"],
+            selected_tools: ["engine.hazard.evaluate", "engine.routing.compute"],
+            rationale: "Prioritize inland corridors before safety gate.",
+          },
+        }}
         operationalEvents={[
           {
             seq: 1,
@@ -299,8 +321,9 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     );
     expect(chiefHtml).toContain("UNAVAILABLE (DEFERRED)");
     expect(chiefHtml).toContain("SKIPPED / NOT INVOKED");
-    expect(chiefHtml).toContain("deterministic_fallback");
-    expect(chiefHtml).toContain("GEMINI_API_KEY not configured");
+    expect(chiefHtml).toContain("llm_bounded_plan");
+    expect(chiefHtml).toContain("High coastal storm surge risk.");
+    expect(chiefHtml).toContain("Prioritize inland corridors before safety gate.");
   });
 
   it("enforces C11 assistance redaction and C12/C16 operational replay & benchmark honesty", () => {
@@ -362,7 +385,7 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     const eventsHtml = renderToStaticMarkup(
       <EventsCommsAnalyticsView
         dataset={null}
-        activePlan={verified}
+        activePlan={{ ...verified, lifecycle_status: "APPROVED_FOR_PUBLICATION" }}
         approvedCommunications={[
           {
             artifact_id: `COMMS-${verified.plan_id}-EN`,
@@ -404,5 +427,88 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     expect(eventsHtml).toContain("245 ms");
     expect(eventsHtml).toContain("Standalone Planning Strategy (B6)");
     expect(eventsHtml).toContain("ms (engine)");
+    expect(eventsHtml).toContain("coastal-cyclone-demo-v3");
+    expect(eventsHtml).toContain("0.604 ms (engine)");
+
+    const invalidatedPlan: EvacuationPlanResponse = {
+      ...verified,
+      lifecycle_status: "APPROVED_FOR_PUBLICATION",
+      invalidated_at: "2026-11-30T08:00:00Z",
+    };
+    const withdrawnPreviewHtml = renderToStaticMarkup(
+      <PlanPreviewPanel plan={invalidatedPlan} />
+    );
+    expect(withdrawnPreviewHtml).toContain("WITHDRAWN");
+    expect(withdrawnPreviewHtml).not.toContain(verified.executive_briefing);
+
+    const withdrawnApprovalHtml = renderToStaticMarkup(
+      <SafetyAndApprovalCentre
+        activePlan={invalidatedPlan}
+        planDigest="d1"
+        worldStateVersion="2"
+        planExpiresAt="2099-11-30T09:00:00Z"
+        isMockMode={false}
+        isInvalidated={true}
+        isPlanExpired={false}
+        isSubmitting={false}
+        error={null}
+        onSubmitApproval={() => {}}
+      />
+    );
+    expect(withdrawnApprovalHtml).toContain("WITHDRAWN");
+    expect(withdrawnApprovalHtml).not.toContain(verified.executive_briefing);
+
+    // Verify safety-blocked and expired states disable approval cleanly
+    const blockedApprovalHtml = renderToStaticMarkup(
+      <SafetyAndApprovalCentre
+        activePlan={blocked}
+        planDigest="d-blocked"
+        worldStateVersion="1"
+        planExpiresAt="2099-11-30T09:00:00Z"
+        isMockMode={false}
+        isPlanExpired={false}
+        isSubmitting={false}
+        error={null}
+        onSubmitApproval={() => {}}
+      />
+    );
+    expect(blockedApprovalHtml).toContain("Approval Disabled (Safety Gate Blocked)");
+    expect(blockedApprovalHtml).toContain("FAILED");
+
+    const expiredApprovalHtml = renderToStaticMarkup(
+      <SafetyAndApprovalCentre
+        activePlan={verified}
+        planDigest="d-expired"
+        worldStateVersion="1"
+        planExpiresAt="2020-01-01T00:00:00Z"
+        isMockMode={false}
+        isPlanExpired={true}
+        isSubmitting={false}
+        error={null}
+        onSubmitApproval={() => {}}
+      />
+    );
+    expect(expiredApprovalHtml).toContain("Approval Disabled (Plan Expired / Stale)");
+    expect(expiredApprovalHtml).toContain("EXPIRED");
+
+    // Verify Page 08 Impact Analytics dynamically loads Demo V3 benchmark and shows BENCHMARK NOT AVAILABLE for custom scenarios
+    const demoAnalyticsHtml = renderToStaticMarkup(
+      <ImpactAnalyticsView
+        activePlan={{ ...verified, scenario_id: "coastal-cyclone-demo-v3" }}
+        selectedScenarioId="coastal-cyclone-demo-v3"
+      />
+    );
+    expect(demoAnalyticsHtml).toContain("36.0%");
+    expect(demoAnalyticsHtml).toContain("85.6%");
+    expect(demoAnalyticsHtml).toContain("+6,200");
+    expect(demoAnalyticsHtml).toContain("+49.6");
+
+    const customAnalyticsHtml = renderToStaticMarkup(
+      <ImpactAnalyticsView
+        activePlan={{ ...verified, scenario_id: "custom-unbenchmarked-99" }}
+        selectedScenarioId="custom-unbenchmarked-99"
+      />
+    );
+    expect(customAnalyticsHtml).toContain("BENCHMARK NOT AVAILABLE");
   });
 });

@@ -249,6 +249,29 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
           { status: 200, headers: { "Content-Type": "application/json" } }
         );
       }
+      if (target.endsWith("/executions/EXEC-99")) {
+        return new Response(
+          JSON.stringify({
+            execution_id: "EXEC-99",
+            state: "COMPLETED",
+            execution_mode: "chief_llm:gemini:gemini-2.5-flash",
+            event_count: 8,
+            started_at: "2026-11-30T08:00:00Z",
+            completed_at: "2026-11-30T08:01:00Z",
+            chief_reasoning: {
+              plan_mode: "llm_bounded_plan",
+              provider_identity: "gemini:gemini-2.5-flash",
+              accepted: true,
+              fallback_reason: null,
+              risk_assessment: "High risk.",
+              prioritized_divisions: ["DIV-01", "DIV-02"],
+              selected_tools: ["engine.hazard.evaluate"],
+              rationale: "Prioritize routing.",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
       return new Response(
         JSON.stringify({
           scenario_id: "coastal-cyclone-hist-01",
@@ -263,6 +286,10 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
       baseUrl: "http://127.0.0.1:8000/api/v1",
       fetchImpl: fetchMock,
     });
+
+    const execStatus = await client.getExecutionStatus("EXEC-99");
+    expect(execStatus.chief_reasoning?.accepted).toBe(true);
+    expect(execStatus.chief_reasoning?.rationale).toBe("Prioritize routing.");
 
     const submitted = await client.submitFieldReport({
       scenario_id: "coastal-cyclone-hist-01",

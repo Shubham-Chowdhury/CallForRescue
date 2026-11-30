@@ -215,7 +215,8 @@ export async function verifyOfflineShellReadiness(): Promise<OfflineShellReadine
                 typeof item === "string" &&
                 (item === "/index.html" ||
                   item === "/manifest.webmanifest" ||
-                  item.startsWith("/assets/"))
+                  item.startsWith("/assets/") ||
+                  item.startsWith("/fonts/"))
               ) {
                 requiredAssets.add(item);
               }

@@ -179,7 +179,10 @@ export class FixtureMockApiClient implements TimeToSafetyApiClient {
     }
 
     const severity = payload.severity_multiplier ?? 1.0;
-    const blockedSegs = payload.blocked_road_segment_ids ?? [];
+    const blockedSegs = [
+      ...(payload.blocked_road_segment_ids ?? []),
+      ...Object.keys(payload.segment_closure_times ?? {}),
+    ];
     const shouldBlock =
       severity >= 1.5 ||
       blockedSegs.some((segmentId) => CRITICAL_BLOCK_SEGMENTS.has(segmentId));

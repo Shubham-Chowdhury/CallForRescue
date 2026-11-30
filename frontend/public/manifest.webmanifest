@@ -4,7 +4,7 @@
   "description": "Prototype disaster evacuation decision-support and offline household/field guidance PWA.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#111211",
+  "theme_color": "#111211",
   "icons": []
 }
