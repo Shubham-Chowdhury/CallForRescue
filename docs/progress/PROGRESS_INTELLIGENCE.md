@@ -3,12 +3,7 @@
 **Track Owner**: Intelligence Developer (GitHub handle pending assignment; see `.github/CODEOWNERS`)  
 **Assigned Branch**: `dev/intelligence`  
 **Authorized Directories**:
-- `backend/app/chief/**`
-- `backend/app/divisions/**`
-- `backend/app/agents/**`
-- `backend/app/providers/**`
-- `backend/app/safety/**`
-- `backend/tests/intelligence/**`
+- `backend/**` (except `backend/app/engine_adapters/**`)
 - `docs/progress/PROGRESS_INTELLIGENCE.md`
 - `docs/handoffs/HANDOFF_INTELLIGENCE.md`
 - `docs/ai_logs/AI_LOG_INTELLIGENCE.md`
@@ -17,8 +12,9 @@
 
 ## Current Status Summary
 
-- **Phase 00**: Interface stubs (`chief`, `divisions`, `agents`, `providers`, `safety`) initialized on `chore/phase-00-foundation`.
-- **Active Phase**: Ready to begin **Phase 01** (`INT-101`, `INT-102`, `INT-103`) immediately after Phase 00 PR merges to `main`.
+- **Phase 00**: Merged into `origin/main` (`d0ca795`).
+- **ADR-007 Alignment**: `dev/intelligence` branched from `origin/main`; updated ownership (`backend/**` except `engine_adapters/`), 5 divisions, 8 agent roles, `sqlalchemy` + `google-genai` dependencies, and SSE contract.
+- **Active Phase**: Ready to begin **Phase 01** (`INT-101`..`INT-105`).
 
 ---
 
@@ -26,11 +22,13 @@
 
 | Task ID | Title | Status | Last Test Run | Notes |
 |---|---|---|---|---|
-| `INT-101` | Implement `PredictionProvider` registry (`HistoricalReplayProvider`, `SyntheticScenarioProvider`) | `TODO` | — | Depends on Phase 00 merged |
-| `INT-102` | Implement Independent Safety Verification Gate (`backend/app/safety/`) & `AGT-07` | `TODO` | — | Must enforce `SAFE-01`..`SAFE-06` non-overridably |
-| `INT-103` | Implement deterministic tool-binding framework for `AGT-01`..`AGT-06`, `AGT-08` | `TODO` | — | Requires `calculation_ref` enforcement |
-| `INT-201` | Implement Five Intelligence Divisions (`DIV-01`..`DIV-05`) | `TODO` | — | Consumes `EngineAdapterPort` (`ENG-105`) |
-| `INT-202` | Implement `CHIEFCoordinator` (`AGT-01`) & `AGT-08` briefing liaison | `TODO` | — | Connects all divisions to `SafetyVerifierPort` |
+| `INT-101` | Implement SQLite/SQLAlchemy persistence, world-state snapshots & core registries | `TODO` | — | Phase 01 |
+| `INT-102` | Implement Independent Safety Verification Gate (`backend/app/safety/`) & `AGT-07` (`safety_critic`) | `TODO` | — | Non-overridable `SAFE-01`..`SAFE-06` |
+| `INT-103` | Implement deterministic Coordinator (`AGT-02`) execution engine, state machine & audit log | `TODO` | — | Independent mandatory safety tasks |
+| `INT-104` | Implement pluggable `PredictionProvider` registry & Gemini LLM provider adapter | `TODO` | — | Interchangeable LLM interface |
+| `INT-105` | Implement FastAPI routes & SSE `/api/v1/executions/{id}/events` | `TODO` | — | Aligned with `API_CONTRACTS.md` |
+| `INT-201` | Implement 5 Divisions (`DIV-01`..`DIV-05`) & specialized agents (`AGT-03`..`AGT-06`, `AGT-08`) | `TODO` | — | Consumes `EngineAdapterPort` (`ENG-105`) |
+| `INT-202` | Implement `CHIEF` (`AGT-01`) hierarchical supervisor & bounded re-planning | `TODO` | — | Connects divisions to `SafetyVerifierPort` |
 | `INT-401` | Adversarial safety & anti-hallucination verification suite | `TODO` | — | Phase 04 hardening |
 
 ---

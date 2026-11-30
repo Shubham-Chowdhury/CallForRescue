@@ -7,14 +7,14 @@ from typing import Protocol, runtime_checkable
 from tts_contracts import AgentExecutionTraceEntry, AgentRoleId
 
 EIGHT_AGENT_ROLES: dict[AgentRoleId, str] = {
-    AgentRoleId.CHIEF_COORDINATOR: "chief_coordinator",
-    AgentRoleId.HAZARD_ANALYST: "hazard_analyst",
-    AgentRoleId.EXPOSURE_ASSESSOR: "exposure_assessor",
-    AgentRoleId.ROUTE_STRATEGIST: "route_strategist",
-    AgentRoleId.SHELTER_ALLOCATOR: "shelter_allocator",
-    AgentRoleId.OPERATIONS_PLANNER: "operations_planner",
-    AgentRoleId.SAFETY_VERIFIER: "safety_verifier",
-    AgentRoleId.PUBLIC_BRIEFING_LIAISON: "public_briefing_liaison",
+    AgentRoleId.CHIEF_COORDINATOR: "chief",
+    AgentRoleId.HAZARD_ANALYST: "coordinator",
+    AgentRoleId.EXPOSURE_ASSESSOR: "sensing_agent",
+    AgentRoleId.ROUTE_STRATEGIST: "forecast_agent",
+    AgentRoleId.SHELTER_ALLOCATOR: "evacuation_planner",
+    AgentRoleId.OPERATIONS_PLANNER: "livestock_agent",
+    AgentRoleId.SAFETY_VERIFIER: "safety_critic",
+    AgentRoleId.PUBLIC_BRIEFING_LIAISON: "communication_agent",
 }
 
 

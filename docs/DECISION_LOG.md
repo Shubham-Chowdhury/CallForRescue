@@ -45,3 +45,13 @@
 - **Context**: Direct pushes to `main` are forbidden; three developers work in parallel on `dev/intelligence`, `dev/engines`, `dev/product`.
 - **Decision**: Commit Phase 00 on `chore/phase-00-foundation` branched from an initial empty root commit on `main`, integrate via reviewed PR, then branch the three developer tracks from updated `main`.
 - **Consequences**: Clean Git history, enforceable PR checks, and clear audit trail.
+
+## ADR-007: Developer A Backend Ownership, Extended V3.0 Roles/Divisions, Persistence & SSE
+- **Date**: 2026-11-30
+- **Status**: Accepted (Supersedes Track Split in ADR-001/ADR-003 for `backend/` and refines Role/Division names)
+- **Context**: Developer A (Intelligence & Integration Lead) is responsible for the complete FastAPI modular monolith (`backend/`), deterministic coordinator state machine, SQLite/SQLAlchemy persistence, interchangeable Gemini LLM provider, SSE live execution updates, and the 8-role / 5-division operational taxonomy (`CHIEF`, `Coordinator`, `Sensing Agent`, `Forecast Agent`, `Evacuation Planner`, `Livestock Agent`, `Communication Agent`, `Safety Critic`).
+- **Decision**:
+  1. Reassign `backend/app/main.py`, `backend/app/core/**`, `backend/app/api/**`, `backend/app/services/**`, and `backend/tests/api/**` to **Developer A (`dev/intelligence`)**; `backend/app/engine_adapters/**` remains owned by **Developer B (`dev/engines`)**; **Developer C (`dev/product`)** owns `frontend/**`.
+  2. Preserve canonical `AGT-01`..`AGT-08` and `DIV-01`..`DIV-05` identifiers in `tts_contracts` while mapping them to the 5 divisions (`Environmental Intelligence`, `Human Evacuation`, `Livestock and Resources`, `Communication and Accessibility`, `Independent Safety and Verification`) and 8 roles (`CHIEF`, `Coordinator`, `Sensing Agent`, `Forecast Agent`, `Evacuation Planner`, `Livestock Agent`, `Communication Agent`, `Safety Critic`).
+  3. Approve `sqlalchemy>=2.0,<3.0` (SQLite persistence) and `google-genai>=1.0,<2.0` (interchangeable Gemini provider) in `backend/pyproject.toml`, plus SSE live execution endpoint `/api/v1/executions/{execution_id}/events` in `docs/API_CONTRACTS.md`.
+- **Consequences**: Zero contract breakage for Phase 00 JSON schemas/fixtures; clear single-owner backend execution for Developer A while preserving strict `engines/` and `frontend/` boundaries.

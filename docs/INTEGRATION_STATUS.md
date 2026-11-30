@@ -40,5 +40,5 @@
 
 ## 4. Phase 00 Foundation Readiness
 
-- Phase 00 deliverables (`P0-001`..`P0-007`) are complete on branch `chore/phase-00-foundation` and prepared for PR review into `main`.
-- Next Integration Action: Review and merge `chore/phase-00-foundation` into `main`, then create track branches `dev/intelligence`, `dev/engines`, and `dev/product`.
+- Phase 00 deliverables (`P0-001`..`P0-007`) merged into `origin/main` (`d0ca795`).
+- `ADR-007` aligned on `dev/intelligence` for Developer A backend ownership (`backend/**` except `engine_adapters/`), 5 divisions (`Environmental Intelligence`, `Human Evacuation`, `Livestock and Resources`, `Communication and Accessibility`, `Independent Safety and Verification`), 8 agent roles, SQLite/SQLAlchemy, Gemini provider, and SSE endpoint (`/api/v1/executions/{execution_id}/events`).

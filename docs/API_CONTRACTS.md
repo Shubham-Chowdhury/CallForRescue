@@ -78,6 +78,10 @@
   - `fixtures/api/official_approval_response.sample.json`
   - `fixtures/api/error_response.sample.json`
 
+### 2.7 `GET /api/v1/executions/{execution_id}/events` (SSE Stream, ADR-007)
+- **Purpose**: Streams live deterministic Coordinator state transitions, division updates, tool invocations, and safety gate verdicts via Server-Sent Events (`text/event-stream`).
+- **Event Types**: `execution.started`, `division.completed`, `tool.invoked`, `safety.verified`, `execution.completed`, `execution.failed`.
+
 ---
 
 ## 3. Contract Change Protocol

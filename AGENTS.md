@@ -54,9 +54,9 @@ Three developers work concurrently on dedicated branches with **strictly disjoin
 
 | Track | Assigned Branch | Owned Directories & Files |
 |---|---|---|
-| **Intelligence** | `dev/intelligence` | `backend/app/chief/**`, `backend/app/divisions/**`, `backend/app/agents/**`, `backend/app/providers/**`, `backend/app/safety/**`, `backend/tests/intelligence/**`, `docs/progress/PROGRESS_INTELLIGENCE.md`, `docs/handoffs/HANDOFF_INTELLIGENCE.md`, `docs/ai_logs/AI_LOG_INTELLIGENCE.md` |
-| **Engines** | `dev/engines` | `engines/**`, `backend/app/engine_adapters/**`, `data/**`, `docs/progress/PROGRESS_ENGINES.md`, `docs/handoffs/HANDOFF_ENGINES.md`, `docs/ai_logs/AI_LOG_ENGINES.md` |
-| **Product** | `dev/product` | `backend/app/main.py`, `backend/app/core/**`, `backend/app/api/**`, `backend/app/services/**`, `backend/tests/api/**`, `frontend/**`, `docs/progress/PROGRESS_PRODUCT.md`, `docs/handoffs/HANDOFF_PRODUCT.md`, `docs/ai_logs/AI_LOG_PRODUCT.md` |
+| **Intelligence (Dev A)** | `dev/intelligence` | `backend/**` (except `backend/app/engine_adapters/**`), `docs/progress/PROGRESS_INTELLIGENCE.md`, `docs/handoffs/HANDOFF_INTELLIGENCE.md`, `docs/ai_logs/AI_LOG_INTELLIGENCE.md` |
+| **Engines (Dev B)** | `dev/engines` | `engines/**`, `backend/app/engine_adapters/**`, `data/**`, `docs/progress/PROGRESS_ENGINES.md`, `docs/handoffs/HANDOFF_ENGINES.md`, `docs/ai_logs/AI_LOG_ENGINES.md` |
+| **Product (Dev C)** | `dev/product` | `frontend/**`, `docs/progress/PROGRESS_PRODUCT.md`, `docs/handoffs/HANDOFF_PRODUCT.md`, `docs/ai_logs/AI_LOG_PRODUCT.md` |
 
 ### Protected Shared Paths (No Unilateral Edits on Feature Branches)
 

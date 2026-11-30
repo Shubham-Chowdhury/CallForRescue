@@ -7,11 +7,11 @@ from typing import Protocol, runtime_checkable
 from tts_contracts import AgentRoleId, DivisionAssessment, DivisionId
 
 FIVE_DIVISIONS: dict[DivisionId, tuple[str, AgentRoleId]] = {
-    DivisionId.DIV_01: ("Hazard & Prediction Division", AgentRoleId.HAZARD_ANALYST),
-    DivisionId.DIV_02: ("Exposure & Vulnerability Division", AgentRoleId.EXPOSURE_ASSESSOR),
-    DivisionId.DIV_03: ("Routing & Accessibility Division", AgentRoleId.ROUTE_STRATEGIST),
-    DivisionId.DIV_04: ("Shelter & Resource Logistics Division", AgentRoleId.SHELTER_ALLOCATOR),
-    DivisionId.DIV_05: ("Operations & Command Synthesis Division", AgentRoleId.OPERATIONS_PLANNER),
+    DivisionId.DIV_01: ("Environmental Intelligence", AgentRoleId.EXPOSURE_ASSESSOR),
+    DivisionId.DIV_02: ("Human Evacuation", AgentRoleId.SHELTER_ALLOCATOR),
+    DivisionId.DIV_03: ("Livestock and Resources", AgentRoleId.OPERATIONS_PLANNER),
+    DivisionId.DIV_04: ("Communication and Accessibility", AgentRoleId.PUBLIC_BRIEFING_LIAISON),
+    DivisionId.DIV_05: ("Independent Safety and Verification", AgentRoleId.SAFETY_VERIFIER),
 }
 
 
