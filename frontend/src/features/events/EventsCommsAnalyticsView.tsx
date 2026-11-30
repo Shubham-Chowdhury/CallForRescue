@@ -1,11 +1,18 @@
 import {
   BarChart3,
-  BellRing,
+  Bell,
+  CheckCircle2,
+  Globe,
+  History,
   MessageSquare,
+  PhoneCall,
   RefreshCw,
+  Smartphone,
   Volume2,
+  XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Drawer } from "../../components/Drawer";
 import { EmptyState } from "../../components/StatePanels";
 import { LifecycleStatusBadge } from "../../components/StatusBadge";
 import { VERIFIED_SYNTHETIC_BENCHMARKS } from "../../fixtures/verifiedBenchmarks";
@@ -27,14 +34,43 @@ export interface EventsCommsAnalyticsViewProps {
   isMockMode: boolean;
 }
 
-/**
- * Emergency Event Centre (`C12`), Communication Centre (`C16`), and Analytics (`C16`).
- * - Consumes actual `/api/v1/events` & `/api/v1/events/stream` records in integrated mode,
- *   distinguishing persisted database replay (`persisted_replay`) from live execution.
- * - Keeps English, Assamese, and Bodo communication artifacts separate and never
- *   fabricates unsupported translations, audio, or SMS capabilities.
- * - Separates live integrated session measurements from standalone Engines B6 benchmarks.
- */
+type EventFilter = "ALL" | "CRITICAL" | "COMMS";
+type MobileSectionTab = "comms" | "events";
+
+const LANGUAGE_OPTIONS = [
+  { code: "en" as const, label: "English", short: "ENGLISH" },
+  { code: "as" as const, label: "অসমীয়া (Assamese)", short: "ASSAMESE" },
+  { code: "brx" as const, label: "बड़ो (Bodo)", short: "BODO" },
+];
+
+function classifyEventCategory(eventType: string): {
+  isCritical: boolean;
+  isComms: boolean;
+} {
+  const lower = eventType.toLowerCase();
+  const isCritical =
+    lower.includes("invalidat") ||
+    lower.includes("block") ||
+    lower.includes("closure") ||
+    lower.includes("withdraw") ||
+    lower.includes("reject") ||
+    lower.includes("fail") ||
+    lower.includes("world_state");
+  const isComms =
+    lower.includes("briefing") ||
+    lower.includes("comm") ||
+    lower.includes("approv") ||
+    lower.includes("publish") ||
+    lower.includes("alert");
+  return { isCritical, isComms };
+}
+
+function formatEventTime(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  return new Date(ms).toISOString().slice(11, 19) + "Z";
+}
+
 export function EventsCommsAnalyticsView({
   dataset,
   activePlan,
@@ -46,54 +82,180 @@ export function EventsCommsAnalyticsView({
   isMockMode,
 }: EventsCommsAnalyticsViewProps) {
   const [selectedLang, setSelectedLang] = useState<"en" | "as" | "brx">("en");
+  const [eventFilter, setEventFilter] = useState<EventFilter>("ALL");
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<MobileSectionTab>("comms");
+
+  const isWithdrawn = Boolean(activePlan?.invalidated_at);
+  const isExpired = Boolean(
+    activePlan?.expires_at &&
+      Number.isFinite(Date.parse(activePlan.expires_at)) &&
+      Date.parse(activePlan.expires_at) <= Date.now()
+  );
+  const isApprovedActive =
+    activePlan !== null &&
+    activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
+    !isWithdrawn &&
+    !isExpired;
 
   const visibleDrafts =
     isMockMode && dataset
       ? dataset.alert_drafts.filter((item) => item.language === selectedLang)
       : [];
 
+  // Only valid, non-withdrawn, non-expired, version-bound approved artifacts may appear as current guidance
   const matchingApproved = approvedCommunications.filter(
     (art) =>
       art.language === selectedLang &&
       activePlan !== null &&
       art.plan_id === activePlan.plan_id &&
-      activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
-      !activePlan.invalidated_at &&
+      isApprovedActive &&
       Boolean(art.approval_id)
   );
 
+  const activeArtifact = matchingApproved[0] ?? null;
+
+  const targetZones = useMemo(() => {
+    if (!activePlan) return [];
+    return activePlan.zone_tts_results.map((z) => z.zone_id);
+  }, [activePlan]);
+
+  const plannedRecipientCount = useMemo(() => {
+    if (!activePlan) return null;
+    return activePlan.shelter_allocations.reduce(
+      (sum, a) => sum + a.assigned_population,
+      0
+    );
+  }, [activePlan]);
+
+  // Normalize operational events (live backend vs mock fixture)
+  const normalizedEvents = useMemo(() => {
+    if (!isMockMode) {
+      return [...operationalEvents].reverse().map((evt) => {
+        const cls = classifyEventCategory(evt.event_type);
+        return {
+          id: evt.event_id,
+          seqLabel: `#${evt.seq}`,
+          timeLabel: formatEventTime(evt.created_at),
+          fullTime: evt.created_at,
+          title: evt.event_type,
+          subtitle: `${evt.actor_id}${evt.plan_id ? ` · ${evt.plan_id}` : ""}`,
+          scenarioId: evt.scenario_id,
+          isLive: evt.stream_mode === "live_stream",
+          modeLabel:
+            evt.stream_mode === "live_stream" ? "LIVE" : "PERSISTED",
+          isCritical: cls.isCritical,
+          isComms: cls.isComms,
+          payload: evt.payload,
+        };
+      });
+    }
+    if (!dataset) return [];
+    return dataset.events.map((evt) => ({
+      id: evt.event_id,
+      seqLabel: evt.event_id,
+      timeLabel: formatEventTime(evt.timestamp),
+      fullTime: evt.timestamp,
+      title: evt.title,
+      subtitle: `${evt.source} · ${evt.verification_state}`,
+      scenarioId: activePlan?.scenario_id ?? "mock-scenario",
+      isLive: false,
+      modeLabel: "FIXTURE",
+      isCritical: evt.severity === "CRITICAL" || evt.severity === "WARNING",
+      isComms: evt.category === "HOUSEHOLD_ASSISTANCE",
+      payload: {
+        category: evt.category,
+        details: evt.details,
+        provenance: evt.provenance,
+      } as Record<string, unknown>,
+    }));
+  }, [isMockMode, operationalEvents, dataset, activePlan]);
+
+  const filteredEvents = useMemo(() => {
+    return normalizedEvents.filter((evt) => {
+      if (eventFilter === "CRITICAL") return evt.isCritical;
+      if (eventFilter === "COMMS") return evt.isComms;
+      return true;
+    });
+  }, [normalizedEvents, eventFilter]);
+
+  const publicationStateLabel = isWithdrawn
+    ? "WITHDRAWN"
+    : isExpired
+      ? "EXPIRED"
+      : activeArtifact
+        ? "APPROVED"
+        : isMockMode && visibleDrafts.length > 0
+          ? "DRAFT"
+          : "UNPUBLISHED";
+
+  const selectedLangMeta =
+    LANGUAGE_OPTIONS.find((l) => l.code === selectedLang) ??
+    LANGUAGE_OPTIONS[0];
+
   return (
-    <div className="tts-stack">
-      <div className="tts-page-hero">
+    <section
+      className="tts-comms-page"
+      aria-label="Events and communications centre"
+    >
+      {/* 1. Compact Editorial Header */}
+      <header className="tts-comms-header">
         <div>
-          <div className="tts-page-hero__eyebrow">
-            COMMAND · AUDIT REPLAY, APPROVED BRIEFINGS &amp; VERIFIED BENCHMARKS
-          </div>
-          <h2 className="tts-page-hero__title">
-            <BellRing size={22} aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: "0.45rem" }} />
-            Operational Event Centre
-          </h2>
-        </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-          <span
-            className={`tts-badge ${
-              isMockMode
-                ? "tts-badge--warning"
-                : operationalEvents.length > 0
-                  ? "tts-badge--info"
-                  : "tts-badge--neutral"
-            }`}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.7rem",
+              flexWrap: "wrap",
+            }}
           >
-            {isMockMode
-              ? "SIMULATION DEMO EVENTS ONLY"
-              : operationalEvents.length > 0
-                ? `PERSISTED EVENT REPLAY (${operationalEvents.length})`
-                : "NO PERSISTED EVENTS RECORDED YET"}
-          </span>
+            <h2 className="tts-comms-header__title">
+              EVENTS &amp; COMMUNICATIONS
+            </h2>
+            {activePlan ? (
+              <LifecycleStatusBadge
+                status={activePlan.lifecycle_status}
+                invalidated={isWithdrawn}
+              />
+            ) : null}
+            <span
+              className={`tts-badge mono ${
+                isMockMode
+                  ? "tts-badge--warning"
+                  : operationalEvents.length > 0
+                    ? "tts-badge--info"
+                    : "tts-badge--neutral"
+              }`}
+            >
+              {isMockMode
+                ? "SIMULATION DEMO EVENTS ONLY"
+                : operationalEvents.length > 0
+                  ? operationalStreamMode === "live_stream"
+                    ? `LIVE EVENT STREAM (${operationalEvents.length})`
+                    : `PERSISTED EVENT REPLAY (${operationalEvents.length})`
+                  : "NO PERSISTED EVENTS RECORDED YET"}
+            </span>
+          </div>
+          <p className="tts-comms-header__sub">
+            Tactical Message Control · Version-bound guidance &amp; monotonic
+            operational event feed.
+          </p>
+        </div>
+
+        <div className="tts-comms-header__actions">
+          <button
+            type="button"
+            className="tts-evac-tab"
+            onClick={() => setHistoryDrawerOpen(true)}
+          >
+            <History size={14} aria-hidden="true" />
+            Communication History ({approvedCommunications.length})
+          </button>
           {!isMockMode && onRefreshOperationalEvents ? (
             <button
               type="button"
-              className="tts-btn-secondary"
+              className="tts-evac-tab"
               onClick={onRefreshOperationalEvents}
             >
               <RefreshCw size={13} aria-hidden="true" />
@@ -101,443 +263,597 @@ export function EventsCommsAnalyticsView({
             </button>
           ) : null}
         </div>
+      </header>
+
+      {/* Mobile Section Switcher (Communication-first, Events on separate tab) */}
+      <div
+        className="tts-comms-mobile-tabs"
+        role="tablist"
+        aria-label="Mobile communication or events view"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "comms"}
+          className={`tts-evac-tab ${
+            mobileTab === "comms" ? "tts-evac-tab--active" : ""
+          }`}
+          onClick={() => setMobileTab("comms")}
+        >
+          <MessageSquare size={14} aria-hidden="true" />
+          Communications
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "events"}
+          className={`tts-evac-tab ${
+            mobileTab === "events" ? "tts-evac-tab--active" : ""
+          }`}
+          onClick={() => setMobileTab("events")}
+        >
+          <Bell size={14} aria-hidden="true" />
+          Live Event Feed ({normalizedEvents.length})
+        </button>
       </div>
 
-      <section className="tts-panel tts-stack" aria-label="Emergency event centre">
-        <div className="tts-panel__header">
-          <div style={{ fontSize: "0.8rem", color: "var(--tts-text-secondary)" }}>
-            {isMockMode
-              ? "Fixture Demo Mode — Synthetic event samples"
-              : operationalStreamMode === "persisted_replay"
-                ? "Connected to /api/v1/events & /api/v1/events/stream (Persisted Event Replay)"
-                : operationalStreamMode === "live_stream"
-                  ? "Live Event Stream Active"
-                  : "Operational Event Stream Disconnected / Idle"}
+      {/* 2. Main 65% / 35% Workspace */}
+      <div className="tts-comms-workspace">
+        {/* LEFT 65% — COMMUNICATION WORKSPACE */}
+        <section
+          className={`tts-comms-main ${
+            mobileTab === "events" ? "tts-comms-mobile-hidden" : ""
+          }`}
+          aria-label="Communication centre"
+        >
+          {/* Compact Artifact Metadata Strip */}
+          <div className="tts-comms-meta-strip">
+            <div className="tts-comms-meta-cell">
+              <span className="tts-comms-meta-lbl">PLAN REV.</span>
+              <strong className="mono">
+                {activePlan
+                  ? typeof activePlan.plan_revision === "number"
+                    ? `Rev ${activePlan.plan_revision}`
+                    : activePlan.plan_id
+                  : "None"}
+              </strong>
+            </div>
+            <div className="tts-comms-meta-cell">
+              <span className="tts-comms-meta-lbl">TARGET ZONES</span>
+              <strong className="mono">
+                {targetZones.length > 0 ? targetZones.join(", ") : "None"}
+              </strong>
+            </div>
+            <div className="tts-comms-meta-cell">
+              <span className="tts-comms-meta-lbl">LANGUAGE</span>
+              <strong>{selectedLangMeta.label}</strong>
+            </div>
+            <div className="tts-comms-meta-cell">
+              <span className="tts-comms-meta-lbl">VALIDITY</span>
+              <strong className="mono">
+                {isWithdrawn
+                  ? "WITHDRAWN"
+                  : isExpired
+                    ? "EXPIRED"
+                    : activePlan?.expires_at
+                      ? formatEventTime(activePlan.expires_at)
+                      : "Pending"}
+              </strong>
+            </div>
+            <div className="tts-comms-meta-cell">
+              <span className="tts-comms-meta-lbl">PUBLICATION STATE</span>
+              <span
+                className={`tts-chief-pill ${
+                  publicationStateLabel === "APPROVED"
+                    ? "tts-chief-pill--green"
+                    : publicationStateLabel === "WITHDRAWN" ||
+                        publicationStateLabel === "EXPIRED"
+                      ? "tts-chief-pill--red"
+                      : "tts-chief-pill--muted"
+                }`}
+              >
+                {publicationStateLabel}
+              </span>
+            </div>
           </div>
-        </div>
 
-        {!isMockMode ? (
-          operationalEvents.length === 0 ? (
-            <EmptyState
-              title="No persisted operational events yet"
-              description="Run a scenario, submit or verify a field report, approve a plan, or advance world state to populate monotonic operational events from /api/v1/events."
-            />
+          {/* Primary Notification Preview Card */}
+          {activeArtifact ? (
+            <article className="tts-comms-preview tts-comms-preview--approved">
+              <div className="tts-comms-preview__head">
+                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                  <CheckCircle2
+                    size={16}
+                    aria-hidden="true"
+                    style={{ color: "var(--tts-safe-green)" }}
+                  />
+                  <span className="tts-comms-preview__title">
+                    APPROVED MESSAGE
+                  </span>
+                  <span className="tts-badge tts-badge--verified mono">
+                    APPROVED ARTIFACT ({activeArtifact.approval_id})
+                  </span>
+                </div>
+                <span className="mono tts-comms-preview__id">
+                  {activeArtifact.artifact_id} · rev {activeArtifact.plan_revision}
+                </span>
+              </div>
+
+              <h3 className="tts-comms-preview__headline">
+                {activeArtifact.headline}
+              </h3>
+              <p className="tts-comms-preview__body">{activeArtifact.body}</p>
+            </article>
+          ) : !isMockMode || !dataset ? (
+            <div
+              className={`tts-comms-preview ${
+                isWithdrawn || isExpired ? "tts-comms-preview--withdrawn" : ""
+              }`}
+            >
+              <div className="tts-comms-preview__head">
+                <span className="tts-comms-preview__title">
+                  {isWithdrawn
+                    ? "WITHDRAWN GUIDANCE — DO NOT PUBLISH"
+                    : isExpired
+                      ? "EXPIRED GUIDANCE — RECALCULATION REQUIRED"
+                      : "NO APPROVED ARTIFACT"}
+                </span>
+              </div>
+              <EmptyState
+                title="No approved communication artifacts in integrated mode"
+                description={
+                  isWithdrawn && activePlan
+                    ? `Plan ${activePlan.plan_id} was invalidated; previously approved briefings are withdrawn until recalculation and fresh official approval.`
+                    : isExpired && activePlan
+                      ? `Plan ${activePlan.plan_id} has expired and cannot be published.`
+                      : activePlan
+                        ? `No independently approved ${selectedLang.toUpperCase()} communication artifact is available for plan ${activePlan.plan_id} (${
+                            selectedLang === "en"
+                              ? "requires official approval & publication verification"
+                              : "Assamese/Bodo localized public artifacts unavailable in current /api/v1"
+                          }).`
+                        : "Run and approve a scenario to generate version-bound public communication artifacts."
+                }
+              />
+            </div>
+          ) : visibleDrafts.length > 0 ? (
+            <article className="tts-comms-preview">
+              <div className="tts-comms-preview__head">
+                <span className="tts-comms-preview__title">
+                  DRAFT MESSAGE — NOT AUTHORIZED FOR PUBLICATION
+                </span>
+                <span className="mono tts-comms-preview__id">
+                  {visibleDrafts[0].alert_id} · {visibleDrafts[0].language_label}
+                </span>
+              </div>
+              <h3 className="tts-comms-preview__headline">
+                {visibleDrafts[0].headline}
+              </h3>
+              <p className="tts-comms-preview__body">{visibleDrafts[0].body}</p>
+            </article>
           ) : (
+            <EmptyState
+              title="No draft available for selected language"
+              description="Switch language or load a scenario to inspect communication templates."
+            />
+          )}
+
+          {/* Functional Language Selector */}
+          <div className="tts-comms-lang-row">
+            <span className="tts-comms-lang-lbl mono">
+              <Globe size={13} aria-hidden="true" />
+              LANGUAGE (MESSAGE VARIANTS)
+            </span>
+            <div className="tts-comms-lang-btns">
+              {LANGUAGE_OPTIONS.map((lang) => (
+                <button
+                  key={lang.code}
+                  type="button"
+                  className={`tts-evac-tab ${
+                    selectedLang === lang.code ? "tts-evac-tab--active" : ""
+                  }`}
+                  aria-pressed={selectedLang === lang.code}
+                  onClick={() => setSelectedLang(lang.code)}
+                >
+                  {lang.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Compact Future Voice Calling Workspace (Telephony Deferred) */}
+          <div
+            className="tts-comms-voice-card"
+            role="region"
+            aria-label="Future voice calling workspace"
+          >
+            <div className="tts-comms-voice-card__head">
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <PhoneCall size={15} aria-hidden="true" />
+                <strong className="tts-comms-voice-card__title">
+                  VOICE CALL
+                </strong>
+                <span className="tts-chief-pill tts-chief-pill--red">
+                  TELEPHONY NOT CONFIGURED
+                </span>
+              </div>
+              <span className="mono tts-comms-voice-card__sub">
+                Prepared for mass voice notification (future integration)
+              </span>
+            </div>
+
+            <div className="tts-comms-voice-grid">
+              <div>
+                <div className="tts-comms-meta-lbl">RECIPIENTS</div>
+                <div className="mono">
+                  {plannedRecipientCount !== null
+                    ? `${plannedRecipientCount.toLocaleString()} planned (${targetZones.length} zones)`
+                    : "N/A"}
+                </div>
+              </div>
+              <div>
+                <div className="tts-comms-meta-lbl">LANGUAGE</div>
+                <div>{selectedLangMeta.label}</div>
+              </div>
+              <div>
+                <div className="tts-comms-meta-lbl">AUDIO PREVIEW</div>
+                <div>
+                  {activeArtifact?.audio_url ? (
+                    <audio
+                      controls
+                      src={activeArtifact.audio_url}
+                      style={{ height: "28px", maxWidth: "180px" }}
+                    />
+                  ) : (
+                    <span className="mono" style={{ color: "var(--tts-muted-grey)" }}>
+                      <Volume2
+                        size={12}
+                        aria-hidden="true"
+                        style={{ verticalAlign: "-2px", marginRight: "0.25rem" }}
+                      />
+                      Not available
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="tts-comms-meta-lbl">CALL STATUS</div>
+                <div className="mono" style={{ color: "var(--tts-signal-orange)" }}>
+                  TELEPHONY NOT CONFIGURED
+                </div>
+              </div>
+              <div>
+                <div className="tts-comms-meta-lbl">ACKNOWLEDGEMENT</div>
+                <div className="mono" style={{ color: "var(--tts-muted-grey)" }}>
+                  — Not tracked
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT 35% — OPERATIONAL EVENT FEED + CHANNEL STATUS STRIP */}
+        <aside
+          className={`tts-comms-sidebar ${
+            mobileTab === "comms" ? "tts-comms-mobile-hidden" : ""
+          }`}
+          aria-label="Emergency event centre"
+        >
+          <div className="tts-comms-feed-panel">
+            <div className="tts-comms-feed-head">
+              <div>
+                <h3 className="tts-evac-panel-title">LIVE EVENT FEED</h3>
+                <span className="tts-evac-panel-sub mono">
+                  {isMockMode
+                    ? "Fixture sample events"
+                    : operationalStreamMode === "live_stream"
+                      ? "Live SSE stream active"
+                      : "Persisted database replay (/api/v1/events)"}
+                </span>
+              </div>
+              <div
+                className="tts-comms-filters"
+                role="group"
+                aria-label="Filter operational events"
+              >
+                {(["ALL", "CRITICAL", "COMMS"] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`tts-comms-filter-btn ${
+                      eventFilter === f ? "tts-comms-filter-btn--active" : ""
+                    }`}
+                    onClick={() => setEventFilter(f)}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredEvents.length === 0 ? (
+              <EmptyState
+                title="No matching operational events"
+                description="Run a scenario, verify field reports, or adjust the event filter."
+              />
+            ) : (
+              <div className="tts-comms-feed-list">
+                {filteredEvents.map((evt) => {
+                  const isExpanded = selectedEventId === evt.id;
+                  return (
+                    <div
+                      key={evt.id}
+                      className={`tts-comms-evt ${
+                        isExpanded ? "tts-comms-evt--selected" : ""
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        className="tts-comms-evt__btn"
+                        aria-expanded={isExpanded}
+                        onClick={() =>
+                          setSelectedEventId(isExpanded ? null : evt.id)
+                        }
+                      >
+                        <span
+                          className={`tts-comms-evt__dot ${
+                            evt.isCritical
+                              ? "tts-comms-evt__dot--orange"
+                              : evt.isLive
+                                ? "tts-comms-evt__dot--green"
+                                : ""
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="mono tts-comms-evt__time">
+                          {evt.timeLabel}
+                        </span>
+                        <div className="tts-comms-evt__main">
+                          <strong className="mono">{evt.title}</strong>
+                          <span>{evt.subtitle}</span>
+                        </div>
+                        <span
+                          className={`tts-chief-pill ${
+                            evt.isLive
+                              ? "tts-chief-pill--green"
+                              : "tts-chief-pill--muted"
+                          }`}
+                        >
+                          {evt.modeLabel}
+                        </span>
+                      </button>
+
+                      {isExpanded ? (
+                        <div className="tts-comms-evt__details mono">
+                          <div>
+                            {evt.seqLabel} · {evt.scenarioId} · {evt.fullTime}
+                          </div>
+                          <div className="tts-comms-evt__payload">
+                            {Object.entries(evt.payload).map(([k, v]) => (
+                              <div key={k}>
+                                <strong>{k}:</strong>{" "}
+                                {typeof v === "string" ? v : JSON.stringify(v)}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 3. Compact Communication Channel Status Strip */}
+          <div
+            className="tts-comms-channels-panel"
+            role="region"
+            aria-label="Communication channels"
+          >
+            <div className="tts-comms-channels-head">
+              <h3 className="tts-evac-panel-title">COMMUNICATION CHANNELS</h3>
+              <span className="mono" style={{ fontSize: "0.66rem", color: "var(--tts-muted-grey)" }}>
+                DELIVERY CONTROLS
+              </span>
+            </div>
+
+            <div className="tts-comms-channels-grid">
+              <div
+                className={`tts-comms-channel ${
+                  isApprovedActive ? "tts-comms-channel--active" : ""
+                }`}
+              >
+                <Smartphone size={16} aria-hidden="true" />
+                <strong>CITIZEN APP</strong>
+                <span
+                  className={`tts-chief-pill ${
+                    isApprovedActive
+                      ? "tts-chief-pill--green"
+                      : "tts-chief-pill--muted"
+                  }`}
+                >
+                  {isApprovedActive ? "ACTIVE" : "STANDBY"}
+                </span>
+              </div>
+
+              <div className="tts-comms-channel">
+                <PhoneCall size={16} aria-hidden="true" />
+                <strong>VOICE CALL</strong>
+                <span className="tts-chief-pill tts-chief-pill--red">
+                  UNAVAILABLE
+                </span>
+              </div>
+
+              <div className="tts-comms-channel">
+                <MessageSquare size={16} aria-hidden="true" />
+                <strong>SMS</strong>
+                <span className="tts-chief-pill tts-chief-pill--red">
+                  NOT CONFIGURED
+                </span>
+                <span className="sr-only">SMS Delivery Unavailable</span>
+              </div>
+
+              <div className="tts-comms-channel">
+                <Bell size={16} aria-hidden="true" />
+                <strong>WEB PUSH</strong>
+                <span className="tts-chief-pill tts-chief-pill--red">
+                  NOT CONFIGURED
+                </span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* 4. Secondary Verified Synthetic Benchmark Analytics (preserved for C16 & Demo V3) */}
+      <section
+        className="tts-comms-analytics"
+        aria-label="Simulation benchmark analytics"
+      >
+        <details className="tts-chief-acc" open>
+          <summary>
+            <BarChart3 size={14} aria-hidden="true" />
+            <span>
+              Analytics &amp; Verified Synthetic Benchmark Comparison
+            </span>
+            <span
+              className="tts-badge tts-badge--warning mono"
+              style={{ marginLeft: "0.6rem" }}
+            >
+              VERIFIED SYNTHETIC BENCHMARKS ONLY
+            </span>
+            {lastScenarioLatencyMs !== null ? (
+              <span
+                className="mono"
+                style={{ marginLeft: "0.5rem", fontSize: "0.7rem", color: "var(--tts-safe-green)" }}
+              >
+                {lastScenarioLatencyMs} ms API
+              </span>
+            ) : null}
+          </summary>
+          <div className="tts-chief-acc__body">
+            <div style={{ fontSize: "0.76rem", marginBottom: "0.5rem" }}>
+              Standalone Engines B6 synthetic benchmarks (
+              <span className="mono">data/hackathon_demo_results.json</span>).
+              Livestock feasibility % (<span className="mono">N/A (HO-INT-002)</span>
+              ) and real-world casualty metrics are omitted.
+            </div>
             <div className="tts-table-wrap">
               <table className="tts-table">
                 <thead>
                   <tr>
-                    <th>Seq / Time</th>
-                    <th>Event Type</th>
-                    <th>Actor / Scope</th>
-                    <th>Mode</th>
-                    <th>Payload Summary</th>
+                    <th>Standalone Planning Strategy (B6)</th>
+                    <th>Scenario Scope</th>
+                    <th>Feasible Assigned / Total</th>
+                    <th>Closure Violations</th>
+                    <th>Hazard Violations</th>
+                    <th>Capacity Violations</th>
+                    <th>Livestock</th>
+                    <th>Engine Latency</th>
+                    <th>Safety</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {operationalEvents.map((evt) => (
-                    <tr key={evt.event_id}>
-                      <td className="mono">
-                        #{evt.seq} ({evt.event_id})
-                        <div style={{ fontSize: "0.72rem" }}>{evt.created_at}</div>
-                      </td>
-                      <td className="mono">
-                        <strong>{evt.event_type}</strong>
-                        <div style={{ fontSize: "0.72rem" }}>{evt.scenario_id}</div>
-                      </td>
-                      <td className="mono">
-                        {evt.actor_id}
-                        {evt.plan_id ? (
-                          <div style={{ fontSize: "0.72rem" }}>Plan: {evt.plan_id}</div>
-                        ) : null}
-                      </td>
+                  {VERIFIED_SYNTHETIC_BENCHMARKS.map((row) => (
+                    <tr key={row.benchmark_id}>
                       <td>
-                        <span className="tts-badge tts-badge--neutral mono">
-                          {evt.stream_mode}
-                        </span>
+                        <strong>{row.strategy}</strong>
                       </td>
-                      <td className="mono" style={{ fontSize: "0.76rem" }}>
-                        {JSON.stringify(evt.payload)}
+                      <td className="mono">{row.scenario_scope}</td>
+                      <td className="mono">
+                        {row.feasible_assigned_population.toLocaleString()} /{" "}
+                        {row.total_population.toLocaleString()}
                       </td>
+                      <td className="mono">{row.road_closure_violations}</td>
+                      <td className="mono">{row.hazard_deadline_violations}</td>
+                      <td className="mono">{row.shelter_capacity_violations}</td>
+                      <td className="mono">
+                        {row.livestock_feasible_pct === null
+                          ? "N/A (HO-INT-002)"
+                          : `${row.livestock_feasible_pct}%`}
+                      </td>
+                      <td className="mono">{row.measured_latency_ms}</td>
+                      <td className="mono">{row.safety_verdict}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )
-        ) : !dataset ? (
-          <EmptyState
-            title="No mock dataset active"
-            description="Select mock mode dataset to inspect demo events."
-          />
-        ) : (
-          <div className="tts-table-wrap">
-            <table className="tts-table">
-              <thead>
-                <tr>
-                  <th>ID / Time</th>
-                  <th>Category</th>
-                  <th>Event &amp; Source</th>
-                  <th>Severity</th>
-                  <th>Verification</th>
-                  <th>Provenance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dataset.events.map((evt) => (
-                  <tr key={evt.event_id}>
-                    <td className="mono">
-                      {evt.event_id}
-                      <div style={{ fontSize: "0.72rem" }}>{evt.timestamp}</div>
-                    </td>
-                    <td className="mono">{evt.category}</td>
-                    <td>
-                      <strong>{evt.title}</strong>
-                      <div
-                        style={{
-                          fontSize: "0.8rem",
-                          color: "var(--tts-text-muted)",
-                        }}
-                      >
-                        {evt.source} &mdash; {evt.details}
-                      </div>
-                    </td>
-                    <td>
-                      <span
-                        className={`tts-badge ${
-                          evt.severity === "CRITICAL"
-                            ? "tts-badge--critical"
-                            : evt.severity === "WARNING"
-                              ? "tts-badge--warning"
-                              : "tts-badge--info"
-                        }`}
-                      >
-                        {evt.severity}
-                      </span>
-                    </td>
-                    <td>{evt.verification_state}</td>
-                    <td className="mono">{evt.provenance}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-        )}
+        </details>
       </section>
 
-      <section className="tts-panel tts-stack" aria-label="Communication centre">
-        <div className="tts-panel__header">
-          <h2 className="tts-panel__title">
-            <MessageSquare size={18} aria-hidden="true" />
-            Communication &amp; Alert Artifacts (EN / অসমীয়া / बड़ो)
-          </h2>
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
-            {activePlan?.invalidated_at ? (
-              <LifecycleStatusBadge
-                status={activePlan.lifecycle_status}
-                invalidated={true}
-              />
-            ) : null}
-            <div className="tts-chip-group">
-            {(
-              [
-                ["en", "English"],
-                ["as", "অসমীয়া (Assamese)"],
-                ["brx", "बड़ो (Bodo)"],
-              ] as const
-            ).map(([code, label]) => (
-              <button
-                key={code}
-                type="button"
-                className="tts-chip"
-                aria-pressed={selectedLang === code}
-                onClick={() => setSelectedLang(code)}
-              >
-                {label}
-              </button>
-            ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="tts-callout">
-          <strong>Communication &amp; Channel Policy:</strong> Approving an
-          evacuation plan does <strong>not</strong> automatically authorize
-          multilingual drafts. Public messages require an independently approved,
-          version-bound communication artifact. Voice audio playback and SMS
-          broadcast delivery remain explicitly disabled unless an approved backend
-          audio/SMS gateway artifact is attached.
-        </div>
-
-        {matchingApproved.length > 0 ? (
-          matchingApproved.map((art) => (
-            <article key={art.artifact_id} className="tts-callout tts-callout--verified">
-              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-                <span className="mono">
-                  {art.artifact_id} &middot; {art.language_label} &middot; rev{" "}
-                  {art.plan_revision}
-                </span>
-                <span className="tts-badge tts-badge--verified">
-                  APPROVED ARTIFACT ({art.approval_id})
-                </span>
-              </div>
-              <h3 style={{ margin: "0.4rem 0 0.25rem", fontSize: "0.96rem" }}>
-                {art.headline}
-              </h3>
-              <p style={{ margin: "0 0 0.5rem" }}>{art.body}</p>
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="tts-btn-secondary"
-                  disabled={!art.audio_url}
-                >
-                  <Volume2 size={14} aria-hidden="true" />
-                  {art.audio_url ? "Play Approved Audio" : "Voice Playback Disabled"}
-                </button>
-                <span className="tts-badge tts-badge--neutral">
-                  SMS Delivery Unavailable (No SMS Gateway)
-                </span>
-              </div>
-            </article>
-          ))
-        ) : !isMockMode || !dataset ? (
-          <EmptyState
-            title="No approved communication artifacts in integrated mode"
-            description={
-              activePlan?.invalidated_at
-                ? `Plan ${activePlan.plan_id} was invalidated; previously approved briefings are withdrawn until recalculation and fresh official approval.`
-                : activePlan
-                  ? `No independently approved ${selectedLang.toUpperCase()} communication artifact is available for plan ${activePlan.plan_id} (${selectedLang === "en" ? "requires official approval & publication verification" : "Assamese/Bodo localized public artifacts unavailable in current /api/v1"}).`
-                  : "Run and approve a scenario once communication artifact endpoints are available."
-            }
-          />
-        ) : (
-          visibleDrafts.map((draft) => (
-            <article
-              key={draft.alert_id}
-              style={{
-                border: "1px solid var(--tts-border-subtle)",
-                borderRadius: "var(--tts-radius-sm)",
-                padding: "0.85rem",
-                background: "var(--tts-bg-subtle)",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "0.5rem",
-                  marginBottom: "0.4rem",
-                }}
-              >
-                <span className="mono">
-                  {draft.alert_id} &middot; {draft.language_label}
-                </span>
-                <span className="tts-badge tts-badge--warning">
-                  DRAFT — NOT AUTHORIZED FOR PUBLICATION
-                </span>
-              </div>
-              <h3 style={{ margin: "0 0 0.35rem", fontSize: "0.96rem" }}>
-                {draft.headline}
-              </h3>
-              <p style={{ margin: "0 0 0.5rem" }}>{draft.body}</p>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "0.5rem",
-                  fontSize: "0.78rem",
-                  color: "var(--tts-text-muted)",
-                }}
-              >
-                <span>
-                  Targets:{" "}
-                  <span className="mono">{draft.target_zones.join(", ")}</span>{" "}
-                  &middot; Expires:{" "}
-                  <span className="mono">{draft.expires_at}</span>
-                </span>
-                <button type="button" className="tts-btn-secondary" disabled>
-                  <Volume2 size={14} aria-hidden="true" />
-                  Voice Playback Disabled (Unapproved Draft)
-                </button>
-              </div>
-            </article>
-          ))
-        )}
-      </section>
-
-      <section
-        className="tts-panel tts-stack"
-        aria-label="Simulation benchmark analytics"
+      {/* 5. Expandable Communication History Drawer */}
+      <Drawer
+        open={historyDrawerOpen}
+        title="Communication Artifact History"
+        subtitle="Version-bound approved, expired, and withdrawn briefings"
+        onClose={() => setHistoryDrawerOpen(false)}
       >
-        <div className="tts-panel__header">
-          <h2 className="tts-panel__title">
-            <BarChart3 size={18} aria-hidden="true" />
-            Analytics &amp; Verified Synthetic Benchmark Comparison
-          </h2>
-          <span className="tts-badge tts-badge--warning">
-            VERIFIED SYNTHETIC BENCHMARKS ONLY (NOT REAL-WORLD OUTCOMES)
-          </span>
-        </div>
-
-        <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
-          <strong>Methodology &amp; Scope Separation (`C16`):</strong> The KPI
-          strip below reports <strong>integrated application metrics</strong>{" "}
-          computed dynamically from the active plan and measured HTTP execution
-          timing; the comparison table reports{" "}
-          <strong>standalone Engines B6 synthetic benchmarks</strong> from{" "}
-          <span className="mono">data/benchmark_results.json</span>. Livestock
-          feasibility % (<span className="mono">N/A per HO-INT-002</span>) and
-          real-world casualty metrics are explicitly omitted.
-        </div>
-
-        {activePlan ? (
-          (() => {
-            const totalAssigned = activePlan.shelter_allocations.reduce(
-              (sum, a) => sum + a.assigned_population,
-              0
-            );
-            const totalOverflow = activePlan.shelter_allocations.reduce(
-              (sum, a) => sum + a.unassigned_overflow,
-              0
-            );
-            const totalPop = totalAssigned + totalOverflow;
-            const reachableAllocs = activePlan.shelter_allocations.filter(
-              (a) => a.shelter_id !== "NONE"
-            );
-            const capByShelter = new Map<string, number>();
-            for (const a of reachableAllocs) {
-              capByShelter.set(
-                a.shelter_id,
-                Math.max(
-                  capByShelter.get(a.shelter_id) ?? 0,
-                  a.shelter_available_capacity
-                )
+        <div className="tts-stack">
+          {approvedCommunications.length === 0 ? (
+            <div style={{ fontSize: "0.82rem", color: "var(--tts-muted-grey)" }}>
+              No communication artifacts recorded in this session yet.
+            </div>
+          ) : (
+            approvedCommunications.map((art) => {
+              const isCurrentPlan =
+                activePlan !== null && art.plan_id === activePlan.plan_id;
+              const artWithdrawn = isCurrentPlan && isWithdrawn;
+              const artExpired =
+                Boolean(art.expires_at) &&
+                Date.parse(art.expires_at) <= Date.now();
+              return (
+                <div
+                  key={art.artifact_id}
+                  className="tts-callout"
+                  style={{ fontSize: "0.8rem" }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: "0.5rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <strong className="mono">
+                      {art.artifact_id} · Rev {art.plan_revision} (
+                      {art.language_label})
+                    </strong>
+                    <span
+                      className={`tts-chief-pill ${
+                        artWithdrawn || artExpired
+                          ? "tts-chief-pill--red"
+                          : "tts-chief-pill--green"
+                      }`}
+                    >
+                      {artWithdrawn ? (
+                        <>
+                          <XCircle size={11} aria-hidden="true" /> WITHDRAWN
+                        </>
+                      ) : artExpired ? (
+                        "EXPIRED"
+                      ) : (
+                        "APPROVED"
+                      )}
+                    </span>
+                  </div>
+                  <div style={{ marginTop: "0.3rem", color: "var(--tts-warm-white)" }}>
+                    {artWithdrawn
+                      ? "Withdrawn due to world-state invalidation (content withheld)."
+                      : art.headline}
+                  </div>
+                  <div className="mono" style={{ fontSize: "0.7rem", color: "var(--tts-muted-grey)", marginTop: "0.25rem" }}>
+                    Plan: {art.plan_id} · Approval: {art.approval_id}
+                  </div>
+                </div>
               );
-            }
-            const totalReachableCap = Array.from(capByShelter.values()).reduce(
-              (sum, c) => sum + c,
-              0
-            );
-            const utilPct =
-              totalReachableCap > 0
-                ? Math.round((totalAssigned / totalReachableCap) * 100)
-                : 0;
-            const infeasibleZones = activePlan.zone_tts_results.filter(
-              (z) =>
-                z.evacuation_feasible === false ||
-                z.safety_margin_minutes === null ||
-                z.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
-                z.recommended_route_id === null ||
-                z.safety_margin_minutes < 0
-            ).length;
-            const availableRoutes = activePlan.route_assessments.filter(
-              (r) => r.is_available
-            ).length;
-            const blockedRoutes =
-              activePlan.route_assessments.length - availableRoutes;
-            return (
-              <div className="tts-kpi-strip" aria-label="Active plan measured metrics">
-                <div className="tts-kpi">
-                  <div className="tts-kpi__label">
-                    Integrated Conservation (Assigned + Unresolved = Total)
-                  </div>
-                  <div className="tts-kpi__value tabular">
-                    {totalAssigned.toLocaleString()} +{" "}
-                    {totalOverflow.toLocaleString()} = {totalPop.toLocaleString()}
-                  </div>
-                </div>
-                <div className="tts-kpi">
-                  <div className="tts-kpi__label">
-                    Reachable Shelter Utilization ({capByShelter.size} shelters)
-                  </div>
-                  <div className="tts-kpi__value tabular">
-                    {totalAssigned.toLocaleString()} /{" "}
-                    {totalReachableCap.toLocaleString()} ({utilPct}%)
-                  </div>
-                </div>
-                <div className="tts-kpi">
-                  <div className="tts-kpi__label">
-                    Integrated API Run &middot; Routes / Infeasible
-                  </div>
-                  <div className="tts-kpi__value tabular">
-                    {availableRoutes}/{blockedRoutes} routes &middot;{" "}
-                    {infeasibleZones} SIP &middot;{" "}
-                    {lastScenarioLatencyMs !== null
-                      ? `${lastScenarioLatencyMs} ms API`
-                      : "Latency N/A"}
-                  </div>
-                </div>
-                <div className="tts-kpi">
-                  <div className="tts-kpi__label">AGT-07 Safety Gate Verdict</div>
-                  <div className="tts-kpi__value mono">
-                    {activePlan.safety_verification.passed ? "PASSED" : "BLOCKED"}
-                  </div>
-                </div>
-              </div>
-            );
-          })()
-        ) : null}
-
-        <div className="tts-table-wrap">
-          <table className="tts-table">
-            <thead>
-              <tr>
-                <th>Standalone Planning Strategy (B6)</th>
-                <th>Scenario Scope</th>
-                <th>Feasible Assigned / Total</th>
-                <th>Road Closure Violations</th>
-                <th>Hazard Deadline Violations</th>
-                <th>Shelter Capacity Violations</th>
-                <th>Livestock Feasibility</th>
-                <th>Measured Engine Latency</th>
-                <th>Safety Verdict</th>
-              </tr>
-            </thead>
-            <tbody>
-              {VERIFIED_SYNTHETIC_BENCHMARKS.map((row) => (
-                <tr key={row.benchmark_id}>
-                  <td>
-                    <strong>{row.strategy}</strong>
-                  </td>
-                  <td className="mono">{row.scenario_scope}</td>
-                  <td className="tabular">
-                    {row.feasible_assigned_population.toLocaleString()} /{" "}
-                    {row.total_population.toLocaleString()} (
-                    {row.total_population > 0
-                      ? (
-                          (row.feasible_assigned_population /
-                            row.total_population) *
-                          100
-                        ).toFixed(1)
-                      : "0.0"}
-                    %)
-                  </td>
-                  <td className="tabular">
-                    {row.road_closure_violations.toLocaleString()}
-                  </td>
-                  <td className="tabular">
-                    {row.hazard_deadline_violations.toLocaleString()}
-                  </td>
-                  <td className="tabular">
-                    {row.shelter_capacity_violations.toLocaleString()}
-                  </td>
-                  <td className="mono">
-                    {row.livestock_feasible_pct === null
-                      ? "N/A (HO-INT-002)"
-                      : `${row.livestock_feasible_pct.toFixed(1)}%`}
-                  </td>
-                  <td className="tabular">{row.measured_latency_ms}</td>
-                  <td className="mono">{row.safety_verdict}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            })
+          )}
         </div>
-      </section>
-    </div>
+      </Drawer>
+    </section>
   );
 }

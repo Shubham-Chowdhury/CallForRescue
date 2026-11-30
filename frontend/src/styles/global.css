@@ -5027,5 +5027,450 @@ body {
   }
 }
 
+/* ==========================================================================
+   PAGE 07 — EVENTS & COMMUNICATIONS (Tactical Message Control & Event Feed)
+   ========================================================================== */
+
+.tts-comms-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  color: var(--tts-warm-white);
+}
+
+.tts-comms-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 1rem;
+  background: #161815;
+  border: 1px solid rgba(242, 241, 235, 0.14);
+  border-radius: 2px;
+}
+
+.tts-comms-header__title {
+  margin: 0;
+  font-family: var(--tts-font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  color: var(--tts-warm-white);
+  text-transform: uppercase;
+}
+
+.tts-comms-header__sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--tts-muted-grey);
+}
+
+.tts-comms-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.tts-comms-mobile-tabs {
+  display: none;
+  gap: 0.45rem;
+}
+
+/* 65% Communication Workspace / 35% Operational Event Feed */
+.tts-comms-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 65fr) minmax(320px, 35fr);
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.tts-comms-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 0.95rem 1.05rem;
+  background: #141613;
+  border: 1px solid rgba(242, 241, 235, 0.14);
+  border-radius: 2px;
+  min-width: 0;
+}
+
+.tts-comms-meta-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.6rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid rgba(242, 241, 235, 0.1);
+}
+
+.tts-comms-meta-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+  font-size: 0.78rem;
+}
+
+.tts-comms-meta-cell strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tts-comms-meta-lbl {
+  font-family: var(--tts-font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.07em;
+  color: var(--tts-muted-grey);
+  text-transform: uppercase;
+}
+
+.tts-comms-preview {
+  padding: 0.95rem 1.05rem;
+  background: #191b18;
+  border: 1px solid rgba(242, 241, 235, 0.18);
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.tts-comms-preview--approved {
+  border-color: rgba(134, 201, 155, 0.45);
+  border-left: 3px solid var(--tts-safe-green);
+}
+
+.tts-comms-preview--withdrawn {
+  border-color: rgba(255, 96, 56, 0.5);
+  border-left: 3px solid var(--tts-signal-orange);
+}
+
+.tts-comms-preview__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.tts-comms-preview__title {
+  font-family: var(--tts-font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--tts-warm-white);
+}
+
+.tts-comms-preview__id {
+  font-size: 0.7rem;
+  color: var(--tts-muted-grey);
+}
+
+.tts-comms-preview__headline {
+  margin: 0;
+  font-family: var(--tts-font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--tts-warm-white);
+}
+
+.tts-comms-preview__body {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--tts-warm-white);
+}
+
+.tts-comms-lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0;
+  border-top: 1px solid rgba(242, 241, 235, 0.08);
+  border-bottom: 1px solid rgba(242, 241, 235, 0.08);
+}
+
+.tts-comms-lang-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.7rem;
+  color: var(--tts-muted-grey);
+}
+
+.tts-comms-lang-btns {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+/* Future Voice Call Workspace */
+.tts-comms-voice-card {
+  padding: 0.8rem 0.9rem;
+  background: #171916;
+  border: 1px solid rgba(242, 241, 235, 0.14);
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.tts-comms-voice-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.tts-comms-voice-card__title {
+  font-family: var(--tts-font-display);
+  font-size: 0.86rem;
+  letter-spacing: 0.06em;
+}
+
+.tts-comms-voice-card__sub {
+  font-size: 0.68rem;
+  color: var(--tts-muted-grey);
+}
+
+.tts-comms-voice-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.6rem;
+  font-size: 0.75rem;
+}
+
+/* Right 35% Operational Event Feed + Channels */
+.tts-comms-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.tts-comms-feed-panel,
+.tts-comms-channels-panel {
+  padding: 0.85rem 0.95rem;
+  background: #141613;
+  border: 1px solid rgba(242, 241, 235, 0.14);
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.tts-comms-feed-head,
+.tts-comms-channels-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.tts-comms-filters {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.tts-comms-filter-btn {
+  padding: 0.24rem 0.52rem;
+  background: #1a1c19;
+  border: 1px solid rgba(242, 241, 235, 0.16);
+  border-radius: 2px;
+  color: var(--tts-muted-grey);
+  font-family: var(--tts-font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tts-comms-filter-btn--active {
+  border-color: var(--tts-safe-green);
+  color: var(--tts-safe-green);
+  background: rgba(134, 201, 155, 0.1);
+}
+
+.tts-comms-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.tts-comms-evt {
+  background: #181a17;
+  border: 1px solid rgba(242, 241, 235, 0.1);
+  border-radius: 2px;
+}
+
+.tts-comms-evt--selected {
+  border-color: var(--tts-signal-orange);
+  background: rgba(255, 96, 56, 0.06);
+}
+
+.tts-comms-evt__btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  background: transparent;
+  border: none;
+  color: var(--tts-warm-white);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tts-comms-evt__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--tts-muted-grey);
+  flex-shrink: 0;
+}
+
+.tts-comms-evt__dot--green {
+  border-color: var(--tts-safe-green);
+  background: var(--tts-safe-green);
+}
+
+.tts-comms-evt__dot--orange {
+  border-color: var(--tts-signal-orange);
+  background: var(--tts-signal-orange);
+}
+
+.tts-comms-evt__time {
+  font-size: 0.66rem;
+  color: var(--tts-muted-grey);
+  flex-shrink: 0;
+}
+
+.tts-comms-evt__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tts-comms-evt__main strong {
+  font-size: 0.72rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tts-comms-evt__main span {
+  font-size: 0.68rem;
+  color: var(--tts-muted-grey);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tts-comms-evt__details {
+  padding: 0.5rem 0.65rem;
+  border-top: 1px solid rgba(242, 241, 235, 0.1);
+  font-size: 0.68rem;
+  color: var(--tts-muted-grey);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.tts-comms-evt__payload {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  color: var(--tts-warm-white);
+  word-break: break-word;
+}
+
+/* 4 Compact Channel Cards */
+.tts-comms-channels-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.tts-comms-channel {
+  padding: 0.65rem 0.6rem;
+  background: #181a17;
+  border: 1px solid rgba(242, 241, 235, 0.14);
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.38rem;
+  text-align: center;
+  color: var(--tts-muted-grey);
+}
+
+.tts-comms-channel strong {
+  font-family: var(--tts-font-mono);
+  font-size: 0.7rem;
+  color: var(--tts-warm-white);
+}
+
+.tts-comms-channel--active {
+  border-color: rgba(134, 201, 155, 0.55);
+  background: rgba(134, 201, 155, 0.06);
+  color: var(--tts-safe-green);
+}
+
+.tts-comms-analytics {
+  margin-top: 0.1rem;
+}
+
+@media (max-width: 1120px) {
+  .tts-comms-meta-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tts-comms-voice-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .tts-comms-mobile-tabs {
+    display: flex;
+  }
+
+  .tts-comms-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tts-comms-mobile-hidden {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .tts-comms-header {
+    padding: 0.7rem 0.85rem;
+  }
+
+  .tts-comms-header__title {
+    font-size: 1.2rem;
+  }
+
+  .tts-comms-meta-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tts-comms-voice-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
 
 

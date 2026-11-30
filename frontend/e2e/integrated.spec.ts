@@ -336,14 +336,51 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     });
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // 7 & 8. Events, Comms & Analytics (C12: /api/v1/events persisted replay + C16: EN vs AS/BRX + live vs B6 separation)
+    // 7 & 8. Events, Comms & Analytics (Page 07: /api/v1/events persisted replay + EN vs AS/BRX + channels + deferred telephony + B6 analytics)
     await page
       .getByRole("button", { name: "Events, Comms & Analytics" })
       .click();
+    await expect(
+      page.getByRole("heading", { name: /EVENTS & COMMUNICATIONS/i })
+    ).toBeVisible();
     await expect(page.getByText(/PERSISTED EVENT REPLAY/i).first()).toBeVisible();
     await expect(page.getByText(/APPROVED ARTIFACT \(APR-/).first()).toBeVisible();
     await expect(page.getByText(/BRIEF-/).first()).toBeVisible();
-    await expect(page.getByText("SMS Delivery Unavailable").first()).toBeVisible();
+    await expect(page.getByText("TELEPHONY NOT CONFIGURED").first()).toBeVisible();
+    await expect(page.getByText("SMS Delivery Unavailable").first()).toBeAttached();
+
+    // Expand first event in Live Event Feed to verify inline details
+    await page.locator(".tts-comms-evt__btn").first().click();
+
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page07-comms-desktop-1920x1080.png`,
+      fullPage: false,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page07-comms-desktop-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Mobile 390x844 communication-first layout + separate Events tab
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page07-comms-mobile-390x844.png`,
+      fullPage: true,
+    });
+    await page.getByRole("tab", { name: /Live Event Feed/i }).click();
+    await page.waitForTimeout(200);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page07-events-mobile-390x844.png`,
+      fullPage: true,
+    });
+    await page.getByRole("tab", { name: "Communications" }).click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     await page.getByRole("button", { name: /Assamese/i }).click();
     await expect(
       page.getByText("No approved communication artifacts in integrated mode")
