@@ -1279,6 +1279,28 @@ export function App({
               previousPlan={previousPlan}
               isPlanExpired={isPlanExpired}
               isMockMode={isMockMode}
+              scheduledClosures={segmentClosureTimes}
+              isRunningScenario={isRunningScenario}
+              onRecalculatePlan={() => {
+                void handleLaunchScenario({
+                  scenario_id: activePlan?.scenario_id ?? selectedScenarioId,
+                  provider_type:
+                    scenarios.find(
+                      (s) =>
+                        s.scenario_id ===
+                        (activePlan?.scenario_id ?? selectedScenarioId)
+                    )?.provider_type ??
+                    (isMockMode ? "synthetic_simulation" : "historical_replay"),
+                  requested_by: "ui-evacuation-recalculate",
+                  severity_multiplier: severityMultiplier,
+                  blocked_road_segment_ids: blockedSegments,
+                  segment_closure_times:
+                    Object.keys(segmentClosureTimes).length > 0
+                      ? segmentClosureTimes
+                      : undefined,
+                  safety_buffer_minutes: safetyBufferMinutes,
+                });
+              }}
             />
           ) : null}
 

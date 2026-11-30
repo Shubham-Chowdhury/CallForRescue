@@ -135,6 +135,9 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
 
     // 4. Evacuation Planning (C10: ZONE-INLAND-02 +30.6 min SAFE_MARGIN, ZONE-COASTAL-01 Preparation Baseline Only)
     await page.getByRole("button", { name: "Evacuation & Receipts" }).click();
+    await expect(
+      page.getByRole("heading", { name: "EVACUATION PLANNING" })
+    ).toBeVisible();
     await expect(page.getByText("ZONE-INLAND-02").first()).toBeVisible();
     await expect(page.getByText("SAFE MARGIN").first()).toBeVisible();
     await expect(page.getByText("+30.6 min").first()).toBeVisible();
@@ -151,6 +154,77 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       path: `${SCREENSHOT_DIR}/04-evacuation-planning.png`,
       fullPage: true,
     });
+
+    // Page 04 — Default Evacuation Overview + Zone-wise Timeline at 1920x1080 and 1440x900
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(800);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page04-evac-overview-1920x1080.png`,
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(500);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page04-evac-overview-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Select feasible zone ZONE-INLAND-02 to verify timeline + inspector + route preview
+    await page.getByRole("button", { name: /ZONE-INLAND-02/i }).first().click();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Plan inspector" })
+        .getByText("ZONE-INLAND-02", { exact: true })
+    ).toBeVisible();
+    await page.waitForTimeout(700);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page04-evac-feasible-inspector-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Select unresolved / infeasible zone ZONE-COASTAL-01
+    await page.getByRole("button", { name: /ZONE-COASTAL-01/i }).first().click();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Plan inspector" })
+        .getByText("Infeasible (Shelter-in-Place)")
+    ).toBeVisible();
+    await page.waitForTimeout(700);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page04-evac-unresolved-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Allocation view (including split-zone / overflow rows)
+    await page.getByRole("tab", { name: "Allocation" }).click();
+    await expect(
+      page.getByText(/POPULATION & SHELTER ALLOCATION/i)
+    ).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page04-evac-allocation-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Engine Evidence view
+    await page.getByRole("tab", { name: "Engine Evidence" }).click();
+    await expect(
+      page.getByText(/DETERMINISTIC COMPUTATIONAL EVIDENCE/i)
+    ).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page04-evac-evidence-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Mobile 390x844 layout
+    await page.getByRole("tab", { name: "Plan Overview" }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page04-evac-mobile-390x844.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // 5. Shelter Management (SHLT-HIGH-GROUND-01 6,200 assigned / 13,000 avail)
     await page.getByRole("button", { name: "Shelters & Livestock" }).click();

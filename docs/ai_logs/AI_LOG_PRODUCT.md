@@ -6,6 +6,22 @@
 
 ## Log Entries
 
+### 2026-12-01 — Page 04 Evacuation Planning: Final UI/UX Redesign (Developer C)
+- **Task IDs**: `PAGE-04` (Evacuation Planning Redesign — awaiting visual approval before Page 05 — Shelters & Resources)
+- **Scope**:
+  - Rebuilt `frontend/src/features/evacuation/EvacuationView.tsx`, created `frontend/src/features/evacuation/zoneRoutePreviewBuilder.ts`, added `tts-evac-*` Swiss editorial styling in `frontend/src/styles/global.css`, wired `onRecalculatePlan` / `scheduledClosures` / `isRunningScenario` in `frontend/src/App.tsx`, and added Page 04 E2E & screenshot coverage in `frontend/e2e/integrated.spec.ts` (preserving District Dashboard, Operational Map, CHIEF Intelligence, AppShell, backend, and engines untouched).
+  - Compact header (`EVACUATION PLANNING`, subtitle `Route optimization, population allocation and evacuation scheduling.`, lifecycle & revision badges) with 4 functional view tabs (`Plan Overview`, `Allocation`, `Schedule`, `Engine Evidence`).
+  - Compact 5-metric strip (`Population at Risk`, `Feasible Zones`, `Unresolved Population`, `Assigned Shelters`, `Max Time-to-Safety`) + prominent Signal Orange `RECALCULATE PLAN` action.
+  - Primary horizontal Gantt-style Evacuation Timeline (`ENG-03`) displaying Mobilization, Clearance, Physical Transit, Safety Buffer, Remaining Margin, vertical `#FF6038` Hazard Arrival deadline markers (`T+...m`), and unavailable hatched timelines with actual infeasibility reasons and unresolved population for infeasible zones.
+  - Secondary interactive `ROUTE PREVIEW` map (`MapLibreVectorCanvas` + SVG/text fallback) focused on the selected zone's origin, assigned shelter(s), primary & alternative corridors, blocked roads, and scheduled closures.
+  - Collapsible right-side `PLAN INSPECTOR` showing zone population, vulnerable population, assigned/unresolved population, assigned shelters, Time-to-Safety, Hazard Arrival, Safety Margin, Evacuation Feasibility, and expandable `ENG-03` calculation breakdown, route details, shelter allocations (with split-zone notice), infeasibility reasons, and engine receipts.
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 4.74s (`dist/assets/index-qwuVXLvd.js`, `dist/assets/index-Czw9sa0a.css`)
+  - `npm run test:e2e` -> `2 passed (5.2s)`
+  - `npm run test:e2e:integrated` -> `3 passed (27.1s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), capturing & visually verifying Page 04 screenshots across `1920x1080`, `1440x900` (overview, feasible inspector, unresolved state, allocation, engine evidence), and `390x844` mobile.
+
 ### 2026-12-01 — Page 03 CHIEF Intelligence: Final UI/UX Redesign (Developer C)
 - **Task IDs**: `PAGE-03` (CHIEF Intelligence Redesign — awaiting visual approval before Page 04 — Evacuation Planning)
 - **Scope**:

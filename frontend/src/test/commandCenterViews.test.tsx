@@ -103,6 +103,7 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         activePlan={verified}
         isPlanExpired={false}
         isMockMode={false}
+        initialView="schedule"
       />
     );
     expect(evacLive).toContain("Household-level registry unavailable in integrated backend");
