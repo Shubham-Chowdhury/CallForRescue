@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FixtureMockApiClient } from "../services/mockApiClient";
 import { TimeToSafetyApiError } from "../services/httpApiClient";
+import { FixtureMockApiClient } from "../services/mockApiClient";
 
-describe("FixtureMockApiClient (PRD-103 mock adapter)", () => {
+describe("FixtureMockApiClient (isolated local mock adapter)", () => {
   it("loads health and filters scenarios by provider_type", async () => {
     const client = new FixtureMockApiClient();
     const health = await client.getHealth();
@@ -32,25 +32,37 @@ describe("FixtureMockApiClient (PRD-103 mock adapter)", () => {
     expect(verifiedPlan.safety_verification.passed).toBe(true);
     expect(verifiedPlan.is_simulated).toBe(true);
 
-    const approval = await client.submitOfficialApproval(verifiedPlan.plan_id, {
-      official_id: "OFF-IC-104",
-      official_name: "Capt. R. Nair",
-      official_role: "Incident Commander",
-      decision: "APPROVE",
-      rationale: "Safety gate passed and routes are verified.",
-      acknowledges_simulation_prototype: true,
-    });
-    expect(approval.lifecycle_status).toBe("APPROVED_FOR_PUBLICATION");
-
-    await expect(
-      client.submitOfficialApproval(verifiedPlan.plan_id, {
+    const digest = client.getPlanDigest(verifiedPlan.plan_id);
+    const approval = await client.submitOfficialApproval(
+      verifiedPlan.plan_id,
+      {
         official_id: "OFF-IC-104",
         official_name: "Capt. R. Nair",
         official_role: "Incident Commander",
-        decision: "REJECT",
-        rationale: "Attempt duplicate decision on finalized plan.",
+        decision: "APPROVE",
+        rationale: "Safety gate passed and routes are verified.",
         acknowledges_simulation_prototype: true,
-      })
+      },
+      {
+        officialToken: "mock-only-official-ic-104",
+        expectedPlanDigest: digest,
+      }
+    );
+    expect(approval.lifecycle_status).toBe("APPROVED_FOR_PUBLICATION");
+
+    await expect(
+      client.submitOfficialApproval(
+        verifiedPlan.plan_id,
+        {
+          official_id: "OFF-IC-104",
+          official_name: "Capt. R. Nair",
+          official_role: "Incident Commander",
+          decision: "REJECT",
+          rationale: "Attempt duplicate decision on finalized plan.",
+          acknowledges_simulation_prototype: true,
+        },
+        { officialToken: "mock-only-official-ic-104" }
+      )
     ).rejects.toMatchObject({ status: 409, code: "PLAN_ALREADY_FINALIZED" });
 
     const blockedPlan = await client.runScenario({
@@ -63,14 +75,18 @@ describe("FixtureMockApiClient (PRD-103 mock adapter)", () => {
     expect(blockedPlan.safety_verification.passed).toBe(false);
 
     await expect(
-      client.submitOfficialApproval(blockedPlan.plan_id, {
-        official_id: "OFF-IC-104",
-        official_name: "Capt. R. Nair",
-        official_role: "Incident Commander",
-        decision: "APPROVE",
-        rationale: "Attempting override on blocked plan should fail.",
-        acknowledges_simulation_prototype: true,
-      })
+      client.submitOfficialApproval(
+        blockedPlan.plan_id,
+        {
+          official_id: "OFF-IC-104",
+          official_name: "Capt. R. Nair",
+          official_role: "Incident Commander",
+          decision: "APPROVE",
+          rationale: "Attempting override on blocked plan should fail.",
+          acknowledges_simulation_prototype: true,
+        },
+        { officialToken: "mock-only-official-ic-104" }
+      )
     ).rejects.toMatchObject({ status: 409, code: "SAFETY_GATE_BLOCKED" });
   });
 
@@ -79,7 +95,7 @@ describe("FixtureMockApiClient (PRD-103 mock adapter)", () => {
     await expect(client.getHealth()).rejects.toBeInstanceOf(TimeToSafetyApiError);
   });
 
-  it("enforces official token authorization and identity matching in mock adapter", async () => {
+  it("enforces official token authorization and digest matching in mock adapter", async () => {
     const client = new FixtureMockApiClient();
     const plan = await client.runScenario({
       scenario_id: "coastal-cyclone-sim-01",
@@ -88,18 +104,14 @@ describe("FixtureMockApiClient (PRD-103 mock adapter)", () => {
     });
 
     await expect(
-      client.submitOfficialApproval(
-        plan.plan_id,
-        {
-          official_id: "OFF-IC-104",
-          official_name: "Capt. R. Nair",
-          official_role: "Incident Commander",
-          decision: "APPROVE",
-          rationale: "Testing unauthorized credential rejection.",
-          acknowledges_simulation_prototype: true,
-        },
-        { officialToken: "bad-token" }
-      )
+      client.submitOfficialApproval(plan.plan_id, {
+        official_id: "OFF-IC-104",
+        official_name: "Capt. R. Nair",
+        official_role: "Incident Commander",
+        decision: "APPROVE",
+        rationale: "Missing credential should fail closed.",
+        acknowledges_simulation_prototype: true,
+      })
     ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED_OFFICIAL" });
 
     await expect(
@@ -113,8 +125,26 @@ describe("FixtureMockApiClient (PRD-103 mock adapter)", () => {
           rationale: "Analyst should not be permitted to approve plans.",
           acknowledges_simulation_prototype: true,
         },
-        { officialToken: "dev-analyst-token-01" }
+        { officialToken: "mock-only-analyst-01" }
       )
     ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN_OFFICIAL_ROLE" });
+
+    await expect(
+      client.submitOfficialApproval(
+        plan.plan_id,
+        {
+          official_id: "OFF-IC-104",
+          official_name: "Capt. R. Nair",
+          official_role: "Incident Commander",
+          decision: "APPROVE",
+          rationale: "Stale digest mismatch must be rejected.",
+          acknowledges_simulation_prototype: true,
+        },
+        {
+          officialToken: "mock-only-official-ic-104",
+          expectedPlanDigest: "stale-digest",
+        }
+      )
+    ).rejects.toMatchObject({ status: 409, code: "STALE_OR_EXPIRED_PLAN" });
   });
 });

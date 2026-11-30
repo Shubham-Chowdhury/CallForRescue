@@ -1,8 +1,35 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
+function ttsPrecacheManifestPlugin(): Plugin {
+  return {
+    name: "tts-precache-manifest",
+    generateBundle(_options, bundle) {
+      const assets = new Set<string>(["/", "/index.html", "/manifest.webmanifest"]);
+      for (const fileName of Object.keys(bundle)) {
+        if (!fileName.endsWith(".map")) {
+          assets.add(`/${fileName}`);
+        }
+      }
+      this.emitFile({
+        type: "asset",
+        fileName: "precache-manifest.json",
+        source: JSON.stringify(
+          {
+            cache_version: "tts-v3-shell-v2",
+            generated_at: new Date().toISOString(),
+            assets: Array.from(assets).sort(),
+          },
+          null,
+          2
+        ),
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), ttsPrecacheManifestPlugin()],
   server: {
     port: 5173,
   },

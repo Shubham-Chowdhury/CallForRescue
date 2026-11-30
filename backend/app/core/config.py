@@ -10,28 +10,18 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from tts_contracts import CONTRACT_VERSION
 
-DEFAULT_PROTOTYPE_OFFICIAL_TOKENS: dict[str, dict[str, Any]] = {
-    "dev-official-token-ic-104": {
-        "official_id": "OFF-IC-104",
-        "official_name": "Capt. R. Nair",
-        "official_role": "Incident Commander",
-        "can_approve": True,
-    },
-    "dev-analyst-token-01": {
-        "official_id": "eoc-analyst-01",
-        "official_name": "EOC Simulation Analyst",
-        "official_role": "EOC Simulation Analyst",
-        "can_approve": False,
-    },
-}
-
 
 def _default_fixtures_dir() -> Path:
     return Path(__file__).resolve().parents[3] / "fixtures" / "api"
 
 
 class AppSettings(BaseSettings):
-    """Application settings loaded from `TTS_*` environment variables."""
+    """Application settings loaded from `TTS_*` environment variables.
+
+    Hardcoded privileged approval credentials are intentionally absent; servers
+    must inject `TTS_OFFICIAL_TOKENS_JSON` (or an external auth provider) to
+    authorize official approvals.
+    """
 
     model_config = SettingsConfigDict(
         env_prefix="TTS_",
@@ -73,10 +63,10 @@ class AppSettings(BaseSettings):
         return value
 
     def get_official_token_registry(self) -> dict[str, dict[str, Any]]:
-        """Return configured official credential records (prototype defaults if unset)."""
-        if self.official_tokens_json.strip():
-            parsed = json.loads(self.official_tokens_json)
-            if not isinstance(parsed, dict):
-                raise ValueError("TTS_OFFICIAL_TOKENS_JSON must be a JSON object")
-            return parsed
-        return dict(DEFAULT_PROTOTYPE_OFFICIAL_TOKENS)
+        """Return configured official credentials (`{}` fails closed if unset)."""
+        if not self.official_tokens_json.strip():
+            return {}
+        parsed = json.loads(self.official_tokens_json)
+        if not isinstance(parsed, dict):
+            raise TypeError("TTS_OFFICIAL_TOKENS_JSON must be a JSON object")
+        return parsed

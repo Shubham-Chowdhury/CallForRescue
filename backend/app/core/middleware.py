@@ -24,6 +24,7 @@ def install_middlewares(app: FastAPI, settings: AppSettings) -> None:
             "X-TTS-Contract-Version",
             "X-TTS-Simulation-Mode",
             "X-TTS-Execution-Mode",
+            "X-Plan-Digest",
             "X-Request-Id",
         ],
     )
@@ -38,6 +39,7 @@ def install_middlewares(app: FastAPI, settings: AppSettings) -> None:
         request.state.request_id = request_id
         request.state.is_simulated = False
         request.state.execution_mode = None
+        request.state.plan_digest = None
 
         response = await call_next(request)
         response.headers["X-TTS-Contract-Version"] = (
@@ -49,4 +51,7 @@ def install_middlewares(app: FastAPI, settings: AppSettings) -> None:
         execution_mode = getattr(request.state, "execution_mode", None)
         if isinstance(execution_mode, str) and execution_mode:
             response.headers["X-TTS-Execution-Mode"] = execution_mode
+        plan_digest = getattr(request.state, "plan_digest", None)
+        if isinstance(plan_digest, str) and plan_digest:
+            response.headers["X-Plan-Digest"] = plan_digest
         return response

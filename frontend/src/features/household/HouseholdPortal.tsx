@@ -10,7 +10,9 @@ import { useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
 import { LifecycleStatusBadge, ZoneStatusBadge } from "../../components/StatusBadge";
 import {
-  isCachedPlanValidForGuidance,
+  evaluateHouseholdGuidanceEligibility,
+  isRecordExpired,
+  verifyPackIntegrity,
   type CachedApprovedPlan,
   type OfflineVillagePack,
   type QueuedFieldReport,
@@ -22,21 +24,35 @@ export interface HouseholdPortalProps {
   activePlan: EvacuationPlanResponse | null;
   cachedPlan: CachedApprovedPlan | null;
   villagePacks: OfflineVillagePack[];
+  invalidatedPlanIds?: string[];
+  latestWorldStateVersion?: string | null;
   dataset: DistrictMapDataset;
   isOnline: boolean;
   onCacheApprovedPlan: () => void;
   onClearOfflineData: () => void;
-  onSubmitAssistanceRequest: (report: Omit<QueuedFieldReport, "sync_status" | "verification_state" | "created_at" | "last_attempt_at" | "conflict_reason">) => void;
+  onSubmitAssistanceRequest: (
+    report: Omit<
+      QueuedFieldReport,
+      | "sync_status"
+      | "verification_state"
+      | "created_at"
+      | "last_attempt_at"
+      | "conflict_reason"
+    >
+  ) => void;
 }
 
 /**
- * Mobile-first, low-bandwidth Household Evacuation Application (`Part 5`).
- * Displays approved guidance ONLY; blocks expired or unapproved deadlines.
+ * Mobile-first, low-bandwidth Household Evacuation Application (`Step 3`).
+ * Enforces strict 7-point guidance eligibility, zone-level labeling,
+ * non-fallback on invalidated/superseded plans, and version-bound comms.
  */
 export function HouseholdPortal({
   activePlan,
   cachedPlan,
   villagePacks,
+  invalidatedPlanIds = [],
+  latestWorldStateVersion = null,
   dataset,
   isOnline,
   onCacheApprovedPlan,
@@ -56,33 +72,40 @@ export function HouseholdPortal({
     dataset.households.find((h) => h.household_id === selectedHouseholdId) ??
     dataset.households[0];
 
-  const liveIsApproved =
-    activePlan?.lifecycle_status === "APPROVED_FOR_PUBLICATION";
-  const cachedIsValid = isCachedPlanValidForGuidance(cachedPlan);
-  const effectivePlan = liveIsApproved
-    ? activePlan
-    : cachedIsValid && cachedPlan
-    ? cachedPlan.payload
-    : null;
+  const eligibility = evaluateHouseholdGuidanceEligibility({
+    livePlan: activePlan,
+    cachedPlan,
+    zoneId: selectedHousehold?.zone_id,
+    invalidatedPlanIds,
+    latestWorldStateVersion,
+  });
 
-  const isCachedExpired =
-    cachedPlan !== null && !isCachedPlanValidForGuidance(cachedPlan);
+  const liveCanCache =
+    activePlan?.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
+    activePlan.safety_verification.passed &&
+    activePlan.official_approval?.decision === "APPROVE" &&
+    !invalidatedPlanIds.includes(activePlan.plan_id);
 
-  const zoneTts = effectivePlan?.zone_tts_results.find(
-    (z) => z.zone_id === selectedHousehold?.zone_id
-  );
-  const route = effectivePlan?.route_assessments.find(
-    (r) =>
-      r.route_id === zoneTts?.recommended_route_id ||
-      r.zone_id === selectedHousehold?.zone_id
-  );
-  const allocation = effectivePlan?.shelter_allocations.find(
-    (s) => s.zone_id === selectedHousehold?.zone_id
-  );
   const livestock = dataset.livestock_groups.find(
     (g) => g.zone_id === selectedHousehold?.zone_id
   );
-  const instructions = dataset.alert_drafts.find((d) => d.language === language);
+
+  // Version-bound communication artifact check: drafts remain labeled DRAFT.
+  const matchingComms = dataset.alert_drafts.find(
+    (d) => d.language === language
+  );
+  const commsApprovedForActivePlan =
+    eligibility.status === "ELIGIBLE" &&
+    eligibility.plan !== null &&
+    matchingComms !== undefined &&
+    !isRecordExpired(matchingComms.expires_at);
+
+  const validPacks = villagePacks.filter(
+    (pack) =>
+      verifyPackIntegrity(pack) &&
+      !isRecordExpired(pack.expires_at) &&
+      !invalidatedPlanIds.includes(pack.bound_plan_id)
+  );
 
   const handleAssistanceSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -96,7 +119,7 @@ export function HouseholdPortal({
       severity: "WARNING",
     });
     setSubmittedConfirmation(
-      `Queued request ${submissionId} (PENDING_VERIFICATION).`
+      `Queued request ${submissionId} (PENDING_VERIFICATION — requires backend sync).`
     );
     setAssistanceNote("");
   };
@@ -117,7 +140,7 @@ export function HouseholdPortal({
             Network: <strong>{isOnline ? "ONLINE" : "OFFLINE (CACHED MODE)"}</strong>{" "}
             &middot; Last Sync:{" "}
             <span className="mono">
-              {cachedPlan?.last_synced_at ?? "Not synced offline"}
+              {eligibility.lastSyncedAt ?? "Not synced offline"}
             </span>
           </div>
         </div>
@@ -142,19 +165,20 @@ export function HouseholdPortal({
         </div>
       </div>
 
-      {/* Offline Sync Disclaimer */}
+      {/* Offline Sync & Tile Notice */}
       <div className="tts-callout" style={{ fontSize: "0.84rem" }}>
         <WifiOff size={14} aria-hidden="true" />{" "}
-        <strong>Offline Guidance Notice:</strong> Offline information cannot
-        reflect environmental changes occurring after the last synchronization.
-        Public village packs exclude private household identifiers.
+        <strong>Offline &amp; Map Boundary Notice:</strong> Offline guidance
+        cannot reflect environmental changes occurring after the last
+        synchronization. Public village packs exclude private household
+        identifiers, and offline map tiles are not bundled in this prototype.
       </div>
 
       {/* Household Selector */}
       <div className="tts-form-row">
         <div className="tts-form-group">
           <label className="tts-label" htmlFor="hh-portal-selector">
-            Select Household Profile (Synthetic Demo)
+            Select Household Profile (Synthetic Directory)
           </label>
           <select
             id="hh-portal-selector"
@@ -176,7 +200,7 @@ export function HouseholdPortal({
             <button
               type="button"
               className="tts-btn-primary"
-              disabled={!liveIsApproved}
+              disabled={!liveCanCache}
               onClick={onCacheApprovedPlan}
             >
               <Download size={15} aria-hidden="true" />
@@ -194,131 +218,140 @@ export function HouseholdPortal({
         </div>
       </div>
 
-      {/* Guardrail for Expired or Unapproved Plans */}
-      {isCachedExpired ? (
-        <div className="tts-callout tts-callout--critical" role="alert">
-          <AlertTriangle size={16} aria-hidden="true" />{" "}
-          <strong>EXPIRED OFFLINE PLAN:</strong> Your cached evacuation plan
-          expired at <span className="mono">{cachedPlan?.expires_at}</span>.
-          Expired evacuation deadlines are hidden and must not be followed as
-          current guidance. Reconnect to sync an approved update.
-        </div>
-      ) : null}
-
-      {!effectivePlan ? (
-        <>
-          {activePlan ? (
-            <div className="tts-callout tts-callout--critical" role="alert">
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                <strong>No Approved Public Evacuation Order:</strong>
+      {/* Explicit Status Guards: EXPIRED / INVALIDATED / BLOCKED / UNAVAILABLE / UNKNOWN */}
+      {eligibility.status !== "ELIGIBLE" ? (
+        eligibility.status === "UNKNOWN" ? (
+          <EmptyState
+            title="Guidance Status: UNKNOWN"
+            description={eligibility.reason}
+          />
+        ) : (
+          <div className="tts-callout tts-callout--critical" role="alert">
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+              <AlertTriangle size={16} aria-hidden="true" />
+              <strong>Guidance Status: {eligibility.status}</strong>
+              {activePlan ? (
                 <LifecycleStatusBadge status={activePlan.lifecycle_status} />
-              </div>
-              <p style={{ margin: "0.4rem 0 0" }}>
-                Unapproved, blocked, or expired plans cannot be shown as valid
-                household evacuation instructions. Authorize approval in Safety
-                &amp; Approvals first.
-              </p>
+              ) : null}
             </div>
-          ) : (
-            <EmptyState
-              title="No approved evacuation plan cached"
-              description="Approve a verified plan in the District Command Centre and save it for offline household access."
-            />
-          )}
-        </>
+            <p style={{ margin: "0.4rem 0 0" }}>{eligibility.reason}</p>
+          </div>
+        )
       ) : (
         <div className="tts-stack">
           <div className="tts-callout tts-callout--verified">
             <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
               <strong>
-                Approved Evacuation Plan:{" "}
-                <span className="mono">{effectivePlan.plan_id}</span>
+                Approved Zone-Level Guidance:{" "}
+                <span className="mono">{eligibility.plan!.plan_id}</span>
               </strong>
-              <LifecycleStatusBadge status={effectivePlan.lifecycle_status} />
+              <LifecycleStatusBadge status={eligibility.plan!.lifecycle_status} />
             </div>
-            {cachedPlan ? (
-              <div className="mono" style={{ fontSize: "0.76rem", marginTop: "0.25rem" }}>
-                World State: {cachedPlan.world_state_version} &middot; Expires:{" "}
-                {cachedPlan.expires_at}
-              </div>
-            ) : null}
+            <div className="mono" style={{ fontSize: "0.76rem", marginTop: "0.25rem" }}>
+              Allocation Scope: ZONE-LEVEL ASSIGNMENT ({selectedHousehold?.zone_id}) &middot;{" "}
+              Plan Version: v{eligibility.plan!.contract_version}
+              {eligibility.expiresAt ? ` · Expires: ${eligibility.expiresAt}` : ""}
+            </div>
           </div>
 
           <div className="tts-kpi-strip">
             <div className="tts-kpi">
-              <div className="tts-kpi__label">Assigned Shelter</div>
+              <div className="tts-kpi__label">Zone Shelter Assignment</div>
               <div className="tts-kpi__value mono">
-                {allocation?.shelter_id ?? "CHECK SHELTER DESK"}
+                {eligibility.assignedShelter!.shelter_id}
               </div>
             </div>
             <div className="tts-kpi">
-              <div className="tts-kpi__label">Saved Route</div>
+              <div className="tts-kpi__label">Verified Zone Route</div>
               <div className="tts-kpi__value mono">
-                {route?.route_id ?? "N/A"} ({route?.estimated_transit_minutes ?? "--"}m)
+                {eligibility.assignedRoute!.route_id} (
+                {eligibility.assignedRoute!.estimated_transit_minutes}m)
               </div>
             </div>
             <div className="tts-kpi">
-              <div className="tts-kpi__label">Preparation Margin</div>
+              <div className="tts-kpi__label">Zone Preparation Margin</div>
               <div className="tts-kpi__value tabular">
-                {zoneTts ? `${zoneTts.safety_margin_minutes.toFixed(1)} min` : "N/A"}
+                {eligibility.zoneTts!.safety_margin_minutes.toFixed(1)} min
               </div>
             </div>
             <div className="tts-kpi">
               <div className="tts-kpi__label">Zone Status</div>
               <div className="tts-kpi__value">
-                {zoneTts ? (
-                  <ZoneStatusBadge status={zoneTts.evacuation_status} />
-                ) : (
-                  "UNKNOWN"
-                )}
+                <ZoneStatusBadge status={eligibility.zoneTts!.evacuation_status} />
               </div>
             </div>
           </div>
 
           <div className="tts-callout">
             <div>
-              <strong>Assistance Needs Registered:</strong>{" "}
+              <strong>Registered Household Assistance Needs:</strong>{" "}
               {selectedHousehold && selectedHousehold.assistance_requirements.length > 0
                 ? selectedHousehold.assistance_requirements.join(", ")
                 : "None flagged"}
             </div>
             <div style={{ marginTop: "0.25rem" }}>
-              <strong>Livestock Guidance:</strong>{" "}
+              <strong>Zone Livestock Guidance:</strong>{" "}
               {livestock
-                ? `${livestock.animal_type} (${livestock.quantity} in zone) -> ${livestock.assigned_shelter_id ?? "Pending shelter assignment"} (${livestock.transport_required})`
+                ? `${livestock.animal_type} (${livestock.quantity} in zone) -> ${livestock.assigned_shelter_id ?? "UNRESOLVED"} (${livestock.transport_required})`
                 : "No livestock group registered in zone."}
             </div>
           </div>
-
-          {instructions ? (
-            <div className="tts-panel" style={{ background: "var(--tts-bg-subtle)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                <strong>{instructions.headline}</strong>
-                <button
-                  type="button"
-                  className="tts-btn-secondary"
-                  disabled={!instructions.voice_available}
-                >
-                  <Volume2 size={15} aria-hidden="true" />
-                  {instructions.voice_available
-                    ? "Play Voice Guidance"
-                    : "Audio Unavailable"}
-                </button>
-              </div>
-              <p style={{ margin: "0.45rem 0 0" }}>{instructions.body}</p>
-            </div>
-          ) : null}
         </div>
       )}
 
+      {/* Version-bound Multilingual Communication Artifact */}
+      {matchingComms ? (
+        <div className="tts-panel" style={{ background: "var(--tts-bg-subtle)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+            <span
+              className={`tts-badge ${
+                commsApprovedForActivePlan
+                  ? "tts-badge--verified"
+                  : "tts-badge--warning"
+              }`}
+            >
+              {commsApprovedForActivePlan
+                ? `APPROVED GUIDANCE (${eligibility.plan?.plan_id})`
+                : "DRAFT — NOT APPROVED FOR HOUSEHOLD GUIDANCE"}
+            </span>
+            <button
+              type="button"
+              className="tts-btn-secondary"
+              disabled={!commsApprovedForActivePlan || !matchingComms.voice_available}
+            >
+              <Volume2 size={15} aria-hidden="true" />
+              {commsApprovedForActivePlan && matchingComms.voice_available
+                ? "Play Voice Guidance"
+                : "Audio Disabled Until Approved"}
+            </button>
+          </div>
+          {commsApprovedForActivePlan ? (
+            <>
+              <strong style={{ display: "block", marginTop: "0.45rem" }}>
+                {matchingComms.headline}
+              </strong>
+              <p style={{ margin: "0.35rem 0 0" }}>{matchingComms.body}</p>
+            </>
+          ) : (
+            <p style={{ margin: "0.45rem 0 0", color: "var(--tts-text-muted)" }}>
+              Approved version-bound {matchingComms.language_label} instructions
+              are currently unavailable because no valid approved plan is active.
+            </p>
+          )}
+        </div>
+      ) : null}
+
       {/* Offline Village Packs Summary */}
       <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
-        <strong>Cached Public Village Packs ({villagePacks.length}):</strong>{" "}
-        {villagePacks.length > 0
-          ? villagePacks
-              .map((p) => `${p.village_name} (${p.pack_version})`)
+        <strong>Valid Offline Public Village Packs ({validPacks.length}):</strong>{" "}
+        {validPacks.length > 0
+          ? validPacks
+              .map(
+                (p) =>
+                  `${p.village_name} (${p.pack_version}, plan ${p.bound_plan_id})`
+              )
               .join(", ")
-          : "None cached yet (private household data excluded)."}
+          : "None cached/valid (expired packs excluded; private household data excluded)."}
       </div>
 
       {/* Report Assistance Need */}

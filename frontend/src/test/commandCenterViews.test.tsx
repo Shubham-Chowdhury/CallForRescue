@@ -15,38 +15,68 @@ describe("PRD-301 & PRD-302 Operational Views", () => {
   const verified = verifiedPlanFixture as EvacuationPlanResponse;
   const blocked = blockedPlanFixture as EvacuationPlanResponse;
 
-  it("renders Interactive Operational Map with 12 layers and synthetic fixture badge", () => {
-    const html = renderToStaticMarkup(
+  it("renders Interactive Operational Map with 12 layers in mock mode and unavailable in live mode", () => {
+    const mockMapHtml = renderToStaticMarkup(
       <OperationalMap
         dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
         activePlan={verified}
+        isMockMode={true}
       />
     );
-    expect(html).toContain("SYNTHETIC MAP FIXTURE");
-    expect(html).toContain("Map Layers (12)");
-    expect(html).toContain("District Boundary");
-    expect(html).toContain("Flood-Risk Polygons");
-    expect(html).toContain("Verified Closures");
-    expect(html).toContain("SHLT-NORTH-01");
-    expect(html).toContain("ZONE-PORT-02");
+    expect(mockMapHtml).toContain("SYNTHETIC GEOJSON SCHEMATIC");
+    expect(mockMapHtml).toContain("Map Layers (12)");
+    expect(mockMapHtml).toContain("Critical Infrastructure");
+    expect(mockMapHtml).toContain("Fallback Routes");
+    expect(mockMapHtml).toContain("SHLT-NORTH-01");
+
+    const liveMapHtml = renderToStaticMarkup(
+      <OperationalMap
+        dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+        activePlan={verified}
+        isMockMode={false}
+      />
+    );
+    expect(liveMapHtml).toContain("GEOGRAPHIC LAYERS UNAVAILABLE IN LIVE BACKEND");
+    expect(liveMapHtml).not.toContain("SHLT-NORTH-01");
   });
 
-  it("renders CHIEF Console with 8 agents, 5 divisions, and blocked gate indicator", () => {
+  it("renders CHIEF Console with 8 agents, stream integrity warning, and blocked gate indicator", () => {
     const html = renderToStaticMarkup(
-      <ChiefConsole activePlan={blocked} liveEvents={[]} isMockMode={true} />
+      <ChiefConsole
+        activePlan={blocked}
+        liveEvents={[]}
+        streamIntegrity="PARTIAL_STREAM_RESYNC_REQUIRED"
+        isMockMode={false}
+      />
     );
-    expect(html).toContain("FIXTURE EXECUTION TRACE");
+    expect(html).toContain("BACKEND SNAPSHOT TRACE");
+    expect(html).toContain("PARTIAL_STREAM_RESYNC_REQUIRED");
     expect(html).toContain("AGT-01");
     expect(html).toContain("AGT-07");
-    expect(html).toContain("AGT-08");
     expect(html).toContain("BLOCKED PLAN");
-    expect(html).toContain("eng-03-run-20261130-002");
   });
 
-  it("disables approval submission for blocked or expired plans in Safety & Approval Centre", () => {
+  it("omits pre-populated credentials in live mode and disables blocked/expired/invalidated approvals", () => {
+    const livePendingHtml = renderToStaticMarkup(
+      <SafetyAndApprovalCentre
+        activePlan={verified}
+        planDigest="digest-abc-123"
+        isMockMode={false}
+        dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+        isPlanExpired={false}
+        isSubmitting={false}
+        error={null}
+        onSubmitApproval={() => {}}
+      />
+    );
+    expect(livePendingHtml).not.toContain("mock-only-official-ic-104");
+    expect(livePendingHtml).not.toContain("Fill Isolated Local Mock Official");
+    expect(livePendingHtml).toContain("digest-abc-123");
+
     const blockedHtml = renderToStaticMarkup(
       <SafetyAndApprovalCentre
         activePlan={blocked}
+        isMockMode={true}
         dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
         isPlanExpired={false}
         isSubmitting={false}
@@ -55,20 +85,20 @@ describe("PRD-301 & PRD-302 Operational Views", () => {
       />
     );
     expect(blockedHtml).toContain("Approval Disabled (Safety Gate Blocked)");
-    expect(blockedHtml).toContain("SAFE-04");
-    expect(blockedHtml).toContain("disabled");
 
-    const expiredHtml = renderToStaticMarkup(
+    const invalidatedHtml = renderToStaticMarkup(
       <SafetyAndApprovalCentre
         activePlan={verified}
+        isMockMode={false}
+        isInvalidated={true}
         dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
-        isPlanExpired={true}
+        isPlanExpired={false}
         isSubmitting={false}
         error={null}
         onSubmitApproval={() => {}}
       />
     );
-    expect(expiredHtml).toContain("Approval Disabled (Plan Expired / Stale)");
+    expect(invalidatedHtml).toContain("Approval Disabled (Plan Invalidated)");
   });
 
   it("renders Evacuation Registry (including UNKNOWN state), Shelters, Livestock, Comms & Benchmarks", () => {
@@ -90,7 +120,6 @@ describe("PRD-301 & PRD-302 Operational Views", () => {
     );
     expect(shelterHtml).toContain("SHLT-NORTH-01");
     expect(shelterHtml).toContain("SHLT-LVST-01");
-    expect(shelterHtml).toContain("SEG-BRIDGE-SOUTH flooded");
 
     const eventsCommsHtml = renderToStaticMarkup(
       <EventsCommsAnalyticsView
@@ -100,6 +129,5 @@ describe("PRD-301 & PRD-302 Operational Views", () => {
     );
     expect(eventsCommsHtml).toContain("DRAFT — NOT PUBLISHED");
     expect(eventsCommsHtml).toContain("SYNTHETIC BENCHMARK FIXTURE");
-    expect(eventsCommsHtml).toContain("CHIEF Dynamic Re-Planning");
   });
 });

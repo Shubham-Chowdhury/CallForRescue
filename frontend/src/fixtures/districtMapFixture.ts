@@ -296,6 +296,32 @@ export const SYNTHETIC_DISTRICT_MAP_FIXTURE: DistrictMapDataset = {
       provenance: "simulated",
     },
   ],
+  critical_infrastructure: [
+    {
+      infra_id: "INF-HOSP-01",
+      name: "Bay Sector Community Health Centre",
+      facility_type: "HOSPITAL",
+      zone_id: "ZONE-BAY-01",
+      coordinates: [91.695, 26.158],
+      provenance: "observed",
+    },
+    {
+      infra_id: "INF-PWR-02",
+      name: "Port Grid Substation 11kV",
+      facility_type: "SUBSTATION",
+      zone_id: "ZONE-PORT-02",
+      coordinates: [91.775, 26.132],
+      provenance: "observed",
+    },
+    {
+      infra_id: "INF-PUMP-03",
+      name: "Lowland Drainage Pumping Station",
+      facility_type: "WATER_PUMP",
+      zone_id: "ZONE-LOW-03",
+      coordinates: [91.69, 26.108],
+      provenance: "simulated",
+    },
+  ],
   livestock_groups: [
     {
       group_id: "LV-BAY-01",

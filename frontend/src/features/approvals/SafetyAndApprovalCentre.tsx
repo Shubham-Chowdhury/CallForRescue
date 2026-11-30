@@ -18,6 +18,9 @@ import type {
 
 export interface SafetyAndApprovalCentreProps {
   activePlan: EvacuationPlanResponse | null;
+  planDigest?: string;
+  isMockMode: boolean;
+  isInvalidated?: boolean;
   dataset: DistrictMapDataset;
   isPlanExpired: boolean;
   isSubmitting: boolean;
@@ -25,37 +28,34 @@ export interface SafetyAndApprovalCentreProps {
   onSubmitApproval: (
     planId: string,
     payload: OfficialApprovalRequest,
-    officialToken: string
+    officialToken: string,
+    expectedPlanDigest?: string
   ) => void;
 }
 
 /**
- * Independent Safety Gate Panel (`SAFE-01`..`SAFE-06`) & Official Approval Centre (`Part 4`).
- * Frontend button restrictions mirror safety/freshness state for operator clarity;
- * backend authorization, freshness, and safety gates remain authoritative.
+ * Independent Safety Gate Panel (`SAFE-01`..`SAFE-06`) & Official Approval Centre (`Step 6`).
+ * Zero pre-populated privileged credentials in integrated mode.
  */
 export function SafetyAndApprovalCentre({
   activePlan,
+  planDigest,
+  isMockMode,
+  isInvalidated = false,
   dataset,
   isPlanExpired,
   isSubmitting,
   error,
   onSubmitApproval,
 }: SafetyAndApprovalCentreProps) {
-  const [officialToken, setOfficialToken] = useState<string>(
-    "dev-official-token-ic-104"
-  );
-  const [officialId, setOfficialId] = useState<string>("OFF-IC-104");
-  const [officialName, setOfficialName] = useState<string>("Capt. R. Nair");
-  const [officialRole, setOfficialRole] = useState<string>(
-    "Incident Commander"
-  );
+  const [officialToken, setOfficialToken] = useState<string>("");
+  const [officialId, setOfficialId] = useState<string>("");
+  const [officialName, setOfficialName] = useState<string>("");
+  const [officialRole, setOfficialRole] = useState<string>("");
   const [decision, setDecision] = useState<ApprovalDecision>("APPROVE");
-  const [rationale, setRationale] = useState<string>(
-    "Safety gate passed all six invariants and primary evacuation corridor capacity is confirmed."
-  );
+  const [rationale, setRationale] = useState<string>("");
   const [acknowledgesSimulation, setAcknowledgesSimulation] =
-    useState<boolean>(true);
+    useState<boolean>(false);
   const [confirmPublish, setConfirmPublish] = useState<boolean>(false);
 
   if (!activePlan) {
@@ -82,15 +82,29 @@ export function SafetyAndApprovalCentre({
     activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" ||
     activePlan.lifecycle_status === "REJECTED_BY_OFFICIAL";
 
+  const worldStateVersion = `ws-${activePlan.created_at}`;
+
   const canSubmit =
     !isBlocked &&
     !isFinalized &&
     !isPlanExpired &&
+    !isInvalidated &&
     acknowledgesSimulation &&
     confirmPublish &&
     rationale.trim().length >= 10 &&
     officialToken.trim().length > 0 &&
+    officialId.trim().length >= 3 &&
+    officialName.trim().length >= 2 &&
+    officialRole.trim().length >= 2 &&
     !isSubmitting;
+
+  const handlePopulateMockIdentity = () => {
+    if (!isMockMode) return;
+    setOfficialToken("mock-only-official-ic-104");
+    setOfficialId("OFF-IC-104");
+    setOfficialName("Capt. R. Nair");
+    setOfficialRole("Incident Commander");
+  };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -105,7 +119,8 @@ export function SafetyAndApprovalCentre({
         rationale: rationale.trim(),
         acknowledges_simulation_prototype: true,
       },
-      officialToken.trim()
+      officialToken.trim(),
+      planDigest
     );
   };
 
@@ -205,14 +220,20 @@ export function SafetyAndApprovalCentre({
             <span className="mono">{activePlan.plan_id}</span> &middot;{" "}
             <strong>Contract:</strong>{" "}
             <span className="mono">v{activePlan.contract_version}</span> &middot;{" "}
-            <strong>Provenance:</strong>{" "}
-            <span className="mono">{activePlan.data_provenance}</span>
+            <strong>World State:</strong>{" "}
+            <span className="mono">{worldStateVersion}</span>
+          </div>
+          <div style={{ marginTop: "0.25rem" }}>
+            <strong>Plan Digest (`If-Match`):</strong>{" "}
+            <span className="mono">{planDigest ?? "Unavailable (refresh plan)"}</span>
           </div>
           <div style={{ marginTop: "0.25rem" }}>
             <strong>Created:</strong>{" "}
             <span className="mono">{activePlan.created_at}</span> &middot;{" "}
             <strong>Freshness:</strong>{" "}
-            {isPlanExpired ? (
+            {isInvalidated ? (
+              <span className="tts-badge tts-badge--critical">INVALIDATED</span>
+            ) : isPlanExpired ? (
               <span className="tts-badge tts-badge--critical">EXPIRED / STALE</span>
             ) : (
               <span className="tts-badge tts-badge--verified">VALID WINDOW</span>
@@ -227,8 +248,15 @@ export function SafetyAndApprovalCentre({
         {isBlocked ? (
           <div className="tts-callout tts-callout--critical" role="alert">
             <strong>Approval Disabled (Safety Gate Blocked):</strong> Plans
-            failing `AGT-07` cannot proceed to official approval. Backend also
+            failing `AGT-07` cannot proceed to official approval. Backend
             enforces HTTP `409 SAFETY_GATE_BLOCKED`.
+          </div>
+        ) : null}
+
+        {isInvalidated ? (
+          <div className="tts-callout tts-callout--critical" role="alert">
+            <strong>Approval Disabled (Plan Invalidated):</strong> World state
+            changed; this plan was invalidated and cannot be approved.
           </div>
         ) : null}
 
@@ -241,7 +269,7 @@ export function SafetyAndApprovalCentre({
 
         {activePlan.official_approval ? (
           <div className="tts-callout tts-callout--verified">
-            <strong>Recorded Official Decision:</strong>{" "}
+            <strong>Authoritative Official Record:</strong>{" "}
             <span className="mono">
               {activePlan.official_approval.decision}
             </span>{" "}
@@ -250,6 +278,9 @@ export function SafetyAndApprovalCentre({
             <span className="mono">
               {activePlan.official_approval.decided_at}
             </span>
+            <div className="mono" style={{ fontSize: "0.76rem", marginTop: "0.2rem" }}>
+              Digest: {activePlan.official_approval.plan_digest}
+            </div>
             <div style={{ marginTop: "0.3rem" }}>
               Rationale: {activePlan.official_approval.rationale}
             </div>
@@ -258,10 +289,22 @@ export function SafetyAndApprovalCentre({
 
         {error ? <ErrorState code={error.code} message={error.message} /> : null}
 
+        {isMockMode ? (
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="tts-btn-secondary"
+              onClick={handlePopulateMockIdentity}
+            >
+              Fill Isolated Local Mock Official (Mock Mode Only)
+            </button>
+          </div>
+        ) : null}
+
         <form className="tts-stack" onSubmit={handleSubmit}>
           <div className="tts-form-group">
             <label className="tts-label" htmlFor="approval-token-input">
-              Authenticated Official Token (`X-Official-Token`)
+              Authenticated Official Credential (`X-Official-Token`)
             </label>
             <input
               id="approval-token-input"
@@ -269,11 +312,11 @@ export function SafetyAndApprovalCentre({
               type="password"
               value={officialToken}
               onChange={(event) => setOfficialToken(event.target.value)}
-              placeholder="dev-official-token-ic-104"
+              placeholder="Enter official authentication token"
               required
             />
             <span style={{ fontSize: "0.75rem", color: "var(--tts-text-muted)" }}>
-              Backend verifies token &amp; role independently (`401`/`403` on unauthorized tokens).
+              Backend verifies token &amp; derives official identity (`401`/`403` on unauthorized credentials).
             </span>
           </div>
 
@@ -288,6 +331,7 @@ export function SafetyAndApprovalCentre({
                 type="text"
                 value={officialId}
                 onChange={(event) => setOfficialId(event.target.value)}
+                placeholder="e.g. OFF-IC-104"
                 required
               />
             </div>
@@ -302,6 +346,7 @@ export function SafetyAndApprovalCentre({
                 type="text"
                 value={officialRole}
                 onChange={(event) => setOfficialRole(event.target.value)}
+                placeholder="e.g. Incident Commander"
                 required
               />
             </div>
@@ -318,6 +363,7 @@ export function SafetyAndApprovalCentre({
                 type="text"
                 value={officialName}
                 onChange={(event) => setOfficialName(event.target.value)}
+                placeholder="Authorized official full name"
                 required
               />
             </div>
@@ -349,6 +395,7 @@ export function SafetyAndApprovalCentre({
               className="tts-input"
               rows={3}
               minLength={10}
+              placeholder="Document verification of safety invariants, shelter readiness, and road conditions..."
               value={rationale}
               onChange={(event) => setRationale(event.target.value)}
               required

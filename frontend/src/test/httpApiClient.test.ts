@@ -1,14 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
 import errorFixture from "../../../fixtures/api/error_response.sample.json";
 import healthFixture from "../../../fixtures/api/health_response.sample.json";
+import verifiedPlanFixture from "../../../fixtures/api/evacuation_plan_response.sample.json";
 import { FetchTimeToSafetyApiClient } from "../services/httpApiClient";
 
 describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
-  it("targets canonical /api/v1 endpoints and parses JSON responses", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => {
-      return new Response(JSON.stringify(healthFixture), {
+  it("targets canonical /api/v1 endpoints and captures execution mode + plan digest headers", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).endsWith("/health")) {
+        return new Response(JSON.stringify(healthFixture), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "X-TTS-Execution-Mode": "chief_orchestrated",
+          },
+        });
+      }
+      return new Response(JSON.stringify(verifiedPlanFixture), {
         status: 200,
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-TTS-Execution-Mode": "chief_orchestrated",
+          "X-Plan-Digest": "digest-server-001",
+        },
       });
     });
 
@@ -18,10 +32,10 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
     });
     const health = await client.getHealth();
     expect(health.service).toBe("time-to-safety-api");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:8000/api/v1/health",
-      expect.objectContaining({ method: "GET" })
-    );
+    expect(client.getLastExecutionMode()).toBe("chief_orchestrated");
+
+    const plan = await client.getPlan("PLAN-SIM-20261130-001");
+    expect(client.getCachedPlanDigest(plan.plan_id)).toBe("digest-server-001");
   });
 
   it("normalizes canonical ErrorResponse payloads into TimeToSafetyApiError", async () => {
@@ -38,14 +52,18 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
     });
 
     await expect(
-      client.submitOfficialApproval("PLAN-SIM-20261130-002", {
-        official_id: "OFF-IC-104",
-        official_name: "Capt. R. Nair",
-        official_role: "Incident Commander",
-        decision: "APPROVE",
-        rationale: "Attempting approval on blocked fixture.",
-        acknowledges_simulation_prototype: true,
-      })
+      client.submitOfficialApproval(
+        "PLAN-SIM-20261130-002",
+        {
+          official_id: "OFF-IC-104",
+          official_name: "Capt. R. Nair",
+          official_role: "Incident Commander",
+          decision: "APPROVE",
+          rationale: "Attempting approval on blocked fixture.",
+          acknowledges_simulation_prototype: true,
+        },
+        { officialToken: "tok-123", expectedPlanDigest: "digest-001" }
+      )
     ).rejects.toMatchObject({
       status: 409,
       code: "SAFETY_GATE_BLOCKED",

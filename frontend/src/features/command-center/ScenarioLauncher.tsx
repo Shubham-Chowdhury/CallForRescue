@@ -22,6 +22,11 @@ export interface ScenarioLauncherProps {
   onChangeSafetyBufferMinutes: (value: number) => void;
   blockedSegments: string[];
   onToggleBlockedSegment: (segmentId: string) => void;
+  onApplyDemoPreset?: (preset: {
+    scenarioId: string;
+    severityMultiplier: number;
+    blockedSegments: string[];
+  }) => void;
   isLoadingCatalog: boolean;
   isRunningScenario: boolean;
   error: { code?: string; message: string } | null;
@@ -30,7 +35,7 @@ export interface ScenarioLauncherProps {
 }
 
 /**
- * Phase 01 Scenario Catalog & Launcher panel (`PRD-103`).
+ * Scenario Catalog & Launcher panel (`PRD-103` + Step 11 Demo Presets).
  */
 export function ScenarioLauncher({
   scenarios,
@@ -46,6 +51,7 @@ export function ScenarioLauncher({
   onChangeSafetyBufferMinutes,
   blockedSegments,
   onToggleBlockedSegment,
+  onApplyDemoPreset,
   isLoadingCatalog,
   isRunningScenario,
   error,
@@ -72,7 +78,10 @@ export function ScenarioLauncher({
   };
 
   return (
-    <section className="tts-panel tts-stack" aria-label="Scenario catalog and launcher">
+    <section
+      className="tts-panel tts-stack"
+      aria-label="Scenario catalog and launcher"
+    >
       <div className="tts-panel__header">
         <h2 className="tts-panel__title">
           <SlidersHorizontal size={18} aria-hidden="true" />
@@ -88,6 +97,53 @@ export function ScenarioLauncher({
           Refresh
         </button>
       </div>
+
+      {onApplyDemoPreset ? (
+        <div className="tts-form-group">
+          <span className="tts-label">Curated Demonstration Scenarios</span>
+          <div className="tts-chip-group">
+            <button
+              type="button"
+              className="tts-chip"
+              onClick={() =>
+                onApplyDemoPreset({
+                  scenarioId: "coastal-cyclone-sim-01",
+                  severityMultiplier: 1.0,
+                  blockedSegments: ["SEG-BRIDGE-SOUTH"],
+                })
+              }
+            >
+              1. Feasible Evacuation
+            </button>
+            <button
+              type="button"
+              className="tts-chip"
+              onClick={() =>
+                onApplyDemoPreset({
+                  scenarioId: "riverine-flood-hist-2023",
+                  severityMultiplier: 1.3,
+                  blockedSegments: ["SEG-BRIDGE-SOUTH"],
+                })
+              }
+            >
+              2. Tight-Margin Closure
+            </button>
+            <button
+              type="button"
+              className="tts-chip"
+              onClick={() =>
+                onApplyDemoPreset({
+                  scenarioId: "coastal-cyclone-sim-01",
+                  severityMultiplier: 2.0,
+                  blockedSegments: ["SEG-BRIDGE-SOUTH", "SEG-NORTH-OVERPASS"],
+                })
+              }
+            >
+              3. Safety Gate Rejected
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="tts-form-group">
         <label className="tts-label" htmlFor="provider-filter">
@@ -124,7 +180,11 @@ export function ScenarioLauncher({
           description="Select All Providers or refresh the catalog."
         />
       ) : (
-        <div className="tts-scenario-list" role="group" aria-label="Available scenarios">
+        <div
+          className="tts-scenario-list"
+          role="group"
+          aria-label="Available scenarios"
+        >
           {scenarios.map((scenario) => {
             const isSelected = scenario.scenario_id === selectedScenarioId;
             return (
@@ -136,12 +196,19 @@ export function ScenarioLauncher({
                 onClick={() => onSelectScenarioId(scenario.scenario_id)}
               >
                 <div className="tts-scenario-card__top">
-                  <span className="tts-scenario-card__title">{scenario.title}</span>
+                  <span className="tts-scenario-card__title">
+                    {scenario.title}
+                  </span>
                   <span className="tts-badge tts-badge--warning">
                     {scenario.data_provenance}
                   </span>
                 </div>
-                <div style={{ fontSize: "0.82rem", color: "var(--tts-text-secondary)" }}>
+                <div
+                  style={{
+                    fontSize: "0.82rem",
+                    color: "var(--tts-text-secondary)",
+                  }}
+                >
                   {scenario.summary}
                 </div>
                 <div className="tts-scenario-card__meta">

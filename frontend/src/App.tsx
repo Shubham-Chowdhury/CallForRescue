@@ -23,9 +23,10 @@ import type { TimeToSafetyApiClient } from "./services/apiClient";
 import {
   FetchTimeToSafetyApiClient,
   TimeToSafetyApiError,
+  type BackendExecutionMode,
 } from "./services/httpApiClient";
 import { FixtureMockApiClient } from "./services/mockApiClient";
-import type { ChiefSseEvent } from "./services/sseClient";
+import type { ChiefSseEvent, StreamIntegrityStatus } from "./services/sseClient";
 import type {
   EvacuationPlanResponse,
   HealthResponse,
@@ -94,6 +95,8 @@ export function App({
   const [dataSourceMode, setDataSourceMode] = useState<DataSourceMode>(
     initialDataSourceMode
   );
+  const [backendExecutionMode, setBackendExecutionMode] =
+    useState<BackendExecutionMode>("unknown");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [scenarios, setScenarios] = useState<ScenarioMetadata[]>([]);
   const [providerFilter, setProviderFilter] = useState<ProviderType | "ALL">(
@@ -109,7 +112,11 @@ export function App({
   const [activePlan, setActivePlan] = useState<EvacuationPlanResponse | null>(
     initialPlan
   );
+  const [activePlanDigest, setActivePlanDigest] = useState<string | undefined>(
+    undefined
+  );
   const [liveEvents] = useState<ChiefSseEvent[]>([]);
+  const [streamIntegrity] = useState<StreamIntegrityStatus>("IDLE");
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
   const [isRunningScenario, setIsRunningScenario] = useState<boolean>(false);
   const [isSubmittingApproval, setIsSubmittingApproval] =
@@ -126,6 +133,7 @@ export function App({
   const offlineStorage = useMemo(() => createOfflineStorage(), []);
   const [cachedPlan, setCachedPlan] = useState<CachedApprovedPlan | null>(null);
   const [villagePacks, setVillagePacks] = useState<OfflineVillagePack[]>([]);
+  const [invalidatedPlanIds, setInvalidatedPlanIds] = useState<string[]>([]);
   const [queuedReports, setQueuedReports] = useState<QueuedFieldReport[]>([]);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== "undefined" ? navigator.onLine : true
@@ -151,6 +159,19 @@ export function App({
     return Date.now() - createdMs > PLAN_MAX_AGE_MS;
   }, [activePlan]);
 
+  const resolvePlanDigest = useCallback(
+    (planId: string): string | undefined => {
+      if (dataSourceMode === "mock" && defaultMockClient instanceof FixtureMockApiClient) {
+        return defaultMockClient.getPlanDigest(planId);
+      }
+      if (dataSourceMode === "live" && defaultLiveClient instanceof FetchTimeToSafetyApiClient) {
+        return defaultLiveClient.getCachedPlanDigest(planId);
+      }
+      return undefined;
+    },
+    [dataSourceMode, defaultMockClient, defaultLiveClient]
+  );
+
   const loadCatalogAndHealth = useCallback(async () => {
     setIsLoadingCatalog(true);
     setError(null);
@@ -163,6 +184,14 @@ export function App({
       ]);
       setHealth(healthPayload);
       setScenarios(catalogPayload.scenarios);
+      if (
+        dataSourceMode === "live" &&
+        defaultLiveClient instanceof FetchTimeToSafetyApiClient
+      ) {
+        setBackendExecutionMode(defaultLiveClient.getLastExecutionMode());
+      } else {
+        setBackendExecutionMode("unknown");
+      }
       setSelectedScenarioId((prev) => {
         if (
           prev &&
@@ -173,11 +202,12 @@ export function App({
         return catalogPayload.scenarios[0]?.scenario_id ?? "";
       });
     } catch (err: unknown) {
+      // Never silently fall back to fixture data when live mode fails.
       setError(normalizeError(err));
     } finally {
       setIsLoadingCatalog(false);
     }
-  }, [activeClient, providerFilter]);
+  }, [activeClient, dataSourceMode, defaultLiveClient, providerFilter]);
 
   useEffect(() => {
     void loadCatalogAndHealth();
@@ -185,14 +215,16 @@ export function App({
 
   useEffect(() => {
     const hydrateOffline = async () => {
-      const [plans, packs, reports] = await Promise.all([
+      const [plans, packs, reports, invalidated] = await Promise.all([
         offlineStorage.listApprovedPlans(),
         offlineStorage.listVillagePacks(),
         offlineStorage.listReports(),
+        offlineStorage.listInvalidatedPlans(),
       ]);
       setCachedPlan(plans[0] ?? null);
       setVillagePacks(packs);
       setQueuedReports(reports);
+      setInvalidatedPlanIds(invalidated.map((item) => item.plan_id));
     };
     void hydrateOffline();
   }, [offlineStorage]);
@@ -224,6 +256,13 @@ export function App({
     try {
       const plan = await activeClient.runScenario(request);
       setActivePlan(plan);
+      setActivePlanDigest(resolvePlanDigest(plan.plan_id));
+      if (
+        dataSourceMode === "live" &&
+        defaultLiveClient instanceof FetchTimeToSafetyApiClient
+      ) {
+        setBackendExecutionMode(defaultLiveClient.getLastExecutionMode());
+      }
     } catch (err: unknown) {
       setError(normalizeError(err));
     } finally {
@@ -234,30 +273,42 @@ export function App({
   const handleSubmitApproval = async (
     planId: string,
     payload: OfficialApprovalRequest,
-    officialToken: string
+    officialToken: string,
+    expectedPlanDigest?: string
   ) => {
     setIsSubmittingApproval(true);
     setApprovalError(null);
     try {
       await activeClient.submitOfficialApproval(planId, payload, {
         officialToken,
+        expectedPlanDigest,
       });
-      const updated = await activeClient.getPlan(planId);
-      setActivePlan(updated);
     } catch (err: unknown) {
       setApprovalError(normalizeError(err));
     } finally {
+      // Always refresh authoritative backend plan state after every approval attempt.
+      try {
+        const refreshed = await activeClient.getPlan(planId);
+        setActivePlan(refreshed);
+        setActivePlanDigest(resolvePlanDigest(planId));
+      } catch {
+        // Keep current view if plan retrieval itself fails.
+      }
       setIsSubmittingApproval(false);
     }
   };
 
   const handleCacheApprovedPlan = async () => {
-    if (!activePlan || activePlan.lifecycle_status !== "APPROVED_FOR_PUBLICATION") {
+    if (
+      !activePlan ||
+      activePlan.lifecycle_status !== "APPROVED_FOR_PUBLICATION" ||
+      !activePlan.safety_verification.passed
+    ) {
       return;
     }
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
-    const record: CachedApprovedPlan = {
+    const sealedPlan = await offlineStorage.saveApprovedPlan({
       plan_id: activePlan.plan_id,
       plan_version: activePlan.contract_version,
       world_state_version: `ws-${activePlan.created_at}`,
@@ -267,15 +318,16 @@ export function App({
       source_classification: activePlan.data_provenance,
       is_simulated: activePlan.is_simulated,
       payload: activePlan,
-    };
-    await offlineStorage.saveApprovedPlan(record);
+    });
 
     for (const zone of SYNTHETIC_DISTRICT_MAP_FIXTURE.zones) {
-      const publicPack: OfflineVillagePack = {
+      await offlineStorage.saveVillagePack({
         pack_id: `PACK-${zone.zone_id}`,
         zone_id: zone.zone_id,
         village_name: zone.village_name,
         pack_version: "3.0.0-offline",
+        bound_plan_id: activePlan.plan_id,
+        bound_plan_version: activePlan.contract_version,
         last_synced_at: now.toISOString(),
         expires_at: expiresAt,
         public_shelters: SYNTHETIC_DISTRICT_MAP_FIXTURE.shelters
@@ -286,21 +338,20 @@ export function App({
             has_medical: s.has_medical_support,
           })),
         public_route_summaries: activePlan.route_assessments
-          .filter((r) => r.zone_id === zone.zone_id)
-          .map((r) => `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`),
+          .filter((r) => r.zone_id === zone.zone_id && r.is_available)
+          .map(
+            (r) =>
+              `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
+          ),
         approved_instructions_en:
           SYNTHETIC_DISTRICT_MAP_FIXTURE.alert_drafts[0]?.body ?? "",
         approved_instructions_as:
           SYNTHETIC_DISTRICT_MAP_FIXTURE.alert_drafts[1]?.body ?? "",
-      };
-      await offlineStorage.saveVillagePack(publicPack);
+      });
     }
 
-    const [plans, packs] = await Promise.all([
-      offlineStorage.listApprovedPlans(),
-      offlineStorage.listVillagePacks(),
-    ]);
-    setCachedPlan(plans[0] ?? null);
+    const packs = await offlineStorage.listVillagePacks();
+    setCachedPlan(sealedPlan);
     setVillagePacks(packs);
   };
 
@@ -309,6 +360,7 @@ export function App({
     setCachedPlan(null);
     setVillagePacks([]);
     setQueuedReports([]);
+    setInvalidatedPlanIds([]);
   };
 
   const handleEnqueueReport = async (
@@ -340,14 +392,13 @@ export function App({
       const current = await offlineStorage.listReports();
       for (const rep of current) {
         if (rep.sync_status === "SYNCED") continue;
+        // Per Step 7: without a connected backend submission endpoint, reports MUST remain QUEUED.
         const updated: QueuedFieldReport = {
           ...rep,
-          sync_status: dataSourceMode === "mock" ? "SYNCED" : "QUEUED",
+          sync_status: "QUEUED",
           last_attempt_at: new Date().toISOString(),
           conflict_reason:
-            dataSourceMode === "live"
-              ? "Awaiting backend volunteer report sync endpoint."
-              : null,
+            "Field report submission endpoint not yet integrated; retained safely in offline queue.",
         };
         await offlineStorage.updateReport(updated);
       }
@@ -362,7 +413,13 @@ export function App({
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       dataSourceMode={dataSourceMode}
-      onChangeDataSourceMode={setDataSourceMode}
+      backendExecutionMode={backendExecutionMode}
+      onChangeDataSourceMode={(mode) => {
+        setDataSourceMode(mode);
+        setActivePlan(null);
+        setActivePlanDigest(undefined);
+        setApprovalError(null);
+      }}
       health={health}
       activeProvenance={activePlan?.data_provenance}
       isSimulated={activePlan?.is_simulated ?? true}
@@ -419,6 +476,11 @@ export function App({
                   onChangeSafetyBufferMinutes={setSafetyBufferMinutes}
                   blockedSegments={blockedSegments}
                   onToggleBlockedSegment={handleToggleBlockedSegment}
+                  onApplyDemoPreset={(preset) => {
+                    setSelectedScenarioId(preset.scenarioId);
+                    setSeverityMultiplier(preset.severityMultiplier);
+                    setBlockedSegments(preset.blockedSegments);
+                  }}
                   isLoadingCatalog={isLoadingCatalog}
                   isRunningScenario={isRunningScenario}
                   error={error}
@@ -438,6 +500,7 @@ export function App({
             <OperationalMap
               dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
               activePlan={activePlan}
+              isMockMode={dataSourceMode === "mock"}
             />
           ) : null}
 
@@ -445,6 +508,7 @@ export function App({
             <ChiefConsole
               activePlan={activePlan}
               liveEvents={liveEvents}
+              streamIntegrity={streamIntegrity}
               isMockMode={dataSourceMode === "mock"}
             />
           ) : null}
@@ -467,12 +531,18 @@ export function App({
           {commandSubTab === "approvals" ? (
             <SafetyAndApprovalCentre
               activePlan={activePlan}
+              planDigest={activePlanDigest}
+              isMockMode={dataSourceMode === "mock"}
+              isInvalidated={
+                activePlan !== null &&
+                invalidatedPlanIds.includes(activePlan.plan_id)
+              }
               dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
               isPlanExpired={isPlanExpired}
               isSubmitting={isSubmittingApproval}
               error={approvalError}
-              onSubmitApproval={(planId, payload, token) => {
-                void handleSubmitApproval(planId, payload, token);
+              onSubmitApproval={(planId, payload, token, digest) => {
+                void handleSubmitApproval(planId, payload, token, digest);
               }}
             />
           ) : null}
@@ -491,6 +561,7 @@ export function App({
           activePlan={activePlan}
           cachedPlan={cachedPlan}
           villagePacks={villagePacks}
+          invalidatedPlanIds={invalidatedPlanIds}
           dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
           isOnline={isOnline}
           onCacheApprovedPlan={() => {

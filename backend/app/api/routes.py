@@ -19,7 +19,7 @@ from tts_contracts import (
 )
 
 from app.core import AppSettings
-from app.services import ScenarioOrchestrationService
+from app.services import ScenarioOrchestrationService, compute_plan_digest
 
 from .auth import OfficialPrincipal, require_authorized_official
 from .dependencies import (
@@ -82,6 +82,7 @@ async def run_scenario(
     plan = orchestration.run_scenario(payload)
     request.state.is_simulated = plan.is_simulated
     request.state.execution_mode = orchestration.execution_mode
+    request.state.plan_digest = compute_plan_digest(plan)
     return plan
 
 
@@ -97,6 +98,7 @@ async def get_plan(
     plan = orchestration.get_plan(plan_id)
     request.state.is_simulated = plan.is_simulated
     request.state.execution_mode = orchestration.execution_mode
+    request.state.plan_digest = compute_plan_digest(plan)
     return plan
 
 
@@ -139,6 +141,7 @@ async def submit_official_approval(
         plan_id,
         payload,
         verified_official_id=principal.official_id,
+        verified_official_name=principal.official_name,
         verified_official_role=principal.official_role,
         expected_plan_digest=if_match,
     )

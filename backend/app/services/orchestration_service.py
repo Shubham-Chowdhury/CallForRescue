@@ -180,17 +180,16 @@ class ScenarioOrchestrationService:
         plan_id: str,
         approval: OfficialApprovalRequest,
         *,
-        verified_official_id: str | None = None,
-        verified_official_role: str | None = None,
-        expected_plan_digest: str | None = None,
+        verified_official_id: str,
+        verified_official_name: str,
+        verified_official_role: str,
+        expected_plan_digest: str | None,
         now: datetime | None = None,
     ) -> OfficialApprovalResponse:
-        """Atomically enforce safety, freshness, identity match, and transition plan."""
-        if verified_official_id is not None and approval.official_id != verified_official_id:
-            raise OfficialIdentityMismatchError()
+        """Atomically enforce safety, freshness, identity match, digest, and transition."""
         if (
-            verified_official_role is not None
-            and approval.official_role != verified_official_role
+            approval.official_id != verified_official_id
+            or approval.official_role != verified_official_role
         ):
             raise OfficialIdentityMismatchError()
 
@@ -240,19 +239,36 @@ class ScenarioOrchestrationService:
                 )
 
             current_digest = compute_plan_digest(plan)
-            if expected_plan_digest is not None:
-                cleaned_expected = expected_plan_digest.strip().strip('"')
-                if cleaned_expected and cleaned_expected != current_digest:
-                    raise StaleOrExpiredPlanError(
-                        plan_id,
-                        (
-                            f"Plan {plan_id} digest mismatch (expected '{cleaned_expected}', "
-                            f"current '{current_digest}'); world state may have changed."
-                        ),
-                    )
+            cleaned_expected = (expected_plan_digest or "").strip().strip('"')
+            if not cleaned_expected:
+                raise StaleOrExpiredPlanError(
+                    plan_id,
+                    (
+                        f"Missing required If-Match plan digest for {plan_id}. "
+                        f"Refresh authoritative plan (current digest: {current_digest})."
+                    ),
+                )
+            if cleaned_expected != current_digest:
+                raise StaleOrExpiredPlanError(
+                    plan_id,
+                    (
+                        f"Plan {plan_id} digest mismatch (expected '{cleaned_expected}', "
+                        f"current '{current_digest}'); world state may have changed."
+                    ),
+                )
+
+            authoritative_approval = approval.model_copy(
+                update={
+                    "official_id": verified_official_id,
+                    "official_name": verified_official_name,
+                    "official_role": verified_official_role,
+                }
+            )
 
             if self._delegate is not None:
-                delegate_resp = self._delegate.submit_official_approval(plan_id, approval)
+                delegate_resp = self._delegate.submit_official_approval(
+                    plan_id, authoritative_approval
+                )
                 captured_response.append(delegate_resp)
                 return plan.model_copy(
                     update={
@@ -263,18 +279,18 @@ class ScenarioOrchestrationService:
 
             target_status = (
                 PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
-                if approval.decision == ApprovalDecision.APPROVE
+                if authoritative_approval.decision == ApprovalDecision.APPROVE
                 else PlanLifecycleStatus.REJECTED_BY_OFFICIAL
             )
             record = OfficialApprovalRecord(
                 approval_id=f"APR-{uuid4().hex[:8].upper()}",
                 plan_id=plan_id,
-                official_id=approval.official_id,
-                official_name=approval.official_name,
-                official_role=approval.official_role,
-                decision=approval.decision,
-                rationale=approval.rationale,
-                acknowledges_simulation_prototype=approval.acknowledges_simulation_prototype,
+                official_id=verified_official_id,
+                official_name=verified_official_name,
+                official_role=verified_official_role,
+                decision=authoritative_approval.decision,
+                rationale=authoritative_approval.rationale,
+                acknowledges_simulation_prototype=authoritative_approval.acknowledges_simulation_prototype,
                 decided_at=decision_time,
                 plan_digest=current_digest,
             )

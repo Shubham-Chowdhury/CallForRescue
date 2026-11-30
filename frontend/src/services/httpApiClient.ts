@@ -14,6 +14,11 @@ import type {
   TimeToSafetyApiClient,
 } from "./apiClient";
 
+export type BackendExecutionMode =
+  | "unknown"
+  | "fixture_backed"
+  | "chief_orchestrated";
+
 export class TimeToSafetyApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -60,11 +65,14 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
 
 /**
  * Concrete HTTP/REST implementation of `TimeToSafetyApiClient` targeting `/api/v1`.
+ * Tracks `X-TTS-Execution-Mode` and `X-Plan-Digest` headers from backend responses.
  */
 export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly defaultTimeoutMs: number;
+  private readonly planDigests = new Map<string, string>();
+  private lastExecutionMode: BackendExecutionMode = "unknown";
 
   constructor(options: HttpApiClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
@@ -72,10 +80,19 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 15000;
   }
 
+  getLastExecutionMode(): BackendExecutionMode {
+    return this.lastExecutionMode;
+  }
+
+  getCachedPlanDigest(planId: string): string | undefined {
+    return this.planDigests.get(planId);
+  }
+
   private async request<T>(
     path: string,
     init: RequestInit = {},
-    externalSignal?: AbortSignal
+    externalSignal?: AbortSignal,
+    planIdForDigest?: string
   ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.defaultTimeoutMs);
@@ -92,6 +109,14 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
           ...init.headers,
         },
       });
+
+      const execModeHeader = response.headers.get("X-TTS-Execution-Mode");
+      if (
+        execModeHeader === "fixture_backed" ||
+        execModeHeader === "chief_orchestrated"
+      ) {
+        this.lastExecutionMode = execModeHeader;
+      }
 
       const text = await response.text();
       const parsed: unknown = text ? JSON.parse(text) : null;
@@ -111,6 +136,16 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
           code: `HTTP_${response.status}`,
           message: response.statusText || "API request failed.",
         });
+      }
+
+      const planDigestHeader = response.headers.get("X-Plan-Digest");
+      if (planDigestHeader && parsed && typeof parsed === "object") {
+        const resolvedId =
+          planIdForDigest ??
+          (parsed as Partial<EvacuationPlanResponse>).plan_id;
+        if (resolvedId) {
+          this.planDigests.set(resolvedId, planDigestHeader);
+        }
       }
 
       return parsed as T;
@@ -178,7 +213,8 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
     return this.request<EvacuationPlanResponse>(
       `/plans/${encodeURIComponent(planId)}`,
       { method: "GET" },
-      signal
+      signal,
+      planId
     );
   }
 
@@ -202,8 +238,9 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
     if (options.officialToken) {
       headers["X-Official-Token"] = options.officialToken;
     }
-    if (options.expectedPlanDigest) {
-      headers["If-Match"] = options.expectedPlanDigest;
+    const digest = options.expectedPlanDigest ?? this.planDigests.get(planId);
+    if (digest) {
+      headers["If-Match"] = digest;
     }
 
     return this.request<OfficialApprovalResponse>(
@@ -213,7 +250,8 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
         headers,
         body: JSON.stringify(payload),
       },
-      options.signal
+      options.signal,
+      planId
     );
   }
 }

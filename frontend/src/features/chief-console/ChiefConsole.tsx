@@ -1,7 +1,19 @@
-import { Bot, CheckCircle2, ChevronDown, ChevronRight, Cpu, GitBranch, ShieldAlert, Wrench } from "lucide-react";
+import {
+  Bot,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Cpu,
+  GitBranch,
+  ShieldAlert,
+  Wrench,
+} from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
-import type { ChiefSseEvent } from "../../services/sseClient";
+import type {
+  ChiefSseEvent,
+  StreamIntegrityStatus,
+} from "../../services/sseClient";
 import type {
   AgentRoleId,
   DivisionId,
@@ -87,18 +99,19 @@ const CORE_AGENTS: AgentCatalogSpec[] = [
 export interface ChiefConsoleProps {
   activePlan: EvacuationPlanResponse | null;
   liveEvents: ChiefSseEvent[];
+  streamIntegrity?: StreamIntegrityStatus;
   isMockMode: boolean;
 }
 
 /**
- * CHIEF Intelligence Console (`PRD-302`).
- * Visualizes CHIEF (`AGT-01`), 5 Intelligence Divisions (`DIV-01`..`DIV-05`),
- * 8 Core Agent Roles (`AGT-01`..`AGT-08`), tool invocations, and receipts.
- * Never fabricates traces or exposes secrets/private prompts.
+ * CHIEF Intelligence Console (`PRD-302` / Step 5).
+ * Explicitly tracks stream integrity (`SYNCHRONIZED` vs `PARTIAL_STREAM_RESYNC_REQUIRED`),
+ * and distinguishes fixture execution traces from live runtime SSE execution.
  */
 export function ChiefConsole({
   activePlan,
   liveEvents,
+  streamIntegrity = "IDLE",
   isMockMode,
 }: ChiefConsoleProps) {
   const [expandedAgentId, setExpandedAgentId] = useState<AgentRoleId | null>(
@@ -124,7 +137,10 @@ export function ChiefConsole({
 
   return (
     <div className="tts-stack">
-      <section className="tts-panel tts-stack" aria-label="CHIEF hierarchy and divisions">
+      <section
+        className="tts-panel tts-stack"
+        aria-label="CHIEF hierarchy and divisions"
+      >
         <div className="tts-panel__header">
           <div>
             <h2 className="tts-panel__title">
@@ -137,7 +153,7 @@ export function ChiefConsole({
                 {isMockMode
                   ? "FIXTURE EXECUTION TRACE"
                   : liveEvents.length > 0
-                  ? "LIVE SSE + SNAPSHOT"
+                  ? `LIVE SSE (${streamIntegrity})`
                   : "BACKEND SNAPSHOT TRACE"}
               </span>
             </div>
@@ -148,17 +164,24 @@ export function ChiefConsole({
           </span>
         </div>
 
-        {/* Dependency Flow Summary */}
+        {streamIntegrity === "PARTIAL_STREAM_RESYNC_REQUIRED" ||
+        streamIntegrity === "CONFLICT_DETECTED" ? (
+          <div className="tts-callout tts-callout--critical" role="alert">
+            <strong>SSE Stream Warning ({streamIntegrity}):</strong> Event
+            stream continuity was interrupted; authoritative plan snapshot
+            refresh is required before trusting execution progress.
+          </div>
+        ) : null}
+
         <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
           <strong>Execution Topology:</strong>{" "}
           <span className="mono">
-            CHIEF (AGT-01) &rarr; [DIV-01..DIV-04 + ENG-01..04] &rarr; DIV-05 (AGT-06)
-            &rarr; Independent Safety Gate (AGT-07) &rarr; Liaison (AGT-08) &rarr;
-            Human Official
+            CHIEF (AGT-01) &rarr; [DIV-01..DIV-04 + ENG-01..04] &rarr; DIV-05
+            (AGT-06) &rarr; Independent Safety Gate (AGT-07) &rarr; Liaison
+            (AGT-08) &rarr; Human Official
           </span>
         </div>
 
-        {/* Expandable 8 Agent Hierarchy */}
         <div className="tts-stack">
           {CORE_AGENTS.map((agent) => {
             const traceEntries = activePlan.agent_trace.filter(
@@ -169,7 +192,8 @@ export function ChiefConsole({
             );
             const isExpanded = expandedAgentId === agent.agent_id;
             const isGateBlocked =
-              agent.agent_id === "AGT-07" && !activePlan.safety_verification.passed;
+              agent.agent_id === "AGT-07" &&
+              !activePlan.safety_verification.passed;
             const hasActivity =
               traceEntries.length > 0 || Boolean(divisionAssessment);
 
@@ -216,7 +240,13 @@ export function ChiefConsole({
                     color: "inherit",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                    }}
+                  >
                     {isExpanded ? (
                       <ChevronDown size={16} aria-hidden="true" />
                     ) : (
@@ -226,7 +256,12 @@ export function ChiefConsole({
                       {agent.agent_id}
                     </span>
                     <strong>{agent.title}</strong>
-                    <span style={{ fontSize: "0.8rem", color: "var(--tts-text-muted)" }}>
+                    <span
+                      style={{
+                        fontSize: "0.8rem",
+                        color: "var(--tts-text-muted)",
+                      }}
+                    >
                       ({agent.division_label})
                     </span>
                   </div>
@@ -259,13 +294,23 @@ export function ChiefConsole({
                           <strong>Division Decision Summary:</strong>{" "}
                           {divisionAssessment.summary}
                         </div>
-                        <div className="mono" style={{ fontSize: "0.78rem", marginTop: "0.25rem" }}>
+                        <div
+                          className="mono"
+                          style={{ fontSize: "0.78rem", marginTop: "0.25rem" }}
+                        >
                           Calculation Refs:{" "}
-                          {divisionAssessment.referenced_calculation_ids.join(", ")} &middot;{" "}
-                          Completed: {divisionAssessment.completed_at}
+                          {divisionAssessment.referenced_calculation_ids.join(
+                            ", "
+                          )}{" "}
+                          &middot; Completed: {divisionAssessment.completed_at}
                         </div>
                         {divisionAssessment.warnings.length > 0 ? (
-                          <div style={{ color: "var(--tts-warning)", marginTop: "0.25rem" }}>
+                          <div
+                            style={{
+                              color: "var(--tts-warning)",
+                              marginTop: "0.25rem",
+                            }}
+                          >
                             Warnings: {divisionAssessment.warnings.join(" | ")}
                           </div>
                         ) : null}
@@ -275,11 +320,16 @@ export function ChiefConsole({
                     {traceEntries.length > 0 ? (
                       <div>
                         <strong>Recorded Trace &amp; Tool Evidence:</strong>
-                        <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.2rem" }}>
+                        <ul
+                          style={{
+                            margin: "0.3rem 0 0",
+                            paddingLeft: "1.2rem",
+                          }}
+                        >
                           {traceEntries.map((entry, idx) => (
                             <li key={`${entry.agent_id}-${idx}`}>
-                              <span className="mono">{entry.timestamp}</span> &mdash;{" "}
-                              {entry.action}{" "}
+                              <span className="mono">{entry.timestamp}</span>{" "}
+                              &mdash; {entry.action}{" "}
                               {entry.tool_invocations.length > 0 ? (
                                 <span className="mono">
                                   [tools: {entry.tool_invocations.join(", ")}]
@@ -291,7 +341,8 @@ export function ChiefConsole({
                       </div>
                     ) : (
                       <div style={{ color: "var(--tts-text-muted)" }}>
-                        No trace entry emitted for this agent in the current plan snapshot.
+                        No trace entry emitted for this agent in the current
+                        plan snapshot.
                       </div>
                     )}
                   </div>
@@ -302,8 +353,10 @@ export function ChiefConsole({
         </div>
       </section>
 
-      {/* Tool-Call Evidence & Calculation Receipts */}
-      <section className="tts-panel tts-stack" aria-label="Deterministic engine receipts">
+      <section
+        className="tts-panel tts-stack"
+        aria-label="Deterministic engine receipts"
+      >
         <div className="tts-panel__header">
           <h3 className="tts-panel__title">
             <Wrench size={17} aria-hidden="true" />
@@ -345,11 +398,18 @@ export function ChiefConsole({
             <h4 style={{ margin: "0.5rem 0", fontSize: "0.88rem" }}>
               Live SSE Re-planning &amp; Telemetry Stream
             </h4>
-            <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "0.82rem" }}>
+            <ul
+              style={{
+                margin: 0,
+                paddingLeft: "1.2rem",
+                fontSize: "0.82rem",
+              }}
+            >
               {liveEvents.map((evt) => (
                 <li key={evt.event_id}>
                   <span className="mono">
-                    #{evt.sequence} [{evt.type}] {evt.timestamp}
+                    #{evt.sequence} [{evt.execution_id}] [{evt.type}]{" "}
+                    {evt.timestamp}
                   </span>{" "}
                   &mdash; {evt.summary}
                 </li>

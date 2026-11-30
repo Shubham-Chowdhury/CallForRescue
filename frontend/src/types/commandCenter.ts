@@ -141,6 +141,15 @@ export interface BenchmarkComparisonRow {
   safety_failures: number;
 }
 
+export interface CriticalInfrastructureMarker {
+  infra_id: string;
+  name: string;
+  facility_type: "HOSPITAL" | "SUBSTATION" | "SCHOOL" | "WATER_PUMP";
+  zone_id: string;
+  coordinates: LonLat;
+  provenance: InformationProvenance;
+}
+
 export interface DistrictMapDataset {
   dataset_id: string;
   provenance_notice: string;
@@ -152,6 +161,7 @@ export interface DistrictMapDataset {
   road_segments: RoadSegmentGeometry[];
   households: HouseholdRegistryEntry[];
   shelters: ShelterDirectoryEntry[];
+  critical_infrastructure: CriticalInfrastructureMarker[];
   livestock_groups: LivestockGroupEntry[];
   events: EmergencyEventEntry[];
   field_incidents: FieldIncidentMarker[];
@@ -162,15 +172,15 @@ export interface DistrictMapDataset {
 export type MapLayerId =
   | "district_boundary"
   | "village_boundaries"
-  | "rivers"
   | "flood_risks"
   | "households"
   | "human_shelters"
   | "livestock_shelters"
   | "road_network"
   | "road_closures"
-  | "proposed_routes"
-  | "approved_routes"
+  | "primary_routes"
+  | "fallback_routes"
+  | "critical_infrastructure"
   | "field_incidents";
 
 export interface DerivedHouseholdPlanRow {

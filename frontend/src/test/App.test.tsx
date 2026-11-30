@@ -3,23 +3,23 @@ import { describe, expect, it } from "vitest";
 import blockedPlanFixture from "../../../fixtures/api/safety_blocked_plan_response.sample.json";
 import verifiedPlanFixture from "../../../fixtures/api/evacuation_plan_response.sample.json";
 import { App } from "../App";
-import { FieldOpsPortal } from "../features/volunteer/FieldOpsPortal";
 import { HouseholdPortal } from "../features/household/HouseholdPortal";
+import { FieldOpsPortal } from "../features/volunteer/FieldOpsPortal";
 import { SYNTHETIC_DISTRICT_MAP_FIXTURE } from "../fixtures/districtMapFixture";
 import type { EvacuationPlanResponse } from "../types/contracts";
 
 describe("PRD-103 & Shell Guardrails", () => {
-  it("renders persistent simulation disclaimer, workspace tabs, and command sub-tabs", () => {
+  it("renders persistent simulation disclaimer, workspace tabs, and 3 demo presets", () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain("PROTOTYPE DECISION-SUPPORT:");
     expect(html).toContain("SIMULATED / REPLAY DATA");
-    expect(html).toContain("FIXTURE MOCK ADAPTER");
+    expect(html).toContain("FRONTEND FIXTURE MOCK");
     expect(html).toContain("District Command Centre");
-    expect(html).toContain("Household Portal (Preview)");
-    expect(html).toContain("Field Operations (Preview)");
-    expect(html).toContain("Operational Map");
-    expect(html).toContain("CHIEF Console");
-    expect(html).toContain("Safety &amp; Approvals");
+    expect(html).toContain("Household Portal");
+    expect(html).toContain("Field Operations");
+    expect(html).toContain("1. Feasible Evacuation");
+    expect(html).toContain("2. Tight-Margin Closure");
+    expect(html).toContain("3. Safety Gate Rejected");
   });
 
   it("renders verified plan preview with calculation_ref lineage and AGT-07 status", () => {
@@ -56,7 +56,8 @@ describe("PRD-103 & Shell Guardrails", () => {
         onSubmitAssistanceRequest={() => {}}
       />
     );
-    expect(householdHtml).toContain("No Approved Public Evacuation Order");
+    expect(householdHtml).toContain("Guidance Status: UNAVAILABLE");
+    expect(householdHtml).toContain("DRAFT — NOT APPROVED FOR HOUSEHOLD GUIDANCE");
     expect(householdHtml).toContain("অসমীয়া");
     expect(householdHtml).toContain("बड़ो");
 

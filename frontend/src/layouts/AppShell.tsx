@@ -4,6 +4,7 @@ import {
   SimulationDisclaimerBanner,
   type DataSourceMode,
 } from "../components/SimulationDisclaimerBanner";
+import type { BackendExecutionMode } from "../services/httpApiClient";
 import {
   CONTRACT_VERSION,
   type DataProvenance,
@@ -16,6 +17,7 @@ export interface AppShellProps {
   activeTab: WorkspaceTab;
   onSelectTab: (tab: WorkspaceTab) => void;
   dataSourceMode: DataSourceMode;
+  backendExecutionMode?: BackendExecutionMode;
   onChangeDataSourceMode: (mode: DataSourceMode) => void;
   health: HealthResponse | null;
   activeProvenance?: DataProvenance;
@@ -32,6 +34,7 @@ export function AppShell({
   activeTab,
   onSelectTab,
   dataSourceMode,
+  backendExecutionMode = "unknown",
   onChangeDataSourceMode,
   health,
   activeProvenance,
@@ -49,6 +52,7 @@ export function AppShell({
         notice={simulationNotice ?? health?.simulation_notice}
         isSimulated={isSimulated}
         dataSourceMode={dataSourceMode}
+        backendExecutionMode={backendExecutionMode}
         dataProvenance={activeProvenance}
       />
 
@@ -84,7 +88,7 @@ export function AppShell({
             onClick={() => onSelectTab("household")}
           >
             <Home size={15} aria-hidden="true" />
-            Household Portal (Preview)
+            Household Portal
           </button>
           <button
             type="button"
@@ -93,7 +97,7 @@ export function AppShell({
             onClick={() => onSelectTab("field")}
           >
             <HardHat size={15} aria-hidden="true" />
-            Field Operations (Preview)
+            Field Operations
           </button>
         </nav>
 
@@ -102,7 +106,7 @@ export function AppShell({
             htmlFor="tts-data-source-select"
             style={{ fontSize: "0.78rem", color: "#cbd5e1" }}
           >
-            Data Source
+            Execution Mode
           </label>
           <select
             id="tts-data-source-select"
@@ -112,7 +116,7 @@ export function AppShell({
               onChangeDataSourceMode(event.target.value as DataSourceMode)
             }
           >
-            <option value="mock">Fixture Mock Adapter (Phase 01)</option>
+            <option value="mock">Frontend Fixture Mock</option>
             <option value="live">Backend API (/api/v1)</option>
           </select>
         </div>

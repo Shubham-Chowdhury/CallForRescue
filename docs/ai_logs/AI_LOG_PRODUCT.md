@@ -6,6 +6,26 @@
 
 ## Log Entries
 
+### 2026-11-30 — Prompt 03: Architect Review Corrections & Integration Readiness (Developer C)
+- **Task IDs**: Prompt 03 Corrections (`PRD-102`, `PRD-301`, `PRD-302`, Offline PWA, `HO-PRD-005`)
+- **Scope**:
+  - `backend/app/core/{config,middleware}.py`, `backend/app/services/orchestration_service.py`, `backend/app/api/routes.py`, `backend/tests/api/test_orchestration_and_approval.py`: Removed hardcoded `DEFAULT_PROTOTYPE_OFFICIAL_TOKENS`, required mandatory `If-Match` `plan_digest` (`409 STALE_OR_EXPIRED_PLAN`), derived `OfficialApprovalRecord` fields from authenticated `OfficialPrincipal`, and exposed `X-Plan-Digest`.
+  - `frontend/src/offline/indexedDbStore.ts`, `frontend/src/features/household/HouseholdPortal.tsx`: Implemented `evaluateHouseholdGuidanceEligibility` (7 checks, no `zone_id` route fallback, no silent fallback to invalidated/superseded cache, explicit `ZONE-LEVEL ASSIGNMENT`, version-bound comms gating), integrity hashes, `invalidated_plans` store, and PII guard.
+  - `frontend/src/features/operations-map/OperationalMap.tsx`, `frontend/src/{types/commandCenter,fixtures/districtMapFixture}.ts`: Added `Critical Infrastructure` & `Fallback Routes` (all 12 layers), keyboard navigation, and live-mode `GEOGRAPHIC LAYERS UNAVAILABLE` isolation.
+  - `frontend/src/services/sseClient.ts`, `frontend/src/features/chief-console/ChiefConsole.tsx`: Added runtime SSE schema validation, `execution_id` isolation, conflicting sequence detection, bounded buffering, `plan_invalidated` handling, and `streamIntegrity` alerts.
+  - `frontend/src/features/approvals/SafetyAndApprovalCentre.tsx`, `frontend/src/services/{apiClient,httpApiClient,mockApiClient}.ts`: Removed pre-populated privileged credentials from integrated mode, wired `X-Plan-Digest` / `X-TTS-Execution-Mode` tracking, and refreshed authoritative plan state after every approval attempt.
+  - `frontend/vite.config.ts`, `frontend/public/sw.js`, `frontend/src/{App,features/command-center/ScenarioLauncher,components/SimulationDisclaimerBanner,layouts/AppShell}.tsx`: Added build-time `precache-manifest.json`, v2 SW security rules, 3-way execution mode banner, honest offline report queuing, and 3 demo presets.
+  - `docs/handoffs/HANDOFF_PRODUCT.md`: Logged `HO-PRD-005` for Developer A / Shared Contracts coordination.
+- **API / Mock Status**: Integrated `/api/v1` fails closed (`401`) without `TTS_OFFICIAL_TOKENS_JSON`; live backend currently runs `fixture_backed` until `INT-202` delivers `chief_orchestrated`. Frontend mock mode remains explicitly isolated and labeled `FRONTEND FIXTURE MOCK`.
+- **Verification**:
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `.\.venv\Scripts\pytest backend/tests` -> `26 passed, 1 warning in 1.31s`
+  - `.\.venv\Scripts\ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` test files, `19 passed (19)` tests
+  - `npm run build` -> Built cleanly + emitted `dist/precache-manifest.json` (`tts-v3-shell-v2`)
+
 ### 2026-11-30 — Phase 02/03: PRD-301, PRD-302, Household, Field Ops & Offline PWA (Developer C)
 - **Task IDs**: `PRD-301` (fixture-backed), `PRD-302` (fixture-backed + SSE ready), Offline PWA & Household/Field Portals
 - **Scope**:

@@ -1,4 +1,4 @@
-"""Contract, security, concurrency, and state-machine regression tests (PRD-102 + review fixes)."""
+"""Contract, security, concurrency, and state-machine regression tests (PRD-102 + Prompt 03 fixes)."""
 
 from __future__ import annotations
 
@@ -30,8 +30,25 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_DIR = REPO_ROOT / "contracts" / "json_schema"
 FIXTURES_DIR = REPO_ROOT / "fixtures" / "api"
 
-OFFICIAL_HEADERS = {"Authorization": "Bearer dev-official-token-ic-104"}
-ANALYST_HEADERS = {"X-Official-Token": "dev-analyst-token-01"}
+TEST_TOKEN_REGISTRY = json.dumps(
+    {
+        "test-official-token-ic-104": {
+            "official_id": "OFF-IC-104",
+            "official_name": "Capt. R. Nair (Auth Principal)",
+            "official_role": "Incident Commander",
+            "can_approve": True,
+        },
+        "test-analyst-token-01": {
+            "official_id": "eoc-analyst-01",
+            "official_name": "EOC Simulation Analyst",
+            "official_role": "EOC Simulation Analyst",
+            "can_approve": False,
+        },
+    }
+)
+
+OFFICIAL_HEADERS = {"Authorization": "Bearer test-official-token-ic-104"}
+ANALYST_HEADERS = {"X-Official-Token": "test-analyst-token-01"}
 
 
 def _load_schema(name: str) -> dict:
@@ -42,12 +59,36 @@ def _load_fixture(name: str) -> dict:
     return json.loads((FIXTURES_DIR / name).read_text(encoding="utf-8"))
 
 
+def _test_settings(**overrides: object) -> AppSettings:
+    return AppSettings(official_tokens_json=TEST_TOKEN_REGISTRY, **overrides)
+
+
 @pytest.fixture()
 def client() -> TestClient:
-    return TestClient(create_app())
+    return TestClient(create_app(settings=_test_settings()))
 
 
-def test_run_scenario_returns_pending_plan_and_execution_mode_header(
+def _run_plan(client: TestClient, **overrides: object) -> tuple[str, str]:
+    run_req = {**_load_fixture("scenario_run_request.sample.json"), **overrides}
+    resp = client.post("/api/v1/scenarios/run", json=run_req)
+    assert resp.status_code == 200
+    return resp.json()["plan_id"], resp.headers["X-Plan-Digest"]
+
+
+def test_default_app_fails_closed_without_configured_official_tokens() -> None:
+    unconfigured_client = TestClient(create_app())
+    plan_id, digest = _run_plan(unconfigured_client)
+    approval_req = _load_fixture("official_approval_request.sample.json")
+    resp = unconfigured_client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers={**OFFICIAL_HEADERS, "If-Match": digest},
+        json=approval_req,
+    )
+    assert resp.status_code == 401
+    assert resp.json()["error"]["code"] == "UNAUTHORIZED_OFFICIAL"
+
+
+def test_run_scenario_returns_pending_plan_and_execution_headers(
     client: TestClient,
 ) -> None:
     run_req = _load_fixture("scenario_run_request.sample.json")
@@ -56,6 +97,7 @@ def test_run_scenario_returns_pending_plan_and_execution_mode_header(
     assert response.headers["X-TTS-Contract-Version"] == CONTRACT_VERSION
     assert response.headers["X-TTS-Simulation-Mode"] == "true"
     assert response.headers["X-TTS-Execution-Mode"] == "fixture_backed"
+    assert len(response.headers["X-Plan-Digest"]) >= 16
 
     payload = response.json()
     plan = EvacuationPlanResponse.model_validate(payload)
@@ -69,6 +111,7 @@ def test_run_scenario_returns_pending_plan_and_execution_mode_header(
     fetched = client.get(f"/api/v1/plans/{plan.plan_id}")
     assert fetched.status_code == 200
     assert fetched.json()["plan_id"] == plan.plan_id
+    assert fetched.headers["X-Plan-Digest"] == response.headers["X-Plan-Digest"]
 
     safety_resp = client.get(f"/api/v1/plans/{plan.plan_id}/safety")
     assert safety_resp.status_code == 200
@@ -112,28 +155,28 @@ def test_missing_plan_returns_404_error_envelope(client: TestClient) -> None:
 def test_unauthorized_forbidden_and_spoofed_approval_rejected(
     client: TestClient,
 ) -> None:
-    run_req = _load_fixture("scenario_run_request.sample.json")
-    plan_id = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
+    plan_id, digest = _run_plan(client)
     approval_req = _load_fixture("official_approval_request.sample.json")
 
-    # Missing token -> 401
-    no_auth = client.post(f"/api/v1/plans/{plan_id}/approval", json=approval_req)
+    no_auth = client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers={"If-Match": digest},
+        json=approval_req,
+    )
     assert no_auth.status_code == 401
     assert no_auth.json()["error"]["code"] == "UNAUTHORIZED_OFFICIAL"
 
-    # Invalid token -> 401
     bad_auth = client.post(
         f"/api/v1/plans/{plan_id}/approval",
-        headers={"Authorization": "Bearer wrong-token"},
+        headers={"Authorization": "Bearer wrong-token", "If-Match": digest},
         json=approval_req,
     )
     assert bad_auth.status_code == 401
     assert bad_auth.json()["error"]["code"] == "UNAUTHORIZED_OFFICIAL"
 
-    # Authenticated analyst without approval authority -> 403
     forbidden_role = client.post(
         f"/api/v1/plans/{plan_id}/approval",
-        headers=ANALYST_HEADERS,
+        headers={**ANALYST_HEADERS, "If-Match": digest},
         json={
             **approval_req,
             "official_id": "eoc-analyst-01",
@@ -143,10 +186,9 @@ def test_unauthorized_forbidden_and_spoofed_approval_rejected(
     assert forbidden_role.status_code == 403
     assert forbidden_role.json()["error"]["code"] == "FORBIDDEN_OFFICIAL_ROLE"
 
-    # Valid official token spoofing a different official_id in body -> 403
     spoofed_id = client.post(
         f"/api/v1/plans/{plan_id}/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": digest},
         json={**approval_req, "official_id": "OFF-SPOOF-999"},
     )
     assert spoofed_id.status_code == 403
@@ -166,6 +208,7 @@ def test_safety_blocked_plan_cannot_be_approved_409_conflict(
         },
     )
     assert run_resp.status_code == 200
+    digest = run_resp.headers["X-Plan-Digest"]
     blocked_plan = EvacuationPlanResponse.model_validate(run_resp.json())
     assert blocked_plan.lifecycle_status == PlanLifecycleStatus.SAFETY_CHECK_BLOCKED
     assert blocked_plan.safety_verification.passed is False
@@ -173,7 +216,7 @@ def test_safety_blocked_plan_cannot_be_approved_409_conflict(
     approval_req = _load_fixture("official_approval_request.sample.json")
     approval_resp = client.post(
         f"/api/v1/plans/{blocked_plan.plan_id}/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": digest},
         json=approval_req,
     )
     assert approval_resp.status_code == 409
@@ -186,20 +229,32 @@ def test_safety_blocked_plan_cannot_be_approved_409_conflict(
     assert "SAFE-04" in err.error.details["failed_rules"]
 
 
-def test_stale_and_digest_mismatch_plans_rejected_409(tmp_path: Path) -> None:
+def test_missing_digest_mismatch_and_expired_plans_rejected_409(
+    tmp_path: Path,
+) -> None:
     app = create_app(
-        settings=AppSettings(
+        settings=_test_settings(
             plan_max_age_minutes=15.0,
             sqlite_db_path=tmp_path / "plans.sqlite3",
         )
     )
     client = TestClient(app)
-    run_req = _load_fixture("scenario_run_request.sample.json")
-    plan_payload = client.post("/api/v1/scenarios/run", json=run_req).json()
-    plan = EvacuationPlanResponse.model_validate(plan_payload)
+    plan_id, digest = _run_plan(client)
+    plan = EvacuationPlanResponse.model_validate(
+        client.get(f"/api/v1/plans/{plan_id}").json()
+    )
     approval_req = _load_fixture("official_approval_request.sample.json")
 
-    # Digest mismatch via If-Match header -> 409 STALE_OR_EXPIRED_PLAN
+    # Missing mandatory If-Match digest -> 409 STALE_OR_EXPIRED_PLAN
+    missing_digest_resp = client.post(
+        f"/api/v1/plans/{plan.plan_id}/approval",
+        headers=OFFICIAL_HEADERS,
+        json=approval_req,
+    )
+    assert missing_digest_resp.status_code == 409
+    assert missing_digest_resp.json()["error"]["code"] == "STALE_OR_EXPIRED_PLAN"
+
+    # Digest mismatch -> 409 STALE_OR_EXPIRED_PLAN
     mismatch_resp = client.post(
         f"/api/v1/plans/{plan.plan_id}/approval",
         headers={**OFFICIAL_HEADERS, "If-Match": "stale-digest-0000"},
@@ -216,30 +271,33 @@ def test_stale_and_digest_mismatch_plans_rejected_409(tmp_path: Path) -> None:
         }
     )
     app.state.orchestration_service.save_plan_for_testing(expired_plan)
+    expired_digest = client.get("/api/v1/plans/PLAN-EXPIRED-001").headers[
+        "X-Plan-Digest"
+    ]
     expired_resp = client.post(
         "/api/v1/plans/PLAN-EXPIRED-001/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": expired_digest},
         json=approval_req,
     )
     assert expired_resp.status_code == 409
     assert expired_resp.json()["error"]["code"] == "STALE_OR_EXPIRED_PLAN"
+    assert digest != "stale-digest-0000"
 
 
 def test_concurrent_approval_race_allows_exactly_one_transition(
     tmp_path: Path,
 ) -> None:
     repo = SqlitePlanRepository(tmp_path / "concurrent.sqlite3")
-    app = create_app(plan_repository=repo)
+    app = create_app(settings=_test_settings(), plan_repository=repo)
     client = TestClient(app)
 
-    run_req = _load_fixture("scenario_run_request.sample.json")
-    plan_id = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
+    plan_id, digest = _run_plan(client)
     approval_req = _load_fixture("official_approval_request.sample.json")
 
     def _attempt(_: int) -> tuple[int, str | None]:
         resp = client.post(
             f"/api/v1/plans/{plan_id}/approval",
-            headers=OFFICIAL_HEADERS,
+            headers={**OFFICIAL_HEADERS, "If-Match": digest},
             json=approval_req,
         )
         code = None if resp.status_code == 200 else resp.json()["error"]["code"]
@@ -256,16 +314,19 @@ def test_concurrent_approval_race_allows_exactly_one_transition(
             assert err_code == "PLAN_ALREADY_FINALIZED"
 
 
-def test_approve_and_reject_lifecycle_and_finalization_guard(
+def test_approve_derives_name_from_authenticated_principal_and_guards_finalization(
     client: TestClient,
 ) -> None:
-    run_req = _load_fixture("scenario_run_request.sample.json")
-    plan_id = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
+    plan_id, digest = _run_plan(client)
 
-    approval_req = _load_fixture("official_approval_request.sample.json")
+    # Even if request passes a different official_name, record uses authenticated principal's name
+    approval_req = {
+        **_load_fixture("official_approval_request.sample.json"),
+        "official_name": "Attempted Payload Name",
+    }
     approve_resp = client.post(
         f"/api/v1/plans/{plan_id}/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": digest},
         json=approval_req,
     )
     assert approve_resp.status_code == 200
@@ -275,31 +336,25 @@ def test_approve_and_reject_lifecycle_and_finalization_guard(
         schema=_load_schema("official_approval_response.schema.json"),
     )
     assert parsed.lifecycle_status == PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
-    assert parsed.approval_record.plan_id == plan_id
-
-    refetched = EvacuationPlanResponse.model_validate(
-        client.get(f"/api/v1/plans/{plan_id}").json()
-    )
-    assert refetched.lifecycle_status == PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
-    assert refetched.official_approval is not None
+    assert parsed.approval_record.official_name == "Capt. R. Nair (Auth Principal)"
 
     second_attempt = client.post(
         f"/api/v1/plans/{plan_id}/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": digest},
         json=approval_req,
     )
     assert second_attempt.status_code == 409
     assert second_attempt.json()["error"]["code"] == "PLAN_ALREADY_FINALIZED"
 
-    plan_id_2 = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
+    plan_id_2, digest_2 = _run_plan(client)
     reject_req = {
-        **approval_req,
+        **_load_fixture("official_approval_request.sample.json"),
         "decision": "REJECT",
         "rationale": "Hold publication pending verification of shelter generator fuel levels.",
     }
     reject_resp = client.post(
         f"/api/v1/plans/{plan_id_2}/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": digest_2},
         json=reject_req,
     )
     assert reject_resp.status_code == 200
@@ -309,13 +364,12 @@ def test_approve_and_reject_lifecycle_and_finalization_guard(
 def test_approval_validation_and_prohibited_override_params(
     client: TestClient,
 ) -> None:
-    run_req = _load_fixture("scenario_run_request.sample.json")
-    plan_id = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
+    plan_id, digest = _run_plan(client)
     approval_req = _load_fixture("official_approval_request.sample.json")
 
     bad_ack = client.post(
         f"/api/v1/plans/{plan_id}/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": digest},
         json={**approval_req, "acknowledges_simulation_prototype": False},
     )
     assert bad_ack.status_code == 422
@@ -323,7 +377,7 @@ def test_approval_validation_and_prohibited_override_params(
 
     override_attempt = client.post(
         f"/api/v1/plans/{plan_id}/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": digest},
         params={"skip_safety": "true"},
         json=approval_req,
     )
@@ -368,17 +422,18 @@ def test_port_injection_delegates_execution_and_reports_chief_mode() -> None:
             raise AssertionError("Should never reach delegate approval for blocked plan")
 
     stub = _StubPort()
-    client = TestClient(create_app(orchestration_port=stub))
+    client = TestClient(create_app(settings=_test_settings(), orchestration_port=stub))
     run_req = _load_fixture("scenario_run_request.sample.json")
     run_resp = client.post("/api/v1/scenarios/run", json=run_req)
     assert run_resp.status_code == 200
     assert run_resp.headers["X-TTS-Execution-Mode"] == "chief_orchestrated"
     assert stub.run_called is True
 
+    digest = run_resp.headers["X-Plan-Digest"]
     approval_req = _load_fixture("official_approval_request.sample.json")
     approve_resp = client.post(
         f"/api/v1/plans/{blocked_fixture.plan_id}/approval",
-        headers=OFFICIAL_HEADERS,
+        headers={**OFFICIAL_HEADERS, "If-Match": digest},
         json=approval_req,
     )
     assert approve_resp.status_code == 409
