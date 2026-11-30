@@ -26,10 +26,11 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         isMockMode={true}
       />
     );
-    expect(mockMapHtml).toContain("SYNTHETIC GEOJSON SCHEMATIC");
-    expect(mockMapHtml).toContain("Map Layers (12)");
-    expect(mockMapHtml).toContain("Critical Infrastructure");
-    expect(mockMapHtml).toContain("Fallback Routes");
+    expect(mockMapHtml).toContain("Fixture Simulation · Mock");
+    expect(mockMapHtml).toContain("Population zones");
+    expect(mockMapHtml).toContain("Evacuation routes");
+    expect(mockMapHtml).toContain("Explore the map");
+    expect(mockMapHtml).toContain("Network Summary");
 
     const liveMapHtml = renderToStaticMarkup(
       <OperationalMap

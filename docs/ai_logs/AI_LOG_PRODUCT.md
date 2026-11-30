@@ -6,6 +6,21 @@
 
 ## Log Entries
 
+### 2026-12-01 — Page 02 District Operational Map: Final UI/UX Redesign (Developer C)
+- **Task IDs**: `PAGE-02` (District Operational Map Redesign — awaiting visual approval before next page)
+- **Scope**:
+  - Rebuilt `frontend/src/features/operations-map/OperationalMap.tsx` and added `tts-opmap-*` Swiss editorial CSS in `frontend/src/styles/global.css` (plus `fitPaddingOverride` in `MapLibreVectorCanvas.tsx` and scenario selector props in `App.tsx`, without touching District Dashboard, branding, backend, or engines).
+  - Compact header with `District Operational Map` heading, inline scenario selector, concise simulation status dot, expandable provenance info popover (`SYNTHETIC_GEOSPATIAL_TOPOLOGY`, `validated_inundation_model: false`), and Map/SVG toggle + Zoom/Reset controls.
+  - Large central interactive MapLibre + Carbon OpenFreeMap canvas with collapsible floating left controls (search, Signal Orange hazard arrival horizon slider, styled orange primary layer checkboxes, expandable `More layers` secondary group).
+  - Collapsible right Scenario Feature Inspector (`Explore the map` empty state, Level 2 essential metrics first, Level 3 expandable `Technical details & provenance`, mobile bottom-sheet).
+  - Replaced bulky road list with compact clickable `Network Summary` bar (dynamically calculated routes, junctions, zones, shelters, blocked, scheduled counts) expanding a detailed road network table with per-segment `Inspect` triggers.
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` & `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 5.47s (`dist/assets/index-BKMksCmP.js`, `dist/assets/index-Bx3C78Yn.css`)
+  - `npm run test:e2e` -> `2 passed (5.4s)`
+  - `npm run test:e2e:integrated` -> `3 passed (23.0s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), capturing & visually verifying screenshots at `1920x1080`, `1440x900` (default + selected inspector & expanded summary + alternate `flash-flood-sim-02` scenario), and `390x844` mobile.
+
 ### 2026-12-01 — Final Cartographic Upgrade: OpenStreetMap / OpenFreeMap Vector Basemap (Developer C)
 - **Task IDs**: Final Cartographic Upgrade (`OpenFreeMap` + `MapLibre GL JS` Carbon & Warm-Light Basemaps)
 - **Scope**:

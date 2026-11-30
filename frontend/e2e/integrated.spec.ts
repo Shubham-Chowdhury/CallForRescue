@@ -493,6 +493,13 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await expect(
       page.getByText("SEG-EMBANKMENT-ACCESS-1").first()
     ).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "Reset map view" }).click();
+    await page.waitForTimeout(1200);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page02-opmap-alternate-scenario-1440x900.png`,
+      fullPage: false,
+    });
 
     expect(pageErrors).toEqual([]);
   });
@@ -696,11 +703,50 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       await page.locator('[data-testid="maplibre-vector-canvas"] canvas').count()
     ).toBeGreaterThanOrEqual(1);
     await page.getByRole("button", { name: "Reset map view" }).click();
-    await page.waitForTimeout(450);
+    await page.waitForTimeout(1400);
     await page.screenshot({
-      path: `${SCREENSHOT_DIR}/14-demo-v3-recalculated-map.png`,
+      path: `${SCREENSHOT_DIR}/page02-opmap-default-1440x900.png`,
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.getByRole("button", { name: "Reset map view" }).click();
+    await page.waitForTimeout(1200);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page02-opmap-default-1920x1080.png`,
+      fullPage: false,
+    });
+
+    // Expand Network Summary table & click Inspect on SEG-ESTUARY-BRIDGE-5 to verify inspector + summary
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: /Network Summary/i }).click();
+    const summaryTable = page.getByRole("region", {
+      name: "Detailed road network table",
+    });
+    await expect(summaryTable).toBeVisible();
+    await summaryTable
+      .locator("tr")
+      .filter({ hasText: "SEG-ESTUARY-BRIDGE-5" })
+      .getByRole("button", { name: "Inspect" })
+      .click();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Scenario feature inspector" })
+        .getByText("SEG-ESTUARY-BRIDGE-5")
+    ).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page02-opmap-inspector-summary-1440x900.png`,
       fullPage: true,
     });
+
+    // Mobile 390x844 screenshot (bottom-sheet feature inspector + full-width map)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(600);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/page02-opmap-mobile-390x844.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // 4. Analytics shows canonical hackathon_demo_results.json rows alongside live session KPIs
     await page.getByRole("button", { name: "Events, Comms & Analytics" }).click();

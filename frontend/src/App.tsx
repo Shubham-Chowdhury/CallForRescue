@@ -1253,6 +1253,9 @@ export function App({
               dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
               activePlan={activePlan}
               scheduledClosures={segmentClosureTimes}
+              scenarios={scenarios}
+              selectedScenarioId={selectedScenarioId}
+              onSelectScenarioId={setSelectedScenarioId}
               isMockMode={isMockMode}
             />
           ) : null}

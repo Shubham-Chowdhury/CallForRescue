@@ -75,6 +75,7 @@ export interface MapLibreVectorCanvasProps {
   fullBleed?: boolean;
   basemapTheme?: BasemapTheme;
   compactHeight?: number;
+  fitPaddingOverride?: { top: number; right: number; bottom: number; left: number };
   ariaLabel: string;
 }
 
@@ -364,6 +365,7 @@ export function MapLibreVectorCanvas({
   fullBleed = false,
   basemapTheme = "carbon",
   compactHeight,
+  fitPaddingOverride,
   ariaLabel,
 }: MapLibreVectorCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -1004,6 +1006,7 @@ export function MapLibreVectorCanvas({
         }
 
         const getFitPadding = () => {
+          if (fitPaddingOverride) return fitPaddingOverride;
           if (!fullBleed) return 40;
           const h = containerRef.current?.clientHeight ?? 680;
           const w = containerRef.current?.clientWidth ?? 1100;
@@ -1116,16 +1119,18 @@ export function MapLibreVectorCanvas({
       map.resize();
       const h = el?.clientHeight ?? 680;
       const w = el?.clientWidth ?? 1100;
-      const pad = !fullBleed
-        ? 40
-        : h < 420
-          ? { top: 48, right: 32, bottom: 32, left: 32 }
-          : {
-              top: 88,
-              right: Math.min(180, Math.round(w * 0.15)),
-              bottom: 215,
-              left: Math.min(165, Math.round(w * 0.14)),
-            };
+      const pad = fitPaddingOverride
+        ? fitPaddingOverride
+        : !fullBleed
+          ? 40
+          : h < 420
+            ? { top: 48, right: 32, bottom: 32, left: 32 }
+            : {
+                top: 88,
+                right: Math.min(180, Math.round(w * 0.15)),
+                bottom: 215,
+                left: Math.min(165, Math.round(w * 0.14)),
+              };
       map.fitBounds(
         [
           [bounds.minLon, bounds.minLat],
@@ -1177,7 +1182,9 @@ export function MapLibreVectorCanvas({
         style={{
           position: "absolute",
           right: fullBleed ? "0.9rem" : "0.6rem",
-          ...(fullBleed ? { top: "3.45rem" } : { bottom: "0.4rem" }),
+          ...(fullBleed && !fitPaddingOverride
+            ? { top: "3.45rem" }
+            : { bottom: "0.5rem" }),
           zIndex: 16,
           padding: "0.18rem 0.48rem",
           background:
