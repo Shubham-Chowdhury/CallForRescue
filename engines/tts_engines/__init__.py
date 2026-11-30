@@ -1,5 +1,10 @@
 """Time-to-Safety V3.0 deterministic computational engines package."""
 
+from .diagnostics import (
+    FeasibilityExplanation,
+    HonestZoneTTSResult,
+    InfeasibilityReasonCode,
+)
 from .hazard_engine import DeterministicHazardEngine
 from .interfaces import (
     HazardEngineProtocol,
@@ -22,7 +27,10 @@ __all__ = [
     "DeterministicRoutingEngine",
     "DeterministicShelterEngine",
     "DeterministicTTSEngine",
+    "FeasibilityExplanation",
     "HazardEngineProtocol",
+    "HonestZoneTTSResult",
+    "InfeasibilityReasonCode",
     "LivestockAllocation",
     "LivestockHerd",
     "RoutingEngineProtocol",

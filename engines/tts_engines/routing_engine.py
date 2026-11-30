@@ -23,6 +23,7 @@ from tts_contracts import (
     ShelterFacility,
 )
 
+from .diagnostics import FeasibilityExplanation, InfeasibilityReasonCode
 from .interfaces import RoutingEngineProtocol
 
 ENGINE_VERSION = "3.2.0"
@@ -122,6 +123,7 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
         engine_run_id = f"eng-02-run-{digest[:12]}"
 
         route_assessments: list[RouteAssessment] = []
+        explanations: list[FeasibilityExplanation] = []
 
         for zone in sorted(zones, key=lambda z: z.zone_id):
             origin_node = zone.zone_id
@@ -174,6 +176,18 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                             calculation_ref=engine_run_id,
                         )
                     )
+                    explanations.append(
+                        FeasibilityExplanation(
+                            entity_type="route",
+                            zone_id=zone.zone_id,
+                            shelter_id=shelter.shelter_id,
+                            route_id=route_id,
+                            is_feasible=True,
+                            reason_codes=[],
+                            details=f"Time-feasible route via {', '.join(segment_ids)}",
+                            calculation_ref=engine_run_id,
+                        )
+                    )
                     # Also include diagnostic evaluation of the static direct/primary path if it was rejected due to closures
                     diag_segments, diag_dist, diag_time, diag_blocked = self._diagnose_infeasible_path(
                         graph=graph,
@@ -215,6 +229,7 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                         safety_buffer=buffer_min,
                         segments_by_id=segments_by_id,
                     )
+                    blocked_sorted = sorted(set(diag_blocked))
                     zone_routes.append(
                         RouteAssessment(
                             route_id=route_id,
@@ -225,7 +240,44 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                             estimated_transit_minutes=round(diag_time, 1),
                             congestion_factor=1.0,
                             is_available=False,
-                            blocked_segments=sorted(set(diag_blocked)),
+                            blocked_segments=blocked_sorted,
+                            calculation_ref=engine_run_id,
+                        )
+                    )
+                    reason_codes: list[InfeasibilityReasonCode] = []
+                    if not diag_segments:
+                        reason_codes.append(InfeasibilityReasonCode.PHYSICAL_DISCONNECTION)
+                    else:
+                        for entry in blocked_sorted:
+                            if entry.startswith("NO_PATH_FOUND"):
+                                if InfeasibilityReasonCode.PHYSICAL_DISCONNECTION not in reason_codes:
+                                    reason_codes.append(InfeasibilityReasonCode.PHYSICAL_DISCONNECTION)
+                                continue
+                            raw_seg_id = entry.split("(", 1)[0]
+                            seg_opt = segments_by_id.get(raw_seg_id)
+                            if (
+                                raw_seg_id in blocked_set
+                                or (
+                                    seg_opt is not None
+                                    and seg_opt.status in {RoadSegmentStatus.CLOSED, RoadSegmentStatus.FLOODED}
+                                )
+                            ) and InfeasibilityReasonCode.BLOCKED_OR_FLOODED_ROAD not in reason_codes:
+                                reason_codes.append(InfeasibilityReasonCode.BLOCKED_OR_FLOODED_ROAD)
+                            if (
+                                "(CLOSES_AT_" in entry or raw_seg_id in closure_schedule
+                            ) and InfeasibilityReasonCode.ROAD_CLOSURE_DEADLINE not in reason_codes:
+                                reason_codes.append(InfeasibilityReasonCode.ROAD_CLOSURE_DEADLINE)
+                        if not reason_codes:
+                            reason_codes.append(InfeasibilityReasonCode.PHYSICAL_DISCONNECTION)
+                    explanations.append(
+                        FeasibilityExplanation(
+                            entity_type="route",
+                            zone_id=zone.zone_id,
+                            shelter_id=shelter.shelter_id,
+                            route_id=route_id,
+                            is_feasible=False,
+                            reason_codes=reason_codes,
+                            details=f"No time-feasible route; blocked/closed segments: {', '.join(blocked_sorted) if blocked_sorted else 'none (disconnected)'}",
                             calculation_ref=engine_run_id,
                         )
                     )
@@ -250,6 +302,7 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
             deterministic=True,
         )
 
+        self.last_explanations = explanations
         return route_assessments, receipt
 
     def _find_time_feasible_path(

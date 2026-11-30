@@ -22,6 +22,7 @@ from tts_contracts import (
     ShelterFacility,
 )
 
+from .diagnostics import FeasibilityExplanation, InfeasibilityReasonCode
 from .interfaces import ShelterEngineProtocol
 
 ENGINE_VERSION = "3.2.0"
@@ -67,8 +68,11 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
         zone_by_id = {z.zone_id: z for z in zones}
         available_destinations_by_zone: dict[str, set[str]] = {}
         transit_time_by_zone_shelter: dict[tuple[str, str], float] = {}
+        deadline_rejected_zones: set[str] = set()
+        routes_by_zone: dict[str, list[RouteAssessment]] = {}
 
         for r in routes:
+            routes_by_zone.setdefault(r.zone_id, []).append(r)
             if not r.is_available:
                 continue
 
@@ -85,6 +89,7 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
             tts_est = z.baseline_mobilization_minutes + z.baseline_clearance_minutes + r.estimated_transit_minutes + buffer_min
             if tts_est > time_to_impact:
                 # Infeasible: cannot reach shelter before hazard strikes!
+                deadline_rejected_zones.add(r.zone_id)
                 continue
 
             available_destinations_by_zone.setdefault(r.zone_id, set()).add(
@@ -204,6 +209,7 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
             assigned_totals_by_shelter[s_id] = assigned_totals_by_shelter.get(s_id, 0) + flow
 
         allocations: list[ShelterAllocation] = []
+        explanations: list[FeasibilityExplanation] = []
 
         # Construct allocations enforcing exact population conservation
         for zone in sorted(zones, key=lambda z: z.zone_id):
@@ -259,6 +265,55 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
                     )
                 )
 
+            # Build structured allocation explanation (B2) backed by computational evidence
+            zone_reasons: list[InfeasibilityReasonCode] = []
+            if unassigned_remainder > 0:
+                if zone.zone_id not in impact_map:
+                    zone_reasons.append(InfeasibilityReasonCode.MISSING_REQUIRED_DATA)
+                elif not shelters:
+                    zone_reasons.append(InfeasibilityReasonCode.PHYSICAL_DISCONNECTION)
+                elif available_destinations_by_zone.get(zone.zone_id):
+                    remaining_reachable_cap = sum(
+                        max(0, initial_capacity.get(s_id, 0) - assigned_totals_by_shelter.get(s_id, 0))
+                        for s_id in available_destinations_by_zone[zone.zone_id]
+                    )
+                    if remaining_reachable_cap == 0:
+                        zone_reasons.append(InfeasibilityReasonCode.SHELTER_CAPACITY_EXHAUSTED)
+                elif zone.zone_id in deadline_rejected_zones:
+                    zone_reasons.append(InfeasibilityReasonCode.HAZARD_ARRIVAL_DEADLINE)
+                    zone_reasons.append(InfeasibilityReasonCode.EXCESSIVE_TRAVEL_TIME)
+                else:
+                    z_routes = routes_by_zone.get(zone.zone_id, [])
+                    blocked_entries = [b for r in z_routes for b in r.blocked_segments]
+                    if any("(CLOSES_AT_" in b for b in blocked_entries):
+                        zone_reasons.append(InfeasibilityReasonCode.ROAD_CLOSURE_DEADLINE)
+                    if any(
+                        not b.startswith(("NO_PATH_FOUND", "DISCONNECTED", "NO_PHYSICAL_CONNECTIVITY"))
+                        and "(CLOSES_AT_" not in b
+                        for b in blocked_entries
+                    ):
+                        zone_reasons.append(InfeasibilityReasonCode.BLOCKED_OR_FLOODED_ROAD)
+                    if not zone_reasons:
+                        zone_reasons.append(InfeasibilityReasonCode.PHYSICAL_DISCONNECTION)
+
+            explanations.append(
+                FeasibilityExplanation(
+                    entity_type="allocation",
+                    zone_id=zone.zone_id,
+                    shelter_id=zone_allocs[0][0] if zone_allocs else (shelters[0].shelter_id if shelters else "NONE"),
+                    route_id=None,
+                    is_feasible=(unassigned_remainder == 0),
+                    reason_codes=zone_reasons,
+                    details=(
+                        f"Allocated {total_assigned_zone}/{zone.total_population}"
+                        if unassigned_remainder == 0
+                        else f"Unassigned overflow {unassigned_remainder}/{zone.total_population}"
+                    ),
+                    calculation_ref=engine_run_id,
+                )
+            )
+
+        self.last_explanations = explanations
         receipt = EngineCalculationReceipt(
             engine_run_id=engine_run_id,
             engine_id=EngineId.SHELTER_ENGINE,

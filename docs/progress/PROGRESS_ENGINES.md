@@ -44,6 +44,21 @@
 
 ## Session Updates
 
+### 2026-11-30 — Functional Stabilization (B1–B7)
+1. **B1 — Mathematical Honesty & TTS Correction (`engines/tts_engines/diagnostics.py`, `tts_engine.py`)**:
+   - Implemented `HonestZoneTTSResult` and `DeterministicTTSEngine.compute_tts_honest()` preserving `preparation_minutes = mobilization + clearance` separately and setting `transit_minutes = None`, `time_to_safety_minutes = None`, and `safety_margin_minutes = None` whenever no feasible evacuation route/assignment exists (and `time_to_impact_minutes = None`, `safety_margin_minutes = None` on missing/unknown hazards).
+   - Logged `HO-ENG-007` (`P0-Blocker`) to coordinate the canonical `ZoneTimeToSafetyResult` contract update with Developer A.
+2. **B2 — Route & Allocation Feasibility Explanations (`diagnostics.py`, `routing_engine.py`, `shelter_engine.py`, `tts_engine.py`)**:
+   - Added `InfeasibilityReasonCode` (`PHYSICAL_DISCONNECTION`, `BLOCKED_OR_FLOODED_ROAD`, `ROAD_CLOSURE_DEADLINE`, `EXCESSIVE_TRAVEL_TIME`, `HAZARD_ARRIVAL_DEADLINE`, `SHELTER_CAPACITY_EXHAUSTED`, `MISSING_REQUIRED_DATA`) and `FeasibilityExplanation` tagged with `calculation_ref`.
+3. **B3 & B4 — Synthetic Geospatial Topology & Hazard Timeline (`geospatial.py`, `data/geospatial/`)**:
+   - Published `data/geospatial/coastal-cyclone-hist-01-geo.json` (adding `NODE-JCT-1` coordinates and full segment LineStrings) and `data/geospatial/flash-flood-sim-02-geo.json` (`NODE-JCT-CENTRAL`), validated 1:1 via `load_and_validate_geospatial_overlay()`.
+   - Included simulated zone-impact arrival horizons (`validated_inundation_model: false`, `SIMULATED_ZONE_IMPACT_HORIZON`) without fabricated flood polygons.
+4. **B5 & B6 — Livestock Audit & Household Feasibility Proposals**:
+   - Audited `livestock_engine.py` (kept disabled/experimental) and logged `HO-ENG-009` scoped proposal.
+   - Published synthetic household sample `data/scenarios/coastal-cyclone-households-sample.json` (`PROTOTYPE_PROPOSAL`) and logged `HO-ENG-010`.
+5. **B7 — Regression & Benchmark Verification**:
+   - Added `engines/tests/test_stabilization_b1_b4.py` and re-verified `test_benchmarks.py`, `ruff`, `mypy`, and `validate_foundation.py`.
+
 ### 2026-11-30 — Prompt 06: Final Computational Acceptance and Release Handoff
 1. **Corrected Benchmark Scenario & Independent Evaluator (`ENG-401`)**:
    - Replaced non-existent `SEG-COAST-01` with actual scenario segment `SEG-DIRECT-ESCAPE-4` in `coastal-cyclone-hist-01.json` and added `validate_closure_schedule()`.
