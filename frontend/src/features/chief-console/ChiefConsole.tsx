@@ -162,6 +162,8 @@ export function ChiefConsole({
               <span className="tts-badge tts-badge--warning">
                 {isMockMode
                   ? "FIXTURE EXECUTION TRACE (SIMULATED)"
+                  : streamIntegrity === "REPLAY_OF_COMPLETED_EXECUTION"
+                  ? "COMPLETED EXECUTION REPLAY (SSE)"
                   : liveEvents.length > 0
                   ? `LIVE SSE STREAM (${streamIntegrity})`
                   : `BACKEND SNAPSHOT TRACE (SSE: ${streamIntegrity})`}
@@ -411,7 +413,9 @@ export function ChiefConsole({
         {liveEvents.length > 0 ? (
           <div>
             <h4 style={{ margin: "0.5rem 0", fontSize: "0.88rem" }}>
-              Live SSE Execution Stream ({liveEvents.length} events)
+              {streamIntegrity === "REPLAY_OF_COMPLETED_EXECUTION"
+                ? `Completed Execution Event Replay (${liveEvents.length} events)`
+                : `Live SSE Execution Stream (${liveEvents.length} events)`}
             </h4>
             <ul
               style={{
@@ -423,9 +427,13 @@ export function ChiefConsole({
               {liveEvents.map((evt) => (
                 <li key={evt.event_id}>
                   <span className="mono">
+                    {evt.sequence !== undefined ? `#${evt.sequence} ` : ""}
                     [{evt.execution_id}] {evt.event_type} ({evt.state}){" "}
                     {evt.timestamp}
                   </span>{" "}
+                  {evt.task_id ? (
+                    <span className="mono">[task:{evt.task_id}] </span>
+                  ) : null}
                   {evt.agent_id ? (
                     <span className="mono">[{evt.agent_id}]</span>
                   ) : null}{" "}

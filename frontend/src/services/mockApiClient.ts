@@ -62,8 +62,13 @@ function cloneJson<T>(value: T): T {
 }
 
 function mockPlanDigest(plan: EvacuationPlanResponse): string {
-  const { official_approval: _unused, ...rest } = plan;
-  void _unused;
+  const {
+    official_approval: _unusedApproval,
+    lifecycle_status: _unusedStatus,
+    ...rest
+  } = plan;
+  void _unusedApproval;
+  void _unusedStatus;
   return `mock-${computeOfflineIntegrityHash(rest)}`;
 }
 
@@ -106,7 +111,7 @@ export class FixtureMockApiClient implements TimeToSafetyApiClient {
       ? null
       : new Date(createdMs + 30 * 60 * 1000).toISOString();
     return {
-      planDigest: mockPlanDigest(plan),
+      planDigest: plan.official_approval?.plan_digest ?? mockPlanDigest(plan),
       worldStateVersion: `mock-ws-${plan.scenario_id}-v1`,
       expiresAt,
     };

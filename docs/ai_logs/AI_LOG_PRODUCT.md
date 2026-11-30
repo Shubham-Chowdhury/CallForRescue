@@ -6,6 +6,44 @@
 
 ## Log Entries
 
+### 2026-11-30 — Prompt 05 Part B: ADR-008, MapLibre GL JS, Playwright E2E & Mobile/Digest Fixes (Developer C)
+- **Task IDs**: Prompt 05 Tasks 2, 5 (MapLibre GL JS), 7 (UI/UX polish), 8 (Playwright E2E + screenshots), 10 (`PRD-301`, `PRD-302`, `PRD-401`)
+- **Scope**:
+  - `docs/DECISION_LOG.md`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/vitest.config.ts`: Recorded authorized `ADR-008` and installed `maplibre-gl`, `@playwright/test`, and `jsdom` while retaining `frontend/public/sw.js`. Added `preview` and `test:e2e` scripts.
+  - `frontend/src/features/operations-map/{MapLibreVectorCanvas,OperationalMap}.tsx`: Implemented offline GeoJSON `StyleSpecification` MapLibre GL JS renderer (`MapLibreVectorCanvas`) with live WebGL capability detection, renderer toggle, automatic SVG schematic fallback, and non-clipped shelter labels.
+  - `frontend/src/services/mockApiClient.ts`: Fixed post-approval `plan_digest` mismatch caught during Playwright E2E (excluded `lifecycle_status` alongside `official_approval` from `mockPlanDigest` and returned `official_approval.plan_digest` in `getMockPlanMetadata`).
+  - `frontend/src/styles/global.css`: Allowed `.tts-badge` text wrapping (`white-space: normal; max-width: 100%; overflow-wrap: anywhere`) so long warning badges fit `390px` mobile viewports without clipping.
+  - `frontend/playwright.config.ts`, `frontend/e2e/app.spec.ts`: Added headless Chrome E2E specs verifying mock workflow, MapLibre/schematic rendering, official approval + offline household caching on mobile, offline volunteer report queuing, integrated `X-TTS-Execution-Id` + SSE replay badge, and scenario-consistent `coastal-cyclone-hist-01` topology without fixture leakage.
+- **Verification**:
+  - `npm --prefix frontend run typecheck` -> Passed (`0` errors)
+  - `npm --prefix frontend run lint` -> Passed (`0` errors)
+  - `npm --prefix frontend test` -> `6 passed (6)` test files, `22 passed (22)` tests
+  - `npm --prefix frontend run build` -> Built cleanly (`dist/assets/index-DTvpn72g.js`, `dist/assets/index-BgszWHsp.css`, `dist/precache-manifest.json`)
+  - `npm --prefix frontend run test:e2e` -> `2 passed (4.5s)` (screenshots verified cleanly under conversation scratch directory)
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `.\.venv\Scripts\pytest backend/tests` -> `26 passed, 1 warning in 1.04s`
+  - `.\.venv\Scripts\ruff check backend contracts engines scripts` -> `All checks passed!`
+
+### 2026-11-30 — Prompt 05: Contract Alignment, Scenario Map Topology & Split-Zone Safety (Developer C)
+- **Task IDs**: Prompt 05 Tasks 1, 3, 4, 5 (topology fallback), 6 (`PRD-301`, `PRD-302`, Offline PWA)
+- **Scope**:
+  - Synchronized remote branches: `origin/dev/engines` (`46ff8ea`), `origin/dev/intelligence` (`97545fc`), `origin/integrate/phase-a4` (`e8a1dd6`). Audited `integrate/phase-a4` `routes.py`, `middleware.py`, `auth.py`, `pyproject.toml`, and `test_phase_a4_integrated.py`.
+  - `frontend/src/services/httpApiClient.ts`, `frontend/src/components/SimulationDisclaimerBanner.tsx`: Added `X-TTS-Execution-Id` fallback support, `chief_deterministic_fallback` / `chief_llm:*` / `chief_orchestrated` / `fixture_backed` execution-mode recognition, and clearing of stale metadata headers across calls.
+  - `frontend/src/services/sseClient.ts`, `frontend/src/App.tsx`, `frontend/src/features/chief-console/ChiefConsole.tsx`: Supported `MessageEvent.lastEventId` sequence resolution, `?after_sequence=<seq>` reconnect cursor, clean closing on `execution.completed`/`execution.failed`, `LIVE_STREAM` vs `REPLAY_OF_COMPLETED_EXECUTION` distinction, `activePlanIdRef`-based SSE `useEffect` (preventing stream recreation on `activePlan` refresh), and `event_id` deduplication.
+  - `frontend/src/fixtures/scenarioTopologies.ts`, `frontend/src/features/operations-map/OperationalMap.tsx`, `frontend/src/App.tsx`: Grounded `coastal-cyclone-hist-01` and `flash-flood-sim-02` in exact coordinates from `origin/dev/engines:data/` without inventing coordinates for unmapped junctions (`NODE-JCT-1`, `NODE-JCT-CENTRAL`); rendered zones, shelters, exact-geometry segments, blocked segments, primary/alternative routes, and hazard arrival rings.
+  - `frontend/src/offline/indexedDbStore.ts`, `frontend/src/features/household/HouseholdPortal.tsx`: Added `splitShelterRoutes` and `individualAssignmentRequired` enforcement so split zones display per-shelter verified routes or withhold individual guidance instead of showing one route for all residents, plus `<audio controls>` playback when `audio_url` is present.
+  - `frontend/src/test/{httpApiClient.test.ts,offlineAndSse.test.tsx,commandCenterViews.test.tsx}`: Added contract, SSE replay/lastEventId, split-zone, and scenario-topology tests.
+  - `docs/handoffs/HANDOFF_PRODUCT.md`, `docs/progress/PROGRESS_PRODUCT.md`: Logged `HO-PRD-007` for CORS `expose_headers` / missing freshness headers on `integrate/phase-a4`.
+- **Verification**:
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `.\.venv\Scripts\pytest backend/tests` -> `26 passed, 1 warning in 1.27s`
+  - `.\.venv\Scripts\ruff check backend contracts engines scripts` -> `All checks passed!`
+  - `npm --prefix frontend run typecheck` -> Passed (`0` errors)
+  - `npm --prefix frontend run lint` -> Passed (`0` errors)
+  - `npm --prefix frontend test` -> `6 passed (6)` test files, `22 passed (22)` tests
+  - `npm --prefix frontend run build` -> Built cleanly (`dist/assets/index-Brkqmun4.js`, `dist/precache-manifest.json`)
+  - *Note*: `origin/integrate/phase-a4` tests could not execute inside this `.venv` because `sqlalchemy` is absent from `.venv` and `dev/product` is waiting on `ADR-008` (`HO-PRD-002`) before adding `@playwright/test`, `maplibre-gl`, and `jsdom`.
+
 ### 2026-11-30 — Prompt 04: Integrated Release Hardening & Peer Alignment (Developer C)
 - **Task IDs**: Prompt 04 Steps 1, 3, 4, 6, 8, 9 (`PRD-301`, `PRD-302`, Offline PWA)
 - **Scope**:

@@ -331,13 +331,22 @@ export function HouseholdPortal({
 
           {eligibility.hasSplitZoneAllocation ? (
             <div className="tts-callout tts-callout--critical" role="alert">
-              <strong>SPLIT ZONE ALLOCATION:</strong> Zone{" "}
-              <span className="mono">{effectiveZoneId}</span> is split across{" "}
-              {eligibility.assignedShelters.length} shelters (
-              {eligibility.assignedShelters
-                .map((s) => `${s.shelter_id}: ${s.assigned_population} people`)
-                .join(", ")}
-              ). Verify ward shelter assignment before departing.
+              <strong>SPLIT ZONE ALLOCATION — INDIVIDUAL GUIDANCE REQUIRED:</strong>{" "}
+              Zone <span className="mono">{effectiveZoneId}</span> is split across{" "}
+              {eligibility.assignedShelters.length} shelters. Do not assume one
+              single route applies to all residents; follow your verified ward
+              allocation below:
+              <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.2rem" }}>
+                {eligibility.splitShelterRoutes.map(({ allocation, route }) => (
+                  <li key={allocation.shelter_id} className="mono">
+                    {allocation.shelter_id} ({allocation.assigned_population}{" "}
+                    people) &rarr;{" "}
+                    {route
+                      ? `${route.route_id} (${route.estimated_transit_minutes}m, verified available)`
+                      : "INDIVIDUAL ROUTE GUIDANCE WITHHELD (no verified available route to this shelter)"}
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
 
@@ -353,8 +362,9 @@ export function HouseholdPortal({
             <div className="tts-kpi">
               <div className="tts-kpi__label">Verified Zone Route</div>
               <div className="tts-kpi__value mono">
-                {eligibility.assignedRoute!.route_id} (
-                {eligibility.assignedRoute!.estimated_transit_minutes}m)
+                {eligibility.assignedRoute
+                  ? `${eligibility.assignedRoute.route_id} (${eligibility.assignedRoute.estimated_transit_minutes}m)`
+                  : "INDIVIDUAL WARD ASSIGNMENT REQUIRED"}
               </div>
             </div>
             <div className="tts-kpi">
@@ -418,6 +428,15 @@ export function HouseholdPortal({
               Approval ID: {matchingApprovedArtifact.approval_id} &middot;
               World State: {matchingApprovedArtifact.world_state_version}
             </div>
+            {matchingApprovedArtifact.audio_url ? (
+              <audio
+                controls
+                preload="none"
+                src={matchingApprovedArtifact.audio_url}
+                aria-label={`Approved voice broadcast (${matchingApprovedArtifact.language})`}
+                style={{ width: "100%", marginTop: "0.5rem" }}
+              />
+            ) : null}
           </>
         ) : mockDraftPreview ? (
           <div style={{ marginTop: "0.45rem" }}>

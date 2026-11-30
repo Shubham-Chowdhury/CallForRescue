@@ -171,7 +171,29 @@ describe("Step 3 & Step 4: Household Guidance Safety & Version-Bound Comms", () 
     });
     expect(res.status).toBe("ELIGIBLE");
     expect(res.hasSplitZoneAllocation).toBe(true);
+    expect(res.individualAssignmentRequired).toBe(true);
+    expect(res.assignedRoute).toBeNull();
     expect(res.assignedShelters).toHaveLength(2);
+    expect(res.splitShelterRoutes).toHaveLength(2);
+
+    const splitHtml = renderToStaticMarkup(
+      <HouseholdPortal
+        activePlan={splitPlan}
+        livePlanRevision="rev-digest-1234567890"
+        liveWorldStateVersion="ws-server-01"
+        livePlanExpiresAt="2099-11-30T08:00:00Z"
+        cachedPlan={null}
+        villagePacks={[]}
+        dataset={null}
+        isMockMode={false}
+        isOnline={true}
+        onCacheApprovedPlan={() => {}}
+        onClearOfflineData={() => {}}
+        onSubmitAssistanceRequest={() => {}}
+      />
+    );
+    expect(splitHtml).toContain("INDIVIDUAL WARD ASSIGNMENT REQUIRED");
+    expect(splitHtml).toContain("INDIVIDUAL ROUTE GUIDANCE WITHHELD");
   });
 
   it("requires independently approved version-bound communication artifacts and hides expired cached plans", () => {
@@ -317,5 +339,22 @@ describe("ChiefEventStreamProcessor (Developer A ExecutionEvent contract)", () =
 
     const conflict = processor.ingest(makeEvt("e2-conflict", "EXEC-1", 2));
     expect(conflict.conflictDetected).toBe(true);
+
+    const fromLastEventId = processor.ingest(
+      {
+        event_id: "e3",
+        execution_id: "EXEC-1",
+        event_type: "execution.completed",
+        state: "COMPLETED",
+        task_id: null,
+        agent_id: "AGT-01",
+        timestamp: "2026-11-30T07:05:00Z",
+        payload: { done: true },
+      },
+      "3"
+    );
+    expect(fromLastEventId.orderedEvents[0]?.sequence).toBe(3);
+    expect(fromLastEventId.completedObserved).toBe(true);
+    expect(processor.getLastAppliedSequence()).toBe(3);
   });
 });

@@ -138,6 +138,11 @@ export type HouseholdGuidanceStatus =
   | "UNAVAILABLE"
   | "UNKNOWN";
 
+export interface SplitShelterRouteAllocation {
+  allocation: ShelterAllocation;
+  route: RouteAssessment | null;
+}
+
 export interface HouseholdGuidanceEvaluation {
   status: HouseholdGuidanceStatus;
   reason: string;
@@ -145,6 +150,8 @@ export interface HouseholdGuidanceEvaluation {
   zoneTts: ZoneTimeToSafetyResult | null;
   assignedShelters: ShelterAllocation[];
   hasSplitZoneAllocation: boolean;
+  individualAssignmentRequired: boolean;
+  splitShelterRoutes: SplitShelterRouteAllocation[];
   assignedRoute: RouteAssessment | null;
   isZoneLevelOnly: true;
   planRevision: string | null;
@@ -201,6 +208,8 @@ export function evaluateHouseholdGuidanceEligibility(options: {
     zoneTts: null,
     assignedShelters: [],
     hasSplitZoneAllocation: false,
+    individualAssignmentRequired: false,
+    splitShelterRoutes: [],
     assignedRoute: null,
     isZoneLevelOnly: true,
     planRevision: null,
@@ -418,6 +427,8 @@ function validateZoneAndRouteAssignment(
     zoneTts,
     assignedShelters: [],
     hasSplitZoneAllocation: false,
+    individualAssignmentRequired: false,
+    splitShelterRoutes: [],
     assignedRoute: null,
     isZoneLevelOnly: true,
     planRevision,
@@ -491,14 +502,42 @@ function validateZoneAndRouteAssignment(
     );
   }
 
+  const hasSplitZoneAllocation = zoneShelters.length > 1;
+  const splitShelterRoutes: SplitShelterRouteAllocation[] = zoneShelters.map(
+    (allocation) => {
+      const route =
+        plan.route_assessments.find(
+          (r) =>
+            r.zone_id === zoneId &&
+            r.destination_shelter_id === allocation.shelter_id &&
+            r.route_id === zoneTts.recommended_route_id &&
+            r.is_available === true &&
+            r.blocked_segments.length === 0
+        ) ??
+        plan.route_assessments.find(
+          (r) =>
+            r.zone_id === zoneId &&
+            r.destination_shelter_id === allocation.shelter_id &&
+            r.is_available === true &&
+            r.blocked_segments.length === 0
+        ) ??
+        null;
+      return { allocation, route };
+    }
+  );
+
   return {
     status: "ELIGIBLE",
-    reason: `Verified zone-level guidance active for ${zoneId} via ${assignedRoute.route_id}.`,
+    reason: hasSplitZoneAllocation
+      ? `Split-zone allocation active for ${zoneId} across ${zoneShelters.length} shelters; per-shelter verified routes or individual ward assignment required.`
+      : `Verified zone-level guidance active for ${zoneId} via ${assignedRoute.route_id}.`,
     plan,
     zoneTts,
     assignedShelters: zoneShelters,
-    hasSplitZoneAllocation: zoneShelters.length > 1,
-    assignedRoute,
+    hasSplitZoneAllocation,
+    individualAssignmentRequired: hasSplitZoneAllocation,
+    splitShelterRoutes,
+    assignedRoute: hasSplitZoneAllocation ? null : assignedRoute,
     isZoneLevelOnly: true,
     planRevision,
     worldStateVersion,

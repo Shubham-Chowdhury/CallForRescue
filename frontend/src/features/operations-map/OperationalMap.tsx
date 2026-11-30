@@ -8,8 +8,18 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ZoneStatusBadge } from "../../components/StatusBadge";
+import {
+  getScenarioTopology,
+  type ScenarioRoadSegmentEdge,
+  type ScenarioShelterNode,
+} from "../../fixtures/scenarioTopologies";
+import {
+  isWebGLSupported,
+  MapLibreVectorCanvas,
+  type GeoJsonFeatureCollection,
+} from "./MapLibreVectorCanvas";
 import type {
   CriticalInfrastructureMarker,
   DistrictMapDataset,
@@ -52,29 +62,35 @@ const ALL_LAYERS_ON: Record<MapLayerId, boolean> = {
 
 type SelectedFeature =
   | { kind: "shelter"; shelter: ShelterDirectoryEntry }
+  | { kind: "scenario_shelter"; shelter: ScenarioShelterNode }
   | { kind: "household"; household: HouseholdRegistryEntry }
   | { kind: "infra"; infra: CriticalInfrastructureMarker }
   | { kind: "zone"; zoneId: string }
   | { kind: "segment"; segmentId: string }
+  | { kind: "scenario_segment"; segment: ScenarioRoadSegmentEdge; isBlocked: boolean }
   | null;
 
 const VIEW_WIDTH = 760;
 const VIEW_HEIGHT = 460;
 const BOUNDS = { minLon: 91.61, maxLon: 91.89, minLat: 26.07, maxLat: 26.27 };
 
-function projectPoint([lon, lat]: LonLat): [number, number] {
-  const x =
-    ((lon - BOUNDS.minLon) / (BOUNDS.maxLon - BOUNDS.minLon)) * (VIEW_WIDTH - 40) +
-    20;
-  const y =
-    VIEW_HEIGHT -
-    20 -
-    ((lat - BOUNDS.minLat) / (BOUNDS.maxLat - BOUNDS.minLat)) * (VIEW_HEIGHT - 40);
+interface MapBounds {
+  minLon: number;
+  maxLon: number;
+  minLat: number;
+  maxLat: number;
+}
+
+function projectPoint([lon, lat]: LonLat, bounds: MapBounds = BOUNDS): [number, number] {
+  const lonSpan = Math.max(bounds.maxLon - bounds.minLon, 0.01);
+  const latSpan = Math.max(bounds.maxLat - bounds.minLat, 0.01);
+  const x = ((lon - bounds.minLon) / lonSpan) * (VIEW_WIDTH - 60) + 30;
+  const y = VIEW_HEIGHT - 30 - ((lat - bounds.minLat) / latSpan) * (VIEW_HEIGHT - 60);
   return [Number(x.toFixed(1)), Number(y.toFixed(1))];
 }
 
-function toPointsString(coords: LonLat[]): string {
-  return coords.map((pt) => projectPoint(pt).join(",")).join(" ");
+function toPointsString(coords: LonLat[], bounds: MapBounds = BOUNDS): string {
+  return coords.map((pt) => projectPoint(pt, bounds).join(",")).join(" ");
 }
 
 export interface OperationalMapProps {
@@ -102,9 +118,27 @@ export function OperationalMap({
   const [timelineMinute, setTimelineMinute] = useState<number>(60);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selected, setSelected] = useState<SelectedFeature>(null);
+  const [rendererMode, setRendererMode] = useState<"maplibre" | "schematic">(
+    () => (isWebGLSupported() ? "maplibre" : "schematic")
+  );
+  const handleWebGLUnsupported = useCallback(() => {
+    setRendererMode("schematic");
+  }, []);
 
-  const hasBackendGeoJson = false; // Phase 02 API_CONTRACTS does not yet emit GeoJSON coordinates.
+  const scenarioTopology = useMemo(
+    () => (!isMockMode ? getScenarioTopology(activePlan?.scenario_id) : null),
+    [isMockMode, activePlan?.scenario_id]
+  );
+  const hasScenarioTopology = !isMockMode && scenarioTopology !== null;
   const canRenderSyntheticGeometry = isMockMode;
+
+  const blockedSegmentsInPlan = useMemo(
+    () =>
+      new Set(
+        (activePlan?.route_assessments ?? []).flatMap((r) => r.blocked_segments)
+      ),
+    [activePlan]
+  );
 
   const zoneTtsById = useMemo(
     () =>
@@ -147,6 +181,209 @@ export function OperationalMap({
     });
   }, [activePlan, dataset.road_segments, recommendedRouteIds]);
 
+  const scenarioGeoJson = useMemo(() => {
+    if (!scenarioTopology) return null;
+    const zonesGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: visibleLayers.village_boundaries
+        ? scenarioTopology.zones.map((z) => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: z.centroid },
+            properties: { id: z.zone_id, name: z.name },
+          }))
+        : [],
+    };
+    const roadsGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: scenarioTopology.road_segments
+        .filter((s) => s.exact_coordinates !== null)
+        .filter((s) => {
+          const isBlocked =
+            s.status === "CLOSED" ||
+            s.status === "FLOODED" ||
+            blockedSegmentsInPlan.has(s.segment_id);
+          return isBlocked ? visibleLayers.road_closures : visibleLayers.road_network;
+        })
+        .map((s) => ({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: s.exact_coordinates },
+          properties: {
+            id: s.segment_id,
+            blocked:
+              s.status === "CLOSED" ||
+              s.status === "FLOODED" ||
+              blockedSegmentsInPlan.has(s.segment_id),
+          },
+        })),
+    };
+    const routesGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: (activePlan?.route_assessments ?? [])
+        .map((r) => {
+          const isPrimary = recommendedRouteIds.has(r.route_id);
+          if (isPrimary && !visibleLayers.primary_routes) return null;
+          if (!isPrimary && !visibleLayers.fallback_routes) return null;
+          const z = scenarioTopology.zones.find((item) => item.zone_id === r.zone_id);
+          const s = scenarioTopology.shelters.find(
+            (item) => item.shelter_id === r.destination_shelter_id
+          );
+          if (!z || !s) return null;
+          return {
+            type: "Feature" as const,
+            geometry: {
+              type: "LineString" as const,
+              coordinates: [z.centroid, s.coordinates],
+            },
+            properties: {
+              id: r.route_id,
+              primary: isPrimary,
+              available: r.is_available,
+            },
+          };
+        })
+        .filter((f): f is NonNullable<typeof f> => Boolean(f)),
+    };
+    const hazardsGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: visibleLayers.flood_risks
+        ? (activePlan?.hazard_impacts ?? [])
+            .filter((h) => h.time_to_impact_minutes <= timelineMinute)
+            .map((h) => {
+              const z = scenarioTopology.zones.find((item) => item.zone_id === h.zone_id);
+              if (!z) return null;
+              return {
+                type: "Feature" as const,
+                geometry: { type: "Point" as const, coordinates: z.centroid },
+                properties: { id: h.zone_id, severity: h.impact_level.toUpperCase() },
+              };
+            })
+            .filter((f): f is NonNullable<typeof f> => Boolean(f))
+        : [],
+    };
+    const sheltersGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: visibleLayers.human_shelters
+        ? scenarioTopology.shelters.map((s) => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: s.coordinates },
+            properties: { id: s.shelter_id, shelter_kind: "HUMAN" },
+          }))
+        : [],
+    };
+    return {
+      bounds: scenarioTopology.bounds,
+      zonesGeoJson,
+      roadsGeoJson,
+      routesGeoJson,
+      hazardsGeoJson,
+      sheltersGeoJson,
+    };
+  }, [
+    scenarioTopology,
+    visibleLayers,
+    blockedSegmentsInPlan,
+    activePlan,
+    recommendedRouteIds,
+    timelineMinute,
+  ]);
+
+  const syntheticGeoJson = useMemo(() => {
+    const zonesGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: [
+        ...(visibleLayers.district_boundary
+          ? [
+              {
+                type: "Feature" as const,
+                geometry: {
+                  type: "Polygon" as const,
+                  coordinates: [[...dataset.district_boundary, dataset.district_boundary[0]]],
+                },
+                properties: { id: dataset.dataset_id },
+              },
+            ]
+          : []),
+        ...(visibleLayers.village_boundaries
+          ? dataset.zones.map((z) => ({
+              type: "Feature" as const,
+              geometry: {
+                type: "Polygon" as const,
+                coordinates: [[...z.polygon, z.polygon[0]]],
+              },
+              properties: { id: z.zone_id, name: z.village_name },
+            }))
+          : []),
+      ],
+    };
+    const hazardsGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: visibleLayers.flood_risks
+        ? activeFloods.map((f) => ({
+            type: "Feature" as const,
+            geometry: {
+              type: "Polygon" as const,
+              coordinates: [[...f.polygon, f.polygon[0]]],
+            },
+            properties: { id: f.risk_id, severity: f.severity },
+          }))
+        : [],
+    };
+    const roadsGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: dataset.road_segments
+        .filter((s) => {
+          const isBlocked = s.status === "CLOSED" || s.status === "FLOODED";
+          return isBlocked ? visibleLayers.road_closures : visibleLayers.road_network;
+        })
+        .map((s) => ({
+          type: "Feature" as const,
+          geometry: { type: "LineString" as const, coordinates: s.coordinates },
+          properties: {
+            id: s.segment_id,
+            blocked: s.status === "CLOSED" || s.status === "FLOODED",
+          },
+        })),
+    };
+    const routesGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: matchingRoutes.flatMap(({ route, segments, isPrimary }) => {
+        if (isPrimary && !visibleLayers.primary_routes) return [];
+        if (!isPrimary && !visibleLayers.fallback_routes) return [];
+        return segments.map((s) => ({
+          type: "Feature" as const,
+          geometry: { type: "LineString" as const, coordinates: s.coordinates },
+          properties: {
+            id: route.route_id,
+            primary: isPrimary,
+            available: route.is_available,
+          },
+        }));
+      }),
+    };
+    const sheltersGeoJson: GeoJsonFeatureCollection = {
+      type: "FeatureCollection",
+      features: dataset.shelters
+        .filter((s) =>
+          s.shelter_kind === "HUMAN"
+            ? visibleLayers.human_shelters
+            : visibleLayers.livestock_shelters
+        )
+        .map((s) => ({
+          type: "Feature" as const,
+          geometry: { type: "Point" as const, coordinates: s.coordinates },
+          properties: { id: s.shelter_id, shelter_kind: s.shelter_kind },
+        })),
+    };
+    return {
+      bounds: BOUNDS,
+      zonesGeoJson,
+      roadsGeoJson,
+      routesGeoJson,
+      hazardsGeoJson,
+      sheltersGeoJson,
+    };
+  }, [dataset, visibleLayers, activeFloods, matchingRoutes]);
+
   const toggleLayer = (layerId: MapLayerId) => {
     setVisibleLayers((prev) => ({ ...prev, [layerId]: !prev[layerId] }));
   };
@@ -179,18 +416,37 @@ export function OperationalMap({
               <span className="tts-badge tts-badge--warning">
                 SYNTHETIC GEOJSON SCHEMATIC ({dataset.dataset_id})
               </span>
+            ) : hasScenarioTopology && scenarioTopology ? (
+              <span className="tts-badge tts-badge--info">
+                SCENARIO-CONSISTENT TOPOLOGY ({scenarioTopology.scenario_id} &middot;{" "}
+                {scenarioTopology.region_name})
+              </span>
             ) : (
               <span className="tts-badge tts-badge--critical">
                 GEOGRAPHIC LAYERS UNAVAILABLE IN LIVE BACKEND
               </span>
             )}{" "}
             <span>
-              Offline Schematic Fallback Active &middot; MapLibre GL pending `HO-PRD-002`
+              {rendererMode === "maplibre"
+                ? "MapLibre GL Vector Active (Offline Style)"
+                : "Offline SVG Schematic Fallback Active"}
             </span>
           </div>
         </div>
 
         <div className="tts-topbar__controls">
+          <button
+            type="button"
+            className="tts-btn-secondary"
+            aria-label="Toggle map renderer"
+            onClick={() =>
+              setRendererMode((m) => (m === "maplibre" ? "schematic" : "maplibre"))
+            }
+          >
+            {rendererMode === "maplibre"
+              ? "Switch to SVG Schematic"
+              : "Switch to MapLibre GL"}
+          </button>
           <button
             type="button"
             className="tts-btn-secondary"
@@ -228,15 +484,512 @@ export function OperationalMap({
         </div>
       </div>
 
-      {!canRenderSyntheticGeometry && !hasBackendGeoJson ? (
+      {!canRenderSyntheticGeometry && !hasScenarioTopology ? (
         <div className="tts-callout tts-callout--critical" role="alert">
           <strong>Live Mode Geographic Isolation:</strong> The connected
           backend API currently returns zone, route, and shelter identifiers
           without GeoJSON geometry. Synthetic map coordinates are intentionally
           withheld so unrelated geometry is never combined with live engine
           results. All 12 geographic map layers are{" "}
-          <strong>UNAVAILABLE</strong> until backend GeoJSON endpoints are
-          integrated.
+          <strong>UNAVAILABLE</strong> until a scenario-consistent topology or
+          backend GeoJSON endpoint matches the active scenario.
+        </div>
+      ) : hasScenarioTopology && scenarioTopology ? (
+        <div className="tts-stack">
+          <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
+            <strong>Scenario-Consistent Topology Grounding:</strong>{" "}
+            Coordinates for zones and human shelters are loaded strictly from{" "}
+            <span className="mono">{scenarioTopology.scenario_id}</span>{" "}
+            (<span className="mono">{scenarioTopology.region_name}</span>).{" "}
+            {scenarioTopology.unmapped_junctions.length > 0 ? (
+              <span>
+                Intermediate junction(s){" "}
+                <span className="mono">
+                  {scenarioTopology.unmapped_junctions.join(", ")}
+                </span>{" "}
+                lack coordinates in backend data and are intentionally unmapped
+                (never synthesized).
+              </span>
+            ) : null}
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "minmax(200px, 240px) minmax(0, 1fr) minmax(240px, 290px)",
+              gap: "1rem",
+              alignItems: "start",
+            }}
+          >
+            <div className="tts-stack">
+              <div className="tts-form-group">
+                <label className="tts-label" htmlFor="map-feature-search">
+                  <Search size={13} aria-hidden="true" /> Search Scenario Nodes
+                </label>
+                <input
+                  id="map-feature-search"
+                  className="tts-input"
+                  type="search"
+                  placeholder="ZONE-COASTAL-01, SHLT..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+              </div>
+
+              <div className="tts-form-group">
+                <label className="tts-label" htmlFor="map-timeline-slider">
+                  Hazard Arrival Horizon: <strong>T+{timelineMinute} min</strong>
+                </label>
+                <input
+                  id="map-timeline-slider"
+                  type="range"
+                  min={0}
+                  max={120}
+                  step={15}
+                  value={timelineMinute}
+                  onChange={(event) =>
+                    setTimelineMinute(Number(event.target.value))
+                  }
+                />
+              </div>
+
+              <div className="tts-stack" style={{ fontSize: "0.78rem" }}>
+                {(
+                  [
+                    "village_boundaries",
+                    "flood_risks",
+                    "road_network",
+                    "road_closures",
+                    "human_shelters",
+                    "primary_routes",
+                    "fallback_routes",
+                  ] as MapLayerId[]
+                ).map((layerId) => {
+                  const spec = LAYER_LABELS.find((l) => l.id === layerId)!;
+                  return (
+                    <label
+                      key={layerId}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.45rem",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={visibleLayers[layerId]}
+                        onChange={() => toggleLayer(layerId)}
+                      />
+                      <span>{spec.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="tts-stack">
+              {rendererMode === "maplibre" && scenarioGeoJson ? (
+                <MapLibreVectorCanvas
+                  bounds={scenarioGeoJson.bounds}
+                  zonesGeoJson={scenarioGeoJson.zonesGeoJson}
+                  roadsGeoJson={scenarioGeoJson.roadsGeoJson}
+                  routesGeoJson={scenarioGeoJson.routesGeoJson}
+                  hazardsGeoJson={scenarioGeoJson.hazardsGeoJson}
+                  sheltersGeoJson={scenarioGeoJson.sheltersGeoJson}
+                  zoomScale={zoom}
+                  onWebGLUnsupported={handleWebGLUnsupported}
+                  ariaLabel={`Scenario-consistent MapLibre vector map for ${scenarioTopology.scenario_id}`}
+                />
+              ) : (
+                <div
+                  style={{
+                    border: "1px solid var(--tts-border-strong)",
+                    borderRadius: "var(--tts-radius-sm)",
+                    background: "#f1f5f9",
+                    overflow: "hidden",
+                  }}
+                >
+                  <svg
+                    role="img"
+                    aria-label={`Scenario-consistent map for ${scenarioTopology.scenario_id}`}
+                    viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}`}
+                    style={{ width: "100%", height: "auto", display: "block" }}
+                  >
+                  {/* Exact coordinate road segments */}
+                  {scenarioTopology.road_segments.map((seg) => {
+                    if (!seg.exact_coordinates) return null;
+                    const isBlocked =
+                      seg.status === "CLOSED" ||
+                      seg.status === "FLOODED" ||
+                      blockedSegmentsInPlan.has(seg.segment_id);
+                    if (isBlocked && !visibleLayers.road_closures) return null;
+                    if (!isBlocked && !visibleLayers.road_network) return null;
+                    return (
+                      <polyline
+                        key={seg.segment_id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Inspect road ${seg.segment_id} (${seg.from_node} to ${seg.to_node})`}
+                        points={toPointsString(
+                          seg.exact_coordinates,
+                          scenarioTopology.bounds
+                        )}
+                        fill="none"
+                        stroke={
+                          isBlocked
+                            ? "#b91c1c"
+                            : seg.status === "CONGESTED"
+                            ? "#b45309"
+                            : "#475569"
+                        }
+                        strokeWidth={isBlocked ? 5 : 3.5}
+                        strokeDasharray={isBlocked ? "6 4" : undefined}
+                        onClick={() =>
+                          setSelected({
+                            kind: "scenario_segment",
+                            segment: seg,
+                            isBlocked,
+                          })
+                        }
+                        onKeyDown={(e) =>
+                          handleKeyActivate(e, {
+                            kind: "scenario_segment",
+                            segment: seg,
+                            isBlocked,
+                          })
+                        }
+                        style={{ cursor: "pointer" }}
+                      />
+                    );
+                  })}
+
+                  {/* Primary & alternative route paths across mapped endpoints */}
+                  {(activePlan?.route_assessments ?? []).map((route) => {
+                    const isPrimary = recommendedRouteIds.has(route.route_id);
+                    if (isPrimary && !visibleLayers.primary_routes) return null;
+                    if (!isPrimary && !visibleLayers.fallback_routes) return null;
+                    const zoneNode = scenarioTopology.zones.find(
+                      (z) => z.zone_id === route.zone_id
+                    );
+                    const shelterNode = scenarioTopology.shelters.find(
+                      (s) => s.shelter_id === route.destination_shelter_id
+                    );
+                    if (!zoneNode || !shelterNode) return null;
+                    const usesUnmappedJunction = route.segment_ids.some(
+                      (id) =>
+                        scenarioTopology.road_segments.find(
+                          (s) => s.segment_id === id
+                        )?.exact_coordinates === null
+                    );
+                    return (
+                      <polyline
+                        key={route.route_id}
+                        points={toPointsString(
+                          [zoneNode.centroid, shelterNode.coordinates],
+                          scenarioTopology.bounds
+                        )}
+                        fill="none"
+                        stroke={
+                          !route.is_available
+                            ? "#b91c1c"
+                            : isPrimary
+                            ? "#0f766e"
+                            : "#1d4ed8"
+                        }
+                        strokeWidth={isPrimary ? 5 : 3.5}
+                        strokeDasharray={
+                          !route.is_available || usesUnmappedJunction
+                            ? "7 4"
+                            : undefined
+                        }
+                        opacity={0.85}
+                      >
+                        <title>
+                          {`${route.route_id}: ${route.zone_id} -> ${route.destination_shelter_id} (${
+                            route.is_available ? "AVAILABLE" : "BLOCKED"
+                          }${usesUnmappedJunction ? ", schematic junction graph" : ""})`}
+                        </title>
+                      </polyline>
+                    );
+                  })}
+
+                  {/* Hazard exposure rings from activePlan.hazard_impacts */}
+                  {visibleLayers.flood_risks
+                    ? (activePlan?.hazard_impacts ?? [])
+                        .filter((h) => h.time_to_impact_minutes <= timelineMinute)
+                        .map((impact) => {
+                          const zoneNode = scenarioTopology.zones.find(
+                            (z) => z.zone_id === impact.zone_id
+                          );
+                          if (!zoneNode) return null;
+                          const [zx, zy] = projectPoint(
+                            zoneNode.centroid,
+                            scenarioTopology.bounds
+                          );
+                          const level = impact.impact_level.toUpperCase();
+                          const radius =
+                            level === "EXTREME" || level === "CRITICAL"
+                              ? 42
+                              : level === "HIGH"
+                              ? 34
+                              : 26;
+                          return (
+                            <circle
+                              key={`haz-${impact.zone_id}`}
+                              cx={zx}
+                              cy={zy}
+                              r={radius}
+                              fill={
+                                level === "EXTREME" || level === "CRITICAL"
+                                  ? "rgba(185, 28, 28, 0.2)"
+                                  : level === "HIGH"
+                                  ? "rgba(217, 119, 6, 0.18)"
+                                  : "rgba(245, 158, 11, 0.14)"
+                              }
+                              stroke={
+                                level === "EXTREME" || level === "CRITICAL"
+                                  ? "#b91c1c"
+                                  : "#b45309"
+                              }
+                              strokeWidth={1.5}
+                              strokeDasharray="4 3"
+                            >
+                              <title>
+                                {`${impact.zone_id} Hazard ${impact.impact_level} (T+${impact.time_to_impact_minutes}m, severity ${impact.hazard_severity_index})`}
+                              </title>
+                            </circle>
+                          );
+                        })
+                    : null}
+
+                  {/* Exact Zone Centroids */}
+                  {visibleLayers.village_boundaries
+                    ? scenarioTopology.zones.map((zone) => {
+                        const [zx, zy] = projectPoint(
+                          zone.centroid,
+                          scenarioTopology.bounds
+                        );
+                        const isMatch =
+                          normalizedQuery.length > 0 &&
+                          (zone.zone_id.toLowerCase().includes(normalizedQuery) ||
+                            zone.name.toLowerCase().includes(normalizedQuery));
+                        return (
+                          <g
+                            key={zone.zone_id}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Inspect zone ${zone.zone_id} ${zone.name}`}
+                            onClick={() =>
+                              setSelected({ kind: "zone", zoneId: zone.zone_id })
+                            }
+                            onKeyDown={(e) =>
+                              handleKeyActivate(e, {
+                                kind: "zone",
+                                zoneId: zone.zone_id,
+                              })
+                            }
+                            style={{ cursor: "pointer" }}
+                          >
+                            <circle
+                              cx={zx}
+                              cy={zy}
+                              r={isMatch ? 14 : 11}
+                              fill="#ffffff"
+                              stroke={isMatch ? "#1d4ed8" : "#0f172a"}
+                              strokeWidth={isMatch ? 3 : 2}
+                            />
+                            <text
+                              x={zx}
+                              y={zy - 16}
+                              textAnchor="middle"
+                              fontSize="11"
+                              fontWeight="700"
+                              fill="#0f172a"
+                            >
+                              {`${zone.zone_id} (${zone.name})`}
+                            </text>
+                          </g>
+                        );
+                      })
+                    : null}
+
+                  {/* Exact Human Shelter Locations */}
+                  {visibleLayers.human_shelters
+                    ? scenarioTopology.shelters.map((shelter) => {
+                        const [sx, sy] = projectPoint(
+                          shelter.coordinates,
+                          scenarioTopology.bounds
+                        );
+                        return (
+                          <g
+                            key={shelter.shelter_id}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Inspect shelter ${shelter.shelter_id}`}
+                            onClick={() =>
+                              setSelected({
+                                kind: "scenario_shelter",
+                                shelter,
+                              })
+                            }
+                            onKeyDown={(e) =>
+                              handleKeyActivate(e, {
+                                kind: "scenario_shelter",
+                                shelter,
+                              })
+                            }
+                            style={{ cursor: "pointer" }}
+                          >
+                            <rect
+                              x={sx - 9}
+                              y={sy - 9}
+                              width={18}
+                              height={18}
+                              rx={3}
+                              fill="#0f766e"
+                              stroke="#ffffff"
+                              strokeWidth={2}
+                            />
+                            <text
+                              x={sx}
+                              y={sy - 14}
+                              textAnchor="middle"
+                              fontSize="11"
+                              fontWeight="700"
+                              fill="#0f172a"
+                            >
+                              {shelter.shelter_id}
+                            </text>
+                            <title>{`${shelter.shelter_id}: ${shelter.name}`}</title>
+                          </g>
+                        );
+                      })
+                    : null}
+                </svg>
+              </div>
+              )}
+
+              <div className="tts-callout" style={{ fontSize: "0.78rem" }}>
+                <strong>Scenario Road Segments &amp; Junction Graph:</strong>
+                <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.2rem" }}>
+                  {scenarioTopology.road_segments.map((seg) => {
+                    const isBlocked =
+                      seg.status === "CLOSED" ||
+                      seg.status === "FLOODED" ||
+                      blockedSegmentsInPlan.has(seg.segment_id);
+                    return (
+                      <li key={seg.segment_id} className="mono">
+                        {seg.segment_id}: {seg.from_node} &rarr; {seg.to_node} [
+                        {isBlocked ? "BLOCKED" : seg.status}] &middot;{" "}
+                        {seg.exact_coordinates
+                          ? "exact endpoint geometry"
+                          : `unmapped junction (${seg.unmapped_nodes.join(", ")}) — schematic only`}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
+
+            <aside
+              className="tts-panel tts-stack"
+              aria-label="Selected scenario feature details"
+            >
+              <div className="tts-panel__header">
+                <h3 className="tts-panel__title" style={{ fontSize: "0.94rem" }}>
+                  <MapPin size={16} aria-hidden="true" />
+                  Scenario Feature Inspector
+                </h3>
+              </div>
+
+              {!selected ? (
+                <p
+                  style={{
+                    fontSize: "0.84rem",
+                    color: "var(--tts-text-muted)",
+                    margin: 0,
+                  }}
+                >
+                  Click or press Enter on any zone, shelter, or mapped road
+                  segment to inspect scenario-consistent metrics.
+                </p>
+              ) : null}
+
+              {selected?.kind === "scenario_shelter" ? (
+                <div className="tts-stack">
+                  <div className="mono" style={{ fontWeight: 700 }}>
+                    {selected.shelter.shelter_id}
+                  </div>
+                  <div>{selected.shelter.name}</div>
+                  <div className="mono" style={{ fontSize: "0.78rem" }}>
+                    Coords: {selected.shelter.coordinates[1]},{" "}
+                    {selected.shelter.coordinates[0]}
+                  </div>
+                  <div className="tabular" style={{ fontSize: "0.84rem" }}>
+                    Total: {selected.shelter.total_capacity} &middot; Available:{" "}
+                    <strong>{selected.shelter.available_capacity}</strong>
+                  </div>
+                  <div style={{ fontSize: "0.82rem" }}>
+                    Medical: {selected.shelter.has_medical_support ? "Yes" : "No"}{" "}
+                    &middot; Backup Power:{" "}
+                    {selected.shelter.has_backup_power ? "Yes" : "No"}
+                  </div>
+                </div>
+              ) : null}
+
+              {selected?.kind === "zone" ? (
+                <div className="tts-stack">
+                  <div className="mono" style={{ fontWeight: 700 }}>
+                    {selected.zoneId}
+                  </div>
+                  {(() => {
+                    const tts = zoneTtsById.get(selected.zoneId);
+                    if (!tts) {
+                      return (
+                        <div className="tts-callout">
+                          No active scenario TTS result for {selected.zoneId}.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="tts-stack" style={{ fontSize: "0.84rem" }}>
+                        <ZoneStatusBadge status={tts.evacuation_status} />
+                        <div className="tabular">
+                          T_safety: {tts.time_to_safety_minutes}m &middot;
+                          T_impact: {tts.time_to_impact_minutes}m &middot; Margin:{" "}
+                          <strong>{tts.safety_margin_minutes}m</strong>
+                        </div>
+                        <div className="mono">ref: {tts.calculation_ref}</div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : null}
+
+              {selected?.kind === "scenario_segment" ? (
+                <div className="tts-stack">
+                  <div className="mono" style={{ fontWeight: 700 }}>
+                    {selected.segment.segment_id}
+                  </div>
+                  <div className="mono" style={{ fontSize: "0.8rem" }}>
+                    {selected.segment.from_node} &rarr;{" "}
+                    {selected.segment.to_node}
+                  </div>
+                  <span
+                    className={`tts-badge ${
+                      selected.isBlocked
+                        ? "tts-badge--critical"
+                        : "tts-badge--verified"
+                    }`}
+                  >
+                    {selected.isBlocked ? "BLOCKED" : selected.segment.status}
+                  </span>
+                </div>
+              ) : null}
+            </aside>
+          </div>
         </div>
       ) : (
         <div
@@ -328,20 +1081,33 @@ export function OperationalMap({
 
           {/* Center GeoJSON Schematic Canvas + Legend */}
           <div className="tts-stack">
-            <div
-              style={{
-                border: "1px solid var(--tts-border-strong)",
-                borderRadius: "var(--tts-radius-sm)",
-                background: "#e2e8f0",
-                overflow: "hidden",
-              }}
-            >
-              <svg
-                role="img"
-                aria-label="Interactive Bay Harbor District GeoJSON evacuation map"
-                viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}`}
-                style={{ width: "100%", height: "auto", display: "block" }}
+            {rendererMode === "maplibre" ? (
+              <MapLibreVectorCanvas
+                bounds={syntheticGeoJson.bounds}
+                zonesGeoJson={syntheticGeoJson.zonesGeoJson}
+                roadsGeoJson={syntheticGeoJson.roadsGeoJson}
+                routesGeoJson={syntheticGeoJson.routesGeoJson}
+                hazardsGeoJson={syntheticGeoJson.hazardsGeoJson}
+                sheltersGeoJson={syntheticGeoJson.sheltersGeoJson}
+                zoomScale={zoom}
+                onWebGLUnsupported={handleWebGLUnsupported}
+                ariaLabel="Interactive Bay Harbor District MapLibre GL evacuation map"
+              />
+            ) : (
+              <div
+                style={{
+                  border: "1px solid var(--tts-border-strong)",
+                  borderRadius: "var(--tts-radius-sm)",
+                  background: "#e2e8f0",
+                  overflow: "hidden",
+                }}
               >
+                <svg
+                  role="img"
+                  aria-label="Interactive Bay Harbor District GeoJSON evacuation map"
+                  viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}`}
+                  style={{ width: "100%", height: "auto", display: "block" }}
+                >
                 {visibleLayers.district_boundary ? (
                   <polygon
                     points={toPointsString(dataset.district_boundary)}
@@ -633,6 +1399,7 @@ export function OperationalMap({
                   : null}
               </svg>
             </div>
+            )}
 
             <div
               className="tts-callout"

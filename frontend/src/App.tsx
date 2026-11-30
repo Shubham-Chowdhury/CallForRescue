@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DataSourceMode } from "./components/SimulationDisclaimerBanner";
 import { SafetyAndApprovalCentre } from "./features/approvals/SafetyAndApprovalCentre";
 import { ChiefConsole } from "./features/chief-console/ChiefConsole";
@@ -12,6 +12,7 @@ import { OperationalMap } from "./features/operations-map/OperationalMap";
 import { SheltersLivestockView } from "./features/shelters/SheltersLivestockView";
 import { FieldOpsPortal } from "./features/volunteer/FieldOpsPortal";
 import { SYNTHETIC_DISTRICT_MAP_FIXTURE } from "./fixtures/districtMapFixture";
+import { getScenarioTopology } from "./fixtures/scenarioTopologies";
 import { AppShell, type WorkspaceTab } from "./layouts/AppShell";
 import {
   createOfflineStorage,
@@ -199,8 +200,15 @@ export function App({
     [isMockMode, defaultMockClient, defaultLiveClient]
   );
 
-  // Live SSE Subscription Lifecycle (Step 6): connects in live mode when executionId exists,
-  // unsubscribes cleanly on switch/unmount, and triggers authoritative getPlan() refresh.
+  const activePlanId = activePlan?.plan_id ?? null;
+  const activePlanIdRef = useRef<string | null>(activePlanId);
+  useEffect(() => {
+    activePlanIdRef.current = activePlanId;
+  }, [activePlanId]);
+
+  // Live SSE Subscription Lifecycle (Task 4): connects in live mode when executionId exists,
+  // depends only on activeExecutionId (not activePlan object) so plan refreshes don't recreate streams,
+  // deduplicates events by event_id, and triggers authoritative getPlan() refresh on resync.
   useEffect(() => {
     if (
       isMockMode ||
@@ -214,11 +222,16 @@ export function App({
     const eventsUrl = defaultLiveClient.getExecutionEventsUrl(activeExecutionId);
     const subscriber = new ChiefSseSubscriber(eventsUrl, activeExecutionId, {
       onEvent: (evt) => {
-        setLiveEvents((prev) => [...prev.slice(-499), evt]);
+        setLiveEvents((prev) => {
+          if (prev.some((existing) => existing.event_id === evt.event_id)) {
+            return prev;
+          }
+          return [...prev.slice(-499), evt];
+        });
       },
       onIntegrityChange: setStreamIntegrity,
       onPlanInvalidated: (evt) => {
-        const planIdToInvalidate = activePlan?.plan_id ?? evt.execution_id;
+        const planIdToInvalidate = activePlanIdRef.current ?? evt.execution_id;
         void offlineStorage
           .markPlanInvalidated(
             planIdToInvalidate,
@@ -230,9 +243,10 @@ export function App({
           });
       },
       onResyncRequired: () => {
-        if (!activePlan) return;
+        const planIdToRefresh = activePlanIdRef.current;
+        if (!planIdToRefresh) return;
         void defaultLiveClient
-          .getPlan(activePlan.plan_id)
+          .getPlan(planIdToRefresh)
           .then((fresh) => {
             setActivePlan(fresh);
             syncMetadataForPlan(fresh.plan_id);
@@ -251,7 +265,6 @@ export function App({
     isMockMode,
     activeExecutionId,
     defaultLiveClient,
-    activePlan,
     offlineStorage,
     syncMetadataForPlan,
   ]);
@@ -336,6 +349,7 @@ export function App({
     setIsRunningScenario(true);
     setError(null);
     setApprovalError(null);
+    setActiveExecutionId(null);
     setLiveEvents([]);
     try {
       const plan = await activeClient.runScenario(request);
@@ -409,34 +423,57 @@ export function App({
       const zoneMeta = activeDataset?.zones.find(
         (z) => z.zone_id === zone.zone_id
       );
+      const scenarioZoneMeta = getScenarioTopology(
+        activePlan.scenario_id
+      )?.zones.find((z) => z.zone_id === zone.zone_id);
+      const zoneAllocatedShelters = activePlan.shelter_allocations.filter(
+        (s) => s.zone_id === zone.zone_id && s.assigned_population > 0
+      );
+      const zoneAllocatedShelterIds = new Set(
+        zoneAllocatedShelters.map((s) => s.shelter_id)
+      );
       await offlineStorage.saveVillagePack({
         pack_id: `PACK-${zone.zone_id}`,
         zone_id: zone.zone_id,
-        village_name: zoneMeta?.village_name ?? zone.zone_id,
+        village_name:
+          zoneMeta?.village_name ?? scenarioZoneMeta?.name ?? zone.zone_id,
         pack_version: "3.0.0-offline",
         bound_plan_id: activePlan.plan_id,
         bound_plan_revision: activePlan.official_approval.plan_digest,
         bound_world_state_version: activeWorldStateVersion,
         last_synced_at: nowIso,
         expires_at: activePlanExpiresAt,
-        public_shelters: activePlan.shelter_allocations
-          .filter((s) => s.zone_id === zone.zone_id && s.assigned_population > 0)
-          .map((s) => ({
-            shelter_id: s.shelter_id,
-            name: s.shelter_id,
-            has_medical: false,
-          })),
-        public_route_summaries: activePlan.route_assessments
-          .filter(
-            (r) =>
-              r.zone_id === zone.zone_id &&
-              r.route_id === zone.recommended_route_id &&
-              r.is_available
-          )
-          .map(
-            (r) =>
-              `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
-          ),
+        public_shelters: zoneAllocatedShelters.map((s) => ({
+          shelter_id: s.shelter_id,
+          name: s.shelter_id,
+          has_medical: false,
+        })),
+        public_route_summaries:
+          zoneAllocatedShelters.length > 1
+            ? activePlan.route_assessments
+                .filter(
+                  (r) =>
+                    r.zone_id === zone.zone_id &&
+                    r.is_available &&
+                    r.blocked_segments.length === 0 &&
+                    zoneAllocatedShelterIds.has(r.destination_shelter_id)
+                )
+                .map(
+                  (r) =>
+                    `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
+                )
+            : activePlan.route_assessments
+                .filter(
+                  (r) =>
+                    r.zone_id === zone.zone_id &&
+                    r.route_id === zone.recommended_route_id &&
+                    r.is_available &&
+                    r.blocked_segments.length === 0
+                )
+                .map(
+                  (r) =>
+                    `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
+                ),
       });
     }
 

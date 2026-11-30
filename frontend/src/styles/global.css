@@ -369,7 +369,9 @@ body {
   font-size: 0.74rem;
   font-weight: 600;
   border: 1px solid transparent;
-  white-space: nowrap;
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .tts-badge--critical {

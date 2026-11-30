@@ -56,3 +56,12 @@
   3. Approve `sqlalchemy>=2.0,<3.0` (SQLite persistence) and `google-genai>=1.0,<2.0` (interchangeable Gemini provider) in `backend/pyproject.toml`, plus SSE live execution endpoint `/api/v1/executions/{execution_id}/events` in `docs/API_CONTRACTS.md`.
 - **Reconciliation Note (2026-11-30)**: `INT-101` & `INT-102` (`617f20f` on `origin/dev/intelligence`) and `PRD-101`..`PRD-103` (`5e4aa4d` on `origin/dev/product`) are preserved without duplication or task-ID redefinition. Additional persistence, security, Coordinator, Gemini, and SSE requirements use new task IDs (`INT-104`, `INT-105`, `INT-106`) coordinated across tracks.
 - **Consequences**: Zero contract breakage for Phase 00 JSON schemas/fixtures; clear single-owner backend execution for Developer A while preserving strict `engines/` and `frontend/` boundaries and existing `PRD-101`..`PRD-103` work.
+
+## ADR-008: Frontend Geospatial (`maplibre-gl`), End-to-End QA (`@playwright/test`), and DOM Testing (`jsdom`) Dependencies
+- **Date**: 2026-11-30
+- **Status**: Accepted (Project-Lead & Cross-Track Approved via `HO-PRD-002`)
+- **Context**: `OperationalMap` requires interactive vector GeoJSON rendering (`maplibre-gl`) with offline schematic fallback, automated browser E2E verification (`@playwright/test`), and interactive DOM test execution (`jsdom`). The existing service worker (`frontend/public/sw.js`) already implements cache-versioned offline asset isolation and build-time `precache-manifest.json` consumption without needing `vite-plugin-pwa`.
+- **Decision**:
+  1. Add `maplibre-gl` as a production dependency and `@playwright/test` and `jsdom` as dev dependencies in `frontend/package.json` (`frontend/package-lock.json`).
+  2. Retain the existing custom service worker `frontend/public/sw.js` (no `vite-plugin-pwa` migration).
+- **Consequences**: Enables MapLibre GL JS rendering alongside the offline SVG schematic fallback and headless Playwright E2E regression/screenshot verification while keeping PWA precache security deterministic and lightweight.
