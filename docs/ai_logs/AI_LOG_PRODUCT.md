@@ -6,6 +6,20 @@
 
 ## Log Entries
 
+### 2026-11-30 — Phase 02 Part 1: Independent Code Review Corrections & Handoffs (Developer C)
+- **Task IDs**: `PRD-102` Hardening (Findings 1–6)
+- **Scope**:
+  - `backend/app/api/auth.py`: Added `require_authorized_official` (`Authorization: Bearer` / `X-Official-Token` via `hmac.compare_digest`), verifying `can_approve` and `AUTHORIZED_APPROVAL_ROLES`, plus `OFFICIAL_IDENTITY_MISMATCH` (`403`) when payload `official_id`/`official_role` disagrees with authenticated principal.
+  - `backend/app/services/plan_repository.py`: Added `PlanRepositoryPort`, `InMemoryPlanRepository`, and `SqlitePlanRepository` (`BEGIN IMMEDIATE` WAL-mode atomic transitions).
+  - `backend/app/services/orchestration_service.py`: Enforced single critical-section atomic transitions, `plan_max_age_minutes` freshness + `If-Match` digest verification (`409 STALE_OR_EXPIRED_PLAN`), and `execution_mode` (`fixture_backed` vs `chief_orchestrated`).
+  - `backend/app/core/{config,errors,middleware}.py`, `backend/app/api/routes.py`, `backend/app/main.py`: Added `X-TTS-Execution-Mode` header and new security/freshness error envelopes.
+  - `backend/tests/api/test_orchestration_and_approval.py`: Added regression tests for `401` missing/invalid credentials, `403` forbidden role, `403` identity spoofing, 6-thread concurrent approval race condition, `409` stale/expired plans, and `409` safety gate blocks.
+  - `docs/handoffs/HANDOFF_PRODUCT.md`: Logged `HO-PRD-002` (manifest approval for MapLibre/jsdom/Playwright/PWA), `HO-PRD-003` (`world_state_version` + `expires_at` contract addition), and `HO-PRD-004` (persistent storage + auth coordination with Developer A).
+- **Verification**:
+  - `.\.venv\Scripts\pytest backend/tests` -> `25 passed, 1 warning in 1.44s`
+  - `.\.venv\Scripts\ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+
 ### 2026-11-30 — Phase 01: PRD-103 Frontend Shell, Design System & Scenario Launcher (Developer C)
 - **Task IDs**: `PRD-103`
 - **Scope**:

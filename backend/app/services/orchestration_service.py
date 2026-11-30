@@ -1,12 +1,12 @@
-"""Phase 01 ScenarioOrchestrationService with port injection and official approval state machine."""
+"""ScenarioOrchestrationService with atomic approvals, freshness checks, and port injection."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from threading import Lock
+from typing import Literal
 from uuid import uuid4
 
 from tts_contracts import (
@@ -25,18 +25,22 @@ from tts_contracts import (
 
 from app.core import (
     InvalidPlanStateError,
+    OfficialIdentityMismatchError,
     PlanAlreadyFinalizedError,
     PlanNotFoundError,
     SafetyGateBlockedError,
     ScenarioNotFoundError,
+    StaleOrExpiredPlanError,
 )
 from app.services.fixture_catalog import FixtureCatalogRepository
 from app.services.orchestration_port import ScenarioOrchestrationPort
+from app.services.plan_repository import InMemoryPlanRepository, PlanRepositoryPort
 
 _CRITICAL_BLOCK_TRIGGERS = frozenset({"SEG-NORTH-OVERPASS", "SEG-HIGHLAND-RISE"})
 
 
-def _compute_plan_digest(plan: EvacuationPlanResponse) -> str:
+def compute_plan_digest(plan: EvacuationPlanResponse) -> str:
+    """Compute canonical SHA-256 hex prefix digest over plan content excluding approval."""
     canonical = json.dumps(
         plan.model_dump(mode="json", exclude={"official_approval"}),
         sort_keys=True,
@@ -50,8 +54,8 @@ class ScenarioOrchestrationService:
 
     Delegates scenario execution to an injected `ScenarioOrchestrationPort` when
     provided (Phase 02+ CHIEF + SafetyVerifier integration), or uses canonical
-    API fixtures in Phase 01 isolated mode while enforcing the non-overridable
-    safety and human-approval state machine.
+    API fixtures in Phase 01 isolated mode while enforcing atomic approvals,
+    authenticated official identity matching, freshness bounds, and safety gates.
     """
 
     def __init__(
@@ -59,16 +63,23 @@ class ScenarioOrchestrationService:
         *,
         fixtures_dir: Path,
         delegate: ScenarioOrchestrationPort | None = None,
+        repository: PlanRepositoryPort | None = None,
+        plan_max_age_minutes: float = 30.0,
         seed_sample_plans: bool = True,
     ) -> None:
         self._fixtures_dir = fixtures_dir
         self._catalog_repo = FixtureCatalogRepository(fixtures_dir)
         self._delegate = delegate
-        self._plans: dict[str, EvacuationPlanResponse] = {}
-        self._lock = Lock()
+        self._repository: PlanRepositoryPort = repository or InMemoryPlanRepository()
+        self._plan_max_age = timedelta(minutes=plan_max_age_minutes)
 
         if delegate is None and seed_sample_plans:
             self._seed_fixture_plans()
+
+    @property
+    def execution_mode(self) -> Literal["fixture_backed", "chief_orchestrated"]:
+        """Identify whether orchestration runs via Phase 01 fixtures or live CHIEF."""
+        return "chief_orchestrated" if self._delegate is not None else "fixture_backed"
 
     def _load_fixture_plan(self, filename: str) -> EvacuationPlanResponse:
         path = self._fixtures_dir / filename
@@ -77,12 +88,15 @@ class ScenarioOrchestrationService:
         )
 
     def _seed_fixture_plans(self) -> None:
+        now = datetime.now(UTC)
         for filename in (
             "evacuation_plan_response.sample.json",
             "safety_blocked_plan_response.sample.json",
         ):
-            plan = self._load_fixture_plan(filename)
-            self._plans[plan.plan_id] = plan
+            plan = self._load_fixture_plan(filename).model_copy(
+                update={"created_at": now}
+            )
+            self._repository.save_plan(plan)
 
     def list_scenarios(
         self, provider_type: ProviderType | None = None
@@ -96,8 +110,7 @@ class ScenarioOrchestrationService:
         """Execute scenario via delegate or Phase 01 fixture backend and persist plan."""
         if self._delegate is not None:
             plan = self._delegate.run_scenario(request)
-            with self._lock:
-                self._plans[plan.plan_id] = plan
+            self._repository.save_plan(plan)
             return plan
 
         catalog = self._catalog_repo.load_catalog()
@@ -134,14 +147,12 @@ class ScenarioOrchestrationService:
                 "official_approval": None,
             }
         )
-        with self._lock:
-            self._plans[plan.plan_id] = plan
+        self._repository.save_plan(plan)
         return plan
 
     def get_plan(self, plan_id: str) -> EvacuationPlanResponse:
         """Retrieve a generated evacuation plan by ID."""
-        with self._lock:
-            stored = self._plans.get(plan_id)
+        stored = self._repository.get_plan(plan_id)
         if stored is not None:
             return stored
 
@@ -150,8 +161,7 @@ class ScenarioOrchestrationService:
                 plan = self._delegate.get_plan(plan_id)
             except KeyError as exc:
                 raise PlanNotFoundError(plan_id) from exc
-            with self._lock:
-                self._plans[plan.plan_id] = plan
+            self._repository.save_plan(plan)
             return plan
 
         raise PlanNotFoundError(plan_id)
@@ -161,83 +171,132 @@ class ScenarioOrchestrationService:
         plan = self.get_plan(plan_id)
         return plan.safety_verification
 
+    def save_plan_for_testing(self, plan: EvacuationPlanResponse) -> None:
+        """Persist a custom plan snapshot into the repository (used in tests)."""
+        self._repository.save_plan(plan)
+
     def submit_official_approval(
         self,
         plan_id: str,
         approval: OfficialApprovalRequest,
+        *,
+        verified_official_id: str | None = None,
+        verified_official_role: str | None = None,
+        expected_plan_digest: str | None = None,
+        now: datetime | None = None,
     ) -> OfficialApprovalResponse:
-        """Apply human official APPROVE/REJECT decision with strict state enforcement."""
-        with self._lock:
-            plan = self._plans.get(plan_id)
-
-        if plan is None:
-            if self._delegate is not None:
-                plan = self.get_plan(plan_id)
-            else:
-                raise PlanNotFoundError(plan_id)
-
+        """Atomically enforce safety, freshness, identity match, and transition plan."""
+        if verified_official_id is not None and approval.official_id != verified_official_id:
+            raise OfficialIdentityMismatchError()
         if (
-            plan.lifecycle_status == PlanLifecycleStatus.SAFETY_CHECK_BLOCKED
-            or not plan.safety_verification.passed
+            verified_official_role is not None
+            and approval.official_role != verified_official_role
         ):
-            failed_rules = [
-                inv.rule_id
-                for inv in plan.safety_verification.invariant_results
-                if not inv.passed
-            ]
-            raise SafetyGateBlockedError(plan_id, failed_rules=failed_rules)
+            raise OfficialIdentityMismatchError()
 
-        if plan.lifecycle_status in {
-            PlanLifecycleStatus.APPROVED_FOR_PUBLICATION,
-            PlanLifecycleStatus.REJECTED_BY_OFFICIAL,
-        }:
-            raise PlanAlreadyFinalizedError(plan_id, plan.lifecycle_status.value)
+        if self._repository.get_plan(plan_id) is None and self._delegate is not None:
+            # Hydrate into atomic repository before executing critical section.
+            self.get_plan(plan_id)
 
-        if plan.lifecycle_status != PlanLifecycleStatus.PENDING_OFFICIAL_APPROVAL:
-            raise InvalidPlanStateError(plan_id, plan.lifecycle_status.value)
+        decision_time = now or datetime.now(UTC)
+        captured_response: list[OfficialApprovalResponse] = []
 
-        if self._delegate is not None:
-            response = self._delegate.submit_official_approval(plan_id, approval)
+        def _atomic_transition(
+            plan: EvacuationPlanResponse,
+        ) -> EvacuationPlanResponse:
+            if (
+                plan.lifecycle_status == PlanLifecycleStatus.SAFETY_CHECK_BLOCKED
+                or not plan.safety_verification.passed
+            ):
+                failed_rules = [
+                    inv.rule_id
+                    for inv in plan.safety_verification.invariant_results
+                    if not inv.passed
+                ]
+                raise SafetyGateBlockedError(plan_id, failed_rules=failed_rules)
+
+            if plan.lifecycle_status in {
+                PlanLifecycleStatus.APPROVED_FOR_PUBLICATION,
+                PlanLifecycleStatus.REJECTED_BY_OFFICIAL,
+            }:
+                raise PlanAlreadyFinalizedError(plan_id, plan.lifecycle_status.value)
+
+            if plan.lifecycle_status != PlanLifecycleStatus.PENDING_OFFICIAL_APPROVAL:
+                raise InvalidPlanStateError(plan_id, plan.lifecycle_status.value)
+
+            created_utc = (
+                plan.created_at
+                if plan.created_at.tzinfo is not None
+                else plan.created_at.replace(tzinfo=UTC)
+            )
+            if decision_time - created_utc > self._plan_max_age:
+                raise StaleOrExpiredPlanError(
+                    plan_id,
+                    (
+                        f"Plan {plan_id} expired (created at {created_utc.isoformat()}, "
+                        f"exceeds max age of {int(self._plan_max_age.total_seconds() // 60)} min). "
+                        "Re-run scenario before official approval."
+                    ),
+                )
+
+            current_digest = compute_plan_digest(plan)
+            if expected_plan_digest is not None:
+                cleaned_expected = expected_plan_digest.strip().strip('"')
+                if cleaned_expected and cleaned_expected != current_digest:
+                    raise StaleOrExpiredPlanError(
+                        plan_id,
+                        (
+                            f"Plan {plan_id} digest mismatch (expected '{cleaned_expected}', "
+                            f"current '{current_digest}'); world state may have changed."
+                        ),
+                    )
+
+            if self._delegate is not None:
+                delegate_resp = self._delegate.submit_official_approval(plan_id, approval)
+                captured_response.append(delegate_resp)
+                return plan.model_copy(
+                    update={
+                        "lifecycle_status": delegate_resp.lifecycle_status,
+                        "official_approval": delegate_resp.approval_record,
+                    }
+                )
+
+            target_status = (
+                PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
+                if approval.decision == ApprovalDecision.APPROVE
+                else PlanLifecycleStatus.REJECTED_BY_OFFICIAL
+            )
+            record = OfficialApprovalRecord(
+                approval_id=f"APR-{uuid4().hex[:8].upper()}",
+                plan_id=plan_id,
+                official_id=approval.official_id,
+                official_name=approval.official_name,
+                official_role=approval.official_role,
+                decision=approval.decision,
+                rationale=approval.rationale,
+                acknowledges_simulation_prototype=approval.acknowledges_simulation_prototype,
+                decided_at=decision_time,
+                plan_digest=current_digest,
+            )
             updated_plan = plan.model_copy(
                 update={
-                    "lifecycle_status": response.lifecycle_status,
-                    "official_approval": response.approval_record,
+                    "lifecycle_status": target_status,
+                    "official_approval": record,
                 }
             )
-            with self._lock:
-                self._plans[plan_id] = updated_plan
-            return response
+            captured_response.append(
+                OfficialApprovalResponse(
+                    plan_id=plan_id,
+                    lifecycle_status=target_status,
+                    is_simulated=updated_plan.is_simulated,
+                    simulation_notice=updated_plan.simulation_notice,
+                    approval_record=record,
+                )
+            )
+            return updated_plan
 
-        target_status = (
-            PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
-            if approval.decision == ApprovalDecision.APPROVE
-            else PlanLifecycleStatus.REJECTED_BY_OFFICIAL
-        )
-        record = OfficialApprovalRecord(
-            approval_id=f"APR-{uuid4().hex[:8].upper()}",
-            plan_id=plan_id,
-            official_id=approval.official_id,
-            official_name=approval.official_name,
-            official_role=approval.official_role,
-            decision=approval.decision,
-            rationale=approval.rationale,
-            acknowledges_simulation_prototype=approval.acknowledges_simulation_prototype,
-            decided_at=datetime.now(UTC),
-            plan_digest=_compute_plan_digest(plan),
-        )
-        updated_plan = plan.model_copy(
-            update={
-                "lifecycle_status": target_status,
-                "official_approval": record,
-            }
-        )
-        with self._lock:
-            self._plans[plan_id] = updated_plan
+        updated = self._repository.atomic_update_plan(plan_id, _atomic_transition)
+        if updated is None:
+            raise PlanNotFoundError(plan_id)
 
-        return OfficialApprovalResponse(
-            plan_id=plan_id,
-            lifecycle_status=target_status,
-            is_simulated=updated_plan.is_simulated,
-            simulation_notice=updated_plan.simulation_notice,
-            approval_record=record,
-        )
+        return captured_response[0]

@@ -65,6 +65,46 @@ class PlanNotFoundError(TTSApplicationError):
         )
 
 
+class UnauthorizedOfficialError(TTSApplicationError):
+    """Raised on HTTP 401 when official approval credentials are missing or invalid."""
+
+    def __init__(self, reason: str = "Valid official credentials are required.") -> None:
+        super().__init__(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            code="UNAUTHORIZED_OFFICIAL",
+            message=reason,
+        )
+
+
+class ForbiddenOfficialRoleError(TTSApplicationError):
+    """Raised on HTTP 403 when an authenticated user lacks approval authority."""
+
+    def __init__(self, official_role: str) -> None:
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="FORBIDDEN_OFFICIAL_ROLE",
+            message=(
+                f"Role '{official_role}' is not authorized to approve or reject "
+                "evacuation plans."
+            ),
+            details={"official_role": official_role},
+        )
+
+
+class OfficialIdentityMismatchError(TTSApplicationError):
+    """Raised on HTTP 403 when payload official identity does not match auth principal."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="OFFICIAL_IDENTITY_MISMATCH",
+            message=(
+                "Submitted official_id or official_role does not match authenticated "
+                "official credentials."
+            ),
+        )
+
+
 class SafetyGateBlockedError(TTSApplicationError):
     """Raised on HTTP 409 when approval is attempted for a safety-blocked plan."""
 
@@ -95,6 +135,18 @@ class PlanAlreadyFinalizedError(TTSApplicationError):
                 f"'{lifecycle_status}'."
             ),
             details={"plan_id": plan_id, "lifecycle_status": lifecycle_status},
+        )
+
+
+class StaleOrExpiredPlanError(TTSApplicationError):
+    """Raised on HTTP 409 when a plan has expired or failed digest precondition."""
+
+    def __init__(self, plan_id: str, reason: str) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="STALE_OR_EXPIRED_PLAN",
+            message=reason,
+            details={"plan_id": plan_id},
         )
 
 

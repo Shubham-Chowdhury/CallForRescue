@@ -9,7 +9,13 @@ from tts_contracts import CANONICAL_SIMULATION_NOTICE, HealthResponse
 
 from app.api import router as api_v1_router
 from app.core import AppSettings, install_middlewares, register_exception_handlers
-from app.services import ScenarioOrchestrationPort, ScenarioOrchestrationService
+from app.services import (
+    InMemoryPlanRepository,
+    PlanRepositoryPort,
+    ScenarioOrchestrationPort,
+    ScenarioOrchestrationService,
+    SqlitePlanRepository,
+)
 
 
 def build_phase00_health(settings: AppSettings | None = None) -> HealthResponse:
@@ -29,9 +35,15 @@ def build_phase00_health(settings: AppSettings | None = None) -> HealthResponse:
 def create_app(
     settings: AppSettings | None = None,
     orchestration_port: ScenarioOrchestrationPort | None = None,
+    plan_repository: PlanRepositoryPort | None = None,
 ) -> FastAPI:
     """Create and configure the Time-to-Safety V3.0 FastAPI application."""
     cfg = settings or AppSettings()
+    repository: PlanRepositoryPort = plan_repository or (
+        SqlitePlanRepository(cfg.sqlite_db_path)
+        if cfg.sqlite_db_path is not None
+        else InMemoryPlanRepository()
+    )
     application = FastAPI(
         title="Time-to-Safety V3.0 API",
         version=cfg.contract_version,
@@ -42,9 +54,12 @@ def create_app(
     )
     application.state.settings = cfg
     application.state.orchestration_port = orchestration_port
+    application.state.plan_repository = repository
     application.state.orchestration_service = ScenarioOrchestrationService(
         fixtures_dir=cfg.fixtures_dir,
         delegate=orchestration_port,
+        repository=repository,
+        plan_max_age_minutes=cfg.plan_max_age_minutes,
     )
 
     install_middlewares(application, cfg)

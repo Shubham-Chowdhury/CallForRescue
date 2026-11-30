@@ -1,13 +1,17 @@
-"""Contract and state-machine tests for PRD-102 (orchestration and official approval)."""
+"""Contract, security, concurrency, and state-machine regression tests (PRD-102 + review fixes)."""
 
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import jsonschema
 import pytest
+from app.core import AppSettings
 from app.main import create_app
+from app.services import SqlitePlanRepository
 from fastapi.testclient import TestClient
 from tts_contracts import (
     CONTRACT_VERSION,
@@ -26,6 +30,9 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_DIR = REPO_ROOT / "contracts" / "json_schema"
 FIXTURES_DIR = REPO_ROOT / "fixtures" / "api"
 
+OFFICIAL_HEADERS = {"Authorization": "Bearer dev-official-token-ic-104"}
+ANALYST_HEADERS = {"X-Official-Token": "dev-analyst-token-01"}
+
 
 def _load_schema(name: str) -> dict:
     return json.loads((SCHEMA_DIR / name).read_text(encoding="utf-8"))
@@ -40,12 +47,15 @@ def client() -> TestClient:
     return TestClient(create_app())
 
 
-def test_run_scenario_returns_pending_plan_and_persists_it(client: TestClient) -> None:
+def test_run_scenario_returns_pending_plan_and_execution_mode_header(
+    client: TestClient,
+) -> None:
     run_req = _load_fixture("scenario_run_request.sample.json")
     response = client.post("/api/v1/scenarios/run", json=run_req)
     assert response.status_code == 200
     assert response.headers["X-TTS-Contract-Version"] == CONTRACT_VERSION
     assert response.headers["X-TTS-Simulation-Mode"] == "true"
+    assert response.headers["X-TTS-Execution-Mode"] == "fixture_backed"
 
     payload = response.json()
     plan = EvacuationPlanResponse.model_validate(payload)
@@ -89,14 +99,63 @@ def test_run_unknown_scenario_returns_404_error_envelope(client: TestClient) -> 
 
 
 def test_missing_plan_returns_404_error_envelope(client: TestClient) -> None:
-    for path in ("/api/v1/plans/PLAN-MISSING-999", "/api/v1/plans/PLAN-MISSING-999/safety"):
+    for path in (
+        "/api/v1/plans/PLAN-MISSING-999",
+        "/api/v1/plans/PLAN-MISSING-999/safety",
+    ):
         resp = client.get(path)
         assert resp.status_code == 404
         err = ErrorResponse.model_validate(resp.json())
         assert err.error.code == "PLAN_NOT_FOUND"
 
 
-def test_safety_blocked_plan_cannot_be_approved_409_conflict(client: TestClient) -> None:
+def test_unauthorized_forbidden_and_spoofed_approval_rejected(
+    client: TestClient,
+) -> None:
+    run_req = _load_fixture("scenario_run_request.sample.json")
+    plan_id = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
+    approval_req = _load_fixture("official_approval_request.sample.json")
+
+    # Missing token -> 401
+    no_auth = client.post(f"/api/v1/plans/{plan_id}/approval", json=approval_req)
+    assert no_auth.status_code == 401
+    assert no_auth.json()["error"]["code"] == "UNAUTHORIZED_OFFICIAL"
+
+    # Invalid token -> 401
+    bad_auth = client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers={"Authorization": "Bearer wrong-token"},
+        json=approval_req,
+    )
+    assert bad_auth.status_code == 401
+    assert bad_auth.json()["error"]["code"] == "UNAUTHORIZED_OFFICIAL"
+
+    # Authenticated analyst without approval authority -> 403
+    forbidden_role = client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers=ANALYST_HEADERS,
+        json={
+            **approval_req,
+            "official_id": "eoc-analyst-01",
+            "official_role": "EOC Simulation Analyst",
+        },
+    )
+    assert forbidden_role.status_code == 403
+    assert forbidden_role.json()["error"]["code"] == "FORBIDDEN_OFFICIAL_ROLE"
+
+    # Valid official token spoofing a different official_id in body -> 403
+    spoofed_id = client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers=OFFICIAL_HEADERS,
+        json={**approval_req, "official_id": "OFF-SPOOF-999"},
+    )
+    assert spoofed_id.status_code == 403
+    assert spoofed_id.json()["error"]["code"] == "OFFICIAL_IDENTITY_MISMATCH"
+
+
+def test_safety_blocked_plan_cannot_be_approved_409_conflict(
+    client: TestClient,
+) -> None:
     run_resp = client.post(
         "/api/v1/scenarios/run",
         json={
@@ -113,7 +172,9 @@ def test_safety_blocked_plan_cannot_be_approved_409_conflict(client: TestClient)
 
     approval_req = _load_fixture("official_approval_request.sample.json")
     approval_resp = client.post(
-        f"/api/v1/plans/{blocked_plan.plan_id}/approval", json=approval_req
+        f"/api/v1/plans/{blocked_plan.plan_id}/approval",
+        headers=OFFICIAL_HEADERS,
+        json=approval_req,
     )
     assert approval_resp.status_code == 409
     err = ErrorResponse.model_validate(approval_resp.json())
@@ -125,12 +186,88 @@ def test_safety_blocked_plan_cannot_be_approved_409_conflict(client: TestClient)
     assert "SAFE-04" in err.error.details["failed_rules"]
 
 
-def test_approve_and_reject_lifecycle_and_finalization_guard(client: TestClient) -> None:
+def test_stale_and_digest_mismatch_plans_rejected_409(tmp_path: Path) -> None:
+    app = create_app(
+        settings=AppSettings(
+            plan_max_age_minutes=15.0,
+            sqlite_db_path=tmp_path / "plans.sqlite3",
+        )
+    )
+    client = TestClient(app)
+    run_req = _load_fixture("scenario_run_request.sample.json")
+    plan_payload = client.post("/api/v1/scenarios/run", json=run_req).json()
+    plan = EvacuationPlanResponse.model_validate(plan_payload)
+    approval_req = _load_fixture("official_approval_request.sample.json")
+
+    # Digest mismatch via If-Match header -> 409 STALE_OR_EXPIRED_PLAN
+    mismatch_resp = client.post(
+        f"/api/v1/plans/{plan.plan_id}/approval",
+        headers={**OFFICIAL_HEADERS, "If-Match": "stale-digest-0000"},
+        json=approval_req,
+    )
+    assert mismatch_resp.status_code == 409
+    assert mismatch_resp.json()["error"]["code"] == "STALE_OR_EXPIRED_PLAN"
+
+    # Expired plan created 60 minutes ago -> 409 STALE_OR_EXPIRED_PLAN
+    expired_plan = plan.model_copy(
+        update={
+            "plan_id": "PLAN-EXPIRED-001",
+            "created_at": datetime.now(UTC) - timedelta(minutes=60),
+        }
+    )
+    app.state.orchestration_service.save_plan_for_testing(expired_plan)
+    expired_resp = client.post(
+        "/api/v1/plans/PLAN-EXPIRED-001/approval",
+        headers=OFFICIAL_HEADERS,
+        json=approval_req,
+    )
+    assert expired_resp.status_code == 409
+    assert expired_resp.json()["error"]["code"] == "STALE_OR_EXPIRED_PLAN"
+
+
+def test_concurrent_approval_race_allows_exactly_one_transition(
+    tmp_path: Path,
+) -> None:
+    repo = SqlitePlanRepository(tmp_path / "concurrent.sqlite3")
+    app = create_app(plan_repository=repo)
+    client = TestClient(app)
+
+    run_req = _load_fixture("scenario_run_request.sample.json")
+    plan_id = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
+    approval_req = _load_fixture("official_approval_request.sample.json")
+
+    def _attempt(_: int) -> tuple[int, str | None]:
+        resp = client.post(
+            f"/api/v1/plans/{plan_id}/approval",
+            headers=OFFICIAL_HEADERS,
+            json=approval_req,
+        )
+        code = None if resp.status_code == 200 else resp.json()["error"]["code"]
+        return resp.status_code, code
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(_attempt, range(6)))
+
+    statuses = [status for status, _ in results]
+    assert statuses.count(200) == 1
+    assert statuses.count(409) == 5
+    for status_code, err_code in results:
+        if status_code == 409:
+            assert err_code == "PLAN_ALREADY_FINALIZED"
+
+
+def test_approve_and_reject_lifecycle_and_finalization_guard(
+    client: TestClient,
+) -> None:
     run_req = _load_fixture("scenario_run_request.sample.json")
     plan_id = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
 
     approval_req = _load_fixture("official_approval_request.sample.json")
-    approve_resp = client.post(f"/api/v1/plans/{plan_id}/approval", json=approval_req)
+    approve_resp = client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers=OFFICIAL_HEADERS,
+        json=approval_req,
+    )
     assert approve_resp.status_code == 200
     parsed = OfficialApprovalResponse.model_validate(approve_resp.json())
     jsonschema.validate(
@@ -146,30 +283,39 @@ def test_approve_and_reject_lifecycle_and_finalization_guard(client: TestClient)
     assert refetched.lifecycle_status == PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
     assert refetched.official_approval is not None
 
-    second_attempt = client.post(f"/api/v1/plans/{plan_id}/approval", json=approval_req)
+    second_attempt = client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers=OFFICIAL_HEADERS,
+        json=approval_req,
+    )
     assert second_attempt.status_code == 409
-    err = ErrorResponse.model_validate(second_attempt.json())
-    assert err.error.code == "PLAN_ALREADY_FINALIZED"
+    assert second_attempt.json()["error"]["code"] == "PLAN_ALREADY_FINALIZED"
 
-    # Also test REJECT path on a fresh run
     plan_id_2 = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
     reject_req = {
         **approval_req,
         "decision": "REJECT",
         "rationale": "Hold publication pending verification of shelter generator fuel levels.",
     }
-    reject_resp = client.post(f"/api/v1/plans/{plan_id_2}/approval", json=reject_req)
+    reject_resp = client.post(
+        f"/api/v1/plans/{plan_id_2}/approval",
+        headers=OFFICIAL_HEADERS,
+        json=reject_req,
+    )
     assert reject_resp.status_code == 200
     assert reject_resp.json()["lifecycle_status"] == "REJECTED_BY_OFFICIAL"
 
 
-def test_approval_validation_and_prohibited_override_params(client: TestClient) -> None:
+def test_approval_validation_and_prohibited_override_params(
+    client: TestClient,
+) -> None:
     run_req = _load_fixture("scenario_run_request.sample.json")
     plan_id = client.post("/api/v1/scenarios/run", json=run_req).json()["plan_id"]
     approval_req = _load_fixture("official_approval_request.sample.json")
 
     bad_ack = client.post(
         f"/api/v1/plans/{plan_id}/approval",
+        headers=OFFICIAL_HEADERS,
         json={**approval_req, "acknowledges_simulation_prototype": False},
     )
     assert bad_ack.status_code == 422
@@ -177,6 +323,7 @@ def test_approval_validation_and_prohibited_override_params(client: TestClient) 
 
     override_attempt = client.post(
         f"/api/v1/plans/{plan_id}/approval",
+        headers=OFFICIAL_HEADERS,
         params={"skip_safety": "true"},
         json=approval_req,
     )
@@ -184,7 +331,7 @@ def test_approval_validation_and_prohibited_override_params(client: TestClient) 
     assert override_attempt.json()["error"]["code"] == "PROHIBITED_OVERRIDE_FLAG"
 
 
-def test_port_injection_delegates_execution_while_enforcing_safety_gate() -> None:
+def test_port_injection_delegates_execution_and_reports_chief_mode() -> None:
     blocked_fixture = EvacuationPlanResponse.model_validate(
         _load_fixture("safety_blocked_plan_response.sample.json")
     )
@@ -225,11 +372,14 @@ def test_port_injection_delegates_execution_while_enforcing_safety_gate() -> Non
     run_req = _load_fixture("scenario_run_request.sample.json")
     run_resp = client.post("/api/v1/scenarios/run", json=run_req)
     assert run_resp.status_code == 200
+    assert run_resp.headers["X-TTS-Execution-Mode"] == "chief_orchestrated"
     assert stub.run_called is True
 
     approval_req = _load_fixture("official_approval_request.sample.json")
     approve_resp = client.post(
-        f"/api/v1/plans/{blocked_fixture.plan_id}/approval", json=approval_req
+        f"/api/v1/plans/{blocked_fixture.plan_id}/approval",
+        headers=OFFICIAL_HEADERS,
+        json=approval_req,
     )
     assert approve_resp.status_code == 409
     assert approve_resp.json()["error"]["code"] == "SAFETY_GATE_BLOCKED"

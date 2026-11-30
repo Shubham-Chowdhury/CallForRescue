@@ -23,6 +23,7 @@ def install_middlewares(app: FastAPI, settings: AppSettings) -> None:
         expose_headers=[
             "X-TTS-Contract-Version",
             "X-TTS-Simulation-Mode",
+            "X-TTS-Execution-Mode",
             "X-Request-Id",
         ],
     )
@@ -36,10 +37,16 @@ def install_middlewares(app: FastAPI, settings: AppSettings) -> None:
         request_id = incoming_id if len(incoming_id) >= 4 else str(uuid4())
         request.state.request_id = request_id
         request.state.is_simulated = False
+        request.state.execution_mode = None
 
         response = await call_next(request)
-        response.headers["X-TTS-Contract-Version"] = settings.contract_version or CONTRACT_VERSION
+        response.headers["X-TTS-Contract-Version"] = (
+            settings.contract_version or CONTRACT_VERSION
+        )
         response.headers["X-Request-Id"] = request_id
         if getattr(request.state, "is_simulated", False):
             response.headers["X-TTS-Simulation-Mode"] = "true"
+        execution_mode = getattr(request.state, "execution_mode", None)
+        if isinstance(execution_mode, str) and execution_mode:
+            response.headers["X-TTS-Execution-Mode"] = execution_mode
         return response

@@ -19,11 +19,12 @@
 ## Current Status Summary
 
 - **Phase 00**: Minimal FastAPI shell, `ScenarioOrchestrationPort`, React + TypeScript + Vite shell, typed `apiClient.ts`, and `contracts.ts` initialized on `chore/phase-00-foundation` and merged to `main`.
-- **Phase 01 Complete (`PRD-101`, `PRD-102`, `PRD-103`)**:
+- **Phase 01 Complete (`PRD-101`, `PRD-102`, `PRD-103`) + Code Review Hardening (Part 1)**:
   - `PRD-101`: FastAPI core (`AppSettings`, `ErrorResponse` handlers, contract middleware headers, `/api/v1/health`, `/api/v1/scenarios`).
   - `PRD-102`: `ScenarioOrchestrationService` with port injection + official approval state machine (`/api/v1/scenarios/run`, `/api/v1/plans/{plan_id}`, `/api/v1/plans/{plan_id}/safety`, `/api/v1/plans/{plan_id}/approval` enforcing `409 Conflict` on blocked/finalized plans).
+  - **Code Review Hardening (Part 1)**: Added server-verified official auth & role guard (`backend/app/api/auth.py`), atomic transition locking + `SqlitePlanRepository` (`backend/app/services/plan_repository.py`), plan freshness (`plan_max_age_minutes`) & `If-Match` digest verification (`409 STALE_OR_EXPIRED_PLAN`), `X-TTS-Execution-Mode` (`fixture_backed` vs `chief_orchestrated`) header, and concurrency/security regression tests (`25/25` pytest passing). Logged `HO-PRD-002`, `HO-PRD-003`, `HO-PRD-004`.
   - `PRD-103`: Unified Product UI shell (`AppShell`), Design System (`docs/design/DESIGN_SYSTEM.md`, CSS tokens), persistent `SimulationDisclaimerBanner`, `FetchTimeToSafetyApiClient`, isolated `FixtureMockApiClient`, `ScenarioLauncher`, `PlanPreviewPanel`, and Phase 01 Household & Field Operations previews.
-- **Blocked / Waiting on Upstream (`PRD-201`)**: Waiting on `INT-202` (`CHIEFCoordinator` + `SafetyVerifier` implementing `ScenarioOrchestrationPort`) from Intelligence (`dev/intelligence`).
+- **Active Next**: Fixture-backed **`PRD-301`** (District Command Centre + Interactive GeoJSON Map), **`PRD-302`** (CHIEF Intelligence Console + Safety Gate + Official Approval UI), Household/Field Operations, and Offline PWA. **`PRD-201`** remains blocked on `INT-202` (`dev/intelligence`) and `ENG-105` (`dev/engines`).
 
 ---
 
