@@ -249,6 +249,51 @@ class ScenarioOrchestrationService:
             if plan.lifecycle_status != PlanLifecycleStatus.PENDING_OFFICIAL_APPROVAL:
                 raise InvalidPlanStateError(plan_id, plan.lifecycle_status.value)
 
+            if plan.invalidated_at is not None:
+                raise StaleOrExpiredPlanError(
+                    plan_id,
+                    f"Plan {plan_id} was invalidated at {plan.invalidated_at.isoformat()} due to world-state changes.",
+                )
+
+            if plan.expires_at is not None:
+                exp_utc = (
+                    plan.expires_at
+                    if plan.expires_at.tzinfo is not None
+                    else plan.expires_at.replace(tzinfo=UTC)
+                )
+                if decision_time > exp_utc:
+                    raise StaleOrExpiredPlanError(
+                        plan_id,
+                        f"Plan {plan_id} expired at {exp_utc.isoformat()}. Re-run scenario before approval.",
+                    )
+
+            if (
+                approval.expected_world_state_version is not None
+                and approval.expected_world_state_version != plan.world_state_version
+            ):
+                raise StaleOrExpiredPlanError(
+                    plan_id,
+                    f"Expected world_state_version={approval.expected_world_state_version}, got {plan.world_state_version}.",
+                )
+
+            if (
+                approval.expected_plan_revision is not None
+                and approval.expected_plan_revision != plan.plan_revision
+            ):
+                raise StaleOrExpiredPlanError(
+                    plan_id,
+                    f"Expected plan_revision={approval.expected_plan_revision}, got {plan.plan_revision}.",
+                )
+
+            store = getattr(self._repository, "store", None)
+            if store is not None:
+                active_ws = store.get_active_world_state_version(plan.scenario_id)
+                if active_ws is not None and active_ws != plan.world_state_version:
+                    raise StaleOrExpiredPlanError(
+                        plan_id,
+                        f"Plan {plan_id} is stale (world_state_version={plan.world_state_version}, active={active_ws}).",
+                    )
+
             created_utc = (
                 plan.created_at
                 if plan.created_at.tzinfo is not None
@@ -292,9 +337,25 @@ class ScenarioOrchestrationService:
             )
 
             if self._delegate is not None:
-                delegate_resp = self._delegate.submit_official_approval(
-                    plan_id, authoritative_approval
-                )
+                import inspect
+
+                from app.persistence import AuthenticatedPrincipal
+
+                sig = inspect.signature(self._delegate.submit_official_approval)
+                if "principal" in sig.parameters:
+                    principal_obj = AuthenticatedPrincipal(
+                        official_id=verified_official_id,
+                        official_name=verified_official_name,
+                        official_role=verified_official_role,
+                        can_approve=True,
+                    )
+                    delegate_resp = self._delegate.submit_official_approval(  # type: ignore[call-arg]
+                        plan_id, authoritative_approval, principal=principal_obj
+                    )
+                else:
+                    delegate_resp = self._delegate.submit_official_approval(
+                        plan_id, authoritative_approval
+                    )
                 captured_response.append(delegate_resp)
                 return plan.model_copy(
                     update={
@@ -342,3 +403,19 @@ class ScenarioOrchestrationService:
             raise PlanNotFoundError(plan_id)
 
         return captured_response[0]
+
+    def advance_world_state(
+        self, scenario_id: str, state_payload: dict[str, object]
+    ) -> int:
+        """Advance world-state version and invalidate prior unapproved plans."""
+        advancer = getattr(self._delegate, "advance_world_state", None)
+        if advancer is not None:
+            return int(advancer(scenario_id, state_payload))
+        store = getattr(self._repository, "store", None)
+        if store is not None:
+            return int(
+                store.create_world_state_snapshot(
+                    scenario_id, state_payload, invalidate_existing=True
+                )
+            )
+        return 1

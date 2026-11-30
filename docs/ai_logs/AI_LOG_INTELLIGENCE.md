@@ -53,3 +53,10 @@
   - Consolidated contract extensions (`RoadSegment.closure_time_minutes`/`is_one_way`, `EvacuationPlanResponse.execution_id`/`plan_revision`/`world_state_version`/`expires_at`/`invalidated_at`/`execution_mode`, `OfficialApprovalRequest.expected_world_state_version`/`expected_plan_revision`), re-exported JSON Schemas, and updated `frontend/src/types/contracts.ts`.
   - Wired `segment_closure_times` + `safety_buffer_minutes` forwarding in `tool_binding.py` & `pipeline.py`, and added `GET /api/v1/auth/session` + `GET /api/v1/plans/{plan_id}/briefing` in `routes.py`.
   - Verified full suite: `validate_foundation.py`, `engines/tests` (38 passed), `backend/tests` (57 passed), `ruff` (contracts/scripts/backend clean), and `frontend` (`typecheck`, `eslint`, `vitest` 21/21, `vite build`).
+
+### 2026-11-30 — Final Release Candidate Acceptance (`rc/v3.0-integrated`) (Developer A)
+- **Scope**:
+  - Merged `origin/dev/engines` (`528341f`) onto `rc/v3.0-integrated`.
+  - Updated `ShelterEngineInput` & `HumanEvacuationDivision` to require/forward `hazard_impacts` and `safety_buffer_minutes` to `EngineAdapter`.
+  - Implemented authoritative world-state advancement & automatic prior-plan invalidation (`create_world_state_snapshot`, `POST /api/v1/scenarios/{scenario_id}/world-state`), consolidated principal-bound `CHIEFCoordinator.submit_official_approval`, hardened `GET /api/v1/plans/{plan_id}/briefing`, and exposed `X-TTS-Execution-Id` in CORS.
+  - Added regression test `test_world_state_advancement_invalidates_prior_plan_for_approval_and_briefing` and updated `README.md` deployment guide.

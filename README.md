@@ -75,4 +75,46 @@ Before starting any task, follow the **Mandatory Startup Protocol** in [AGENTS.m
 python scripts/validate_foundation.py
 ```
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TASK_REGISTRY.md](docs/TASK_REGISTRY.md) for active Phase 01 starting tasks per track.
+---
+
+## Release Candidate Startup & Deployment Procedure (`rc/v3.0-integrated`)
+
+### 1. Install Dependencies
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -e ./contracts/python -e ./engines[dev] -e ./backend[dev]
+
+cd frontend
+npm install
+cd ..
+```
+
+### 2. Configure Environment (`backend/.env` & `frontend/.env`)
+- Copy `.env.example`, `backend/.env.example`, and `frontend/.env.example`.
+- Set `TTS_OFFICIAL_TOKENS_JSON` in `backend/.env` (required for official approval; fails closed if unset):
+  ```env
+  TTS_PROTOTYPE_MODE=true
+  TTS_ALLOW_LIVE_FORECAST_PUBLISH=false
+  TTS_SQLITE_DB_PATH=backend/data/tts_runtime.db
+  TTS_OFFICIAL_TOKENS_JSON={"demo-ic-token":{"official_id":"OFF-IC-104","official_name":"Capt. R. Nair","official_role":"Incident Commander","can_approve":true}}
+  # Optional live Gemini orchestration (leave unset for deterministic fallback):
+  # GEMINI_API_KEY=
+  ```
+
+### 3. Start Backend & Frontend
+```powershell
+# Terminal 1 — Integrated FastAPI + CHIEF + EngineAdapter + SQLite WAL
+.\.venv\Scripts\uvicorn.exe app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+
+# Terminal 2 — Frontend Dev Server (or `npm run build` for production bundle)
+cd frontend
+npm run dev
+```
+
+### 4. Health Check
+```powershell
+curl http://127.0.0.1:8000/api/v1/health
+```
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TASK_REGISTRY.md](docs/TASK_REGISTRY.md) for active task tracking.

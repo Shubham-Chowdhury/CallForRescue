@@ -63,12 +63,18 @@ class SqlAlchemyPersistenceStore:
         self._lock = RLock()
 
     def create_world_state_snapshot(
-        self, scenario_id: str, state_payload: dict[str, object]
+        self,
+        scenario_id: str,
+        state_payload: dict[str, object],
+        invalidate_existing: bool = True,
     ) -> int:
-        """Create a new active world-state snapshot version, deactivating prior versions."""
+        """Create a new active world-state snapshot version, deactivating prior versions
+        and invalidating prior non-finalized plans for this scenario when requested.
+        """
         digest = hashlib.sha256(
             json.dumps(state_payload, sort_keys=True, default=str).encode("utf-8")
         ).hexdigest()
+        now = datetime.now(UTC)
         with self._lock, transactional_session(self._factory) as session:
             session.execute(
                 update(WorldStateSnapshotRecord)
@@ -83,7 +89,39 @@ class SqlAlchemyPersistenceStore:
             )
             session.add(snap)
             session.flush()
+            if invalidate_existing:
+                prior_rows = session.execute(
+                    select(EvacuationPlanRecord).where(
+                        EvacuationPlanRecord.scenario_id == scenario_id
+                    )
+                ).scalars().all()
+                for row in prior_rows:
+                    plan = EvacuationPlanResponse.model_validate_json(row.plan_json)
+                    if (
+                        plan.world_state_version < snap.version
+                        and plan.invalidated_at is None
+                        and plan.lifecycle_status
+                        not in (
+                            PlanLifecycleStatus.APPROVED_FOR_PUBLICATION,
+                            PlanLifecycleStatus.REJECTED_BY_OFFICIAL,
+                        )
+                    ):
+                        invalidated = plan.model_copy(update={"invalidated_at": now})
+                        row.plan_json = invalidated.model_dump_json()
             return snap.version
+
+    def get_active_world_state_digest(self, scenario_id: str) -> str | None:
+        """Return latest active snapshot_digest for scenario_id."""
+        with transactional_session(self._factory) as session:
+            return session.execute(
+                select(WorldStateSnapshotRecord.snapshot_digest)
+                .where(
+                    WorldStateSnapshotRecord.scenario_id == scenario_id,
+                    WorldStateSnapshotRecord.is_active.is_(True),
+                )
+                .order_by(WorldStateSnapshotRecord.version.desc())
+                .limit(1)
+            ).scalar_one_or_none()
 
     def get_active_world_state_version(self, scenario_id: str) -> int | None:
         """Return latest active world_state_version for scenario_id."""
@@ -193,6 +231,13 @@ class SqlAlchemyPersistenceStore:
                 raise PersistenceConflictError(
                     "PLAN_ALREADY_FINALIZED",
                     f"Plan '{plan_id}' is in status '{plan.lifecycle_status.value}' and cannot be modified.",
+                )
+
+            # 2b. Reject invalidated plans
+            if plan.invalidated_at is not None:
+                raise PersistenceConflictError(
+                    "PLAN_INVALIDATED",
+                    f"Plan '{plan_id}' was invalidated at {plan.invalidated_at.isoformat()} due to world-state changes.",
                 )
 
             # 3. Freshness / expiry check

@@ -168,6 +168,6 @@ def test_stale_world_state_expired_digest_and_blocked_plans_rejected(tmp_path: P
     # 3. Stale world state rejected after world state advances to v2
     store.save_plan(valid, world_state_version=v1, execution_mode="chief_orchestrated")
     store.create_world_state_snapshot(valid.scenario_id, {"v": 2})
-    with pytest.raises(PersistenceConflictError, match="world_state_version"):
+    with pytest.raises(PersistenceConflictError, match="world_state_version|invalidated"):
         store.approve_plan_atomically(valid.plan_id, principal, _approval_req())
     engine.dispose()

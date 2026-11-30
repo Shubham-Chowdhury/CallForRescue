@@ -184,6 +184,10 @@ def test_scenario_3_inconsistent_route_to_shelter_rejected_by_safety_gate(
     # Tamper: mark all routes unavailable while keeping non-zero shelter allocation
     for r in raw["route_assessments"]:
         r["is_available"] = False
+    if raw["shelter_allocations"]:
+        raw["shelter_allocations"][0]["assigned_population"] = max(
+            1, raw["shelter_allocations"][0]["assigned_population"]
+        )
     tampered = EvacuationPlanResponse.model_validate(raw)
     dataset = get_default_provider_registry().resolve_dataset("coastal-cyclone-hist-01")
 
@@ -191,3 +195,58 @@ def test_scenario_3_inconsistent_route_to_shelter_rejected_by_safety_gate(
     assert report.passed is False
     safe_05 = next(r for r in report.invariant_results if r.rule_id == "SAFE-05")
     assert safe_05.passed is False
+
+
+def test_world_state_advancement_invalidates_prior_plan_for_approval_and_briefing(
+    tmp_path: Path,
+) -> None:
+    db_file = tmp_path / "integrated_ws_inv.db"
+    client = _integrated_client(db_file)
+
+    run_resp = client.post(
+        "/api/v1/scenarios/run",
+        json={
+            "scenario_id": "coastal-cyclone-hist-01",
+            "provider_type": ProviderType.HISTORICAL_REPLAY.value,
+            "requested_by": "eoc-lead-01",
+            "severity_multiplier": 0.7,
+            "blocked_road_segment_ids": [],
+            "safety_buffer_minutes": 10.0,
+        },
+    )
+    assert run_resp.status_code == 200
+    prior_plan = EvacuationPlanResponse.model_validate(run_resp.json())
+    prior_digest = run_resp.headers["X-Plan-Digest"]
+    assert prior_plan.world_state_version == 1
+
+    # Advance world state with a newly blocked road segment
+    ws_resp = client.post(
+        "/api/v1/scenarios/coastal-cyclone-hist-01/world-state",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={"newly_blocked_segments": ["SEG-COAST-BRIDGE-1"]},
+    )
+    assert ws_resp.status_code == 200
+    assert ws_resp.json()["world_state_version"] == 2
+    assert ws_resp.json()["prior_plans_invalidated"] is True
+
+    # Attempting to approve the invalidated plan MUST fail with 409 Conflict
+    apr_resp = client.post(
+        f"/api/v1/plans/{prior_plan.plan_id}/approval",
+        headers={"Authorization": "Bearer ic-live-token", "If-Match": prior_digest},
+        json={
+            "official_id": "OFF-IC-104",
+            "official_name": "Capt. R. Nair",
+            "official_role": "Incident Commander",
+            "decision": "APPROVE",
+            "rationale": "Attempting to approve stale invalidated plan.",
+            "acknowledges_simulation_prototype": True,
+        },
+    )
+    assert apr_resp.status_code == 409
+
+    # Briefing for invalidated plan MUST stay draft/unapproved
+    brief_resp = client.get(f"/api/v1/plans/{prior_plan.plan_id}/briefing")
+    assert brief_resp.status_code == 200
+    assert brief_resp.json()["approved_for_publication"] is False
+    assert brief_resp.json()["briefing_label"] == "DRAFT_UNAPPROVED_DO_NOT_PUBLISH"
+    assert brief_resp.json()["executive_briefing"].startswith("[DRAFT - UNAPPROVED]")

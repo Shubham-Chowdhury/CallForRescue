@@ -396,6 +396,8 @@ class TTSEngineOutput(StrictContractModel):
 class ShelterEngineInput(StrictContractModel):
     dataset: ScenarioDataset
     routes: list[RouteAssessment]
+    hazard_impacts: list[HazardImpactResult] = Field(..., min_length=1)
+    safety_buffer_minutes: float = Field(default=10.0, ge=0.0, le=60.0)
 
 
 class ShelterEngineOutput(StrictContractModel):
@@ -480,7 +482,14 @@ def register_engine_adapter_tools(
             input_model=ShelterEngineInput,
             output_model=ShelterEngineOutput,
             handler=lambda inp: {
-                "allocations": (res := adapter.run_shelter_engine(inp.dataset, inp.routes))[0],
+                "allocations": (
+                    res := adapter.run_shelter_engine(
+                        inp.dataset,
+                        inp.routes,
+                        hazard_impacts=inp.hazard_impacts,
+                        safety_buffer_minutes=inp.safety_buffer_minutes,
+                    )
+                )[0],
                 "receipt": res[1],
             },
             requires_calculation_receipt=True,

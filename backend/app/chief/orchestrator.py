@@ -133,61 +133,42 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         approval: OfficialApprovalRequest,
         principal: AuthenticatedPrincipal | None = None,
     ) -> OfficialApprovalResponse:
-        if principal is not None and self._store is not None:
-            return self._store.approve_plan_atomically(
+        if principal is None:
+            raise PersistenceConflictError(
+                "UNAUTHORIZED_OFFICIAL",
+                "Server-verified AuthenticatedPrincipal is required for official approval.",
+            )
+        if self._store is not None:
+            resp = self._store.approve_plan_atomically(
                 plan_id=plan_id,
                 principal=principal,
                 request=approval,
+                expected_world_state_version=approval.expected_world_state_version,
             )
-
-        plan = self.get_plan(plan_id)
-        if (
-            plan.lifecycle_status == PlanLifecycleStatus.SAFETY_CHECK_BLOCKED
-            or not plan.safety_verification.passed
-        ):
-            raise PersistenceConflictError(
-                "SAFETY_GATE_BLOCKED",
-                f"Plan '{plan_id}' failed safety verification and cannot be approved.",
-            )
-        if plan.lifecycle_status != PlanLifecycleStatus.PENDING_OFFICIAL_APPROVAL:
-            raise PersistenceConflictError(
-                "PLAN_ALREADY_FINALIZED",
-                f"Plan '{plan_id}' is already in '{plan.lifecycle_status.value}'.",
-            )
-
-        now = datetime.now(UTC)
-        new_status = (
-            PlanLifecycleStatus.APPROVED_FOR_PUBLICATION
-            if approval.decision.value == "APPROVE"
-            else PlanLifecycleStatus.REJECTED_BY_OFFICIAL
+            persisted = self._store.get_plan(plan_id)
+            if persisted is not None:
+                self._plans_cache[plan_id] = persisted
+            return resp
+        raise PersistenceConflictError(
+            "PERSISTENCE_REQUIRED",
+            "Official approval requires configured SQLAlchemy persistence store.",
         )
-        from tts_contracts import OfficialApprovalRecord
 
-        from app.persistence import compute_plan_digest
-
-        record = OfficialApprovalRecord(
-            approval_id=f"APR-{uuid.uuid4().hex[:10]}",
-            plan_id=plan_id,
-            official_id=approval.official_id,
-            official_name=approval.official_name,
-            official_role=approval.official_role,
-            decision=approval.decision,
-            rationale=approval.rationale,
-            acknowledges_simulation_prototype=True,
-            decided_at=now,
-            plan_digest=compute_plan_digest(plan),
+    def advance_world_state(
+        self, scenario_id: str, state_payload: dict[str, object]
+    ) -> int:
+        """Advance world-state version and invalidate prior unapproved plans for scenario_id."""
+        if self._store is None:
+            return 1
+        new_version = self._store.create_world_state_snapshot(
+            scenario_id, state_payload, invalidate_existing=True
         )
-        updated = plan.model_copy(
-            update={"lifecycle_status": new_status, "official_approval": record}
-        )
-        self._plans_cache[plan_id] = updated
-        return OfficialApprovalResponse(
-            plan_id=plan_id,
-            lifecycle_status=new_status,
-            is_simulated=updated.is_simulated,
-            simulation_notice=updated.simulation_notice,
-            approval_record=record,
-        )
+        for pid, cached in list(self._plans_cache.items()):
+            if cached.scenario_id == scenario_id:
+                reloaded = self._store.get_plan(pid)
+                if reloaded is not None:
+                    self._plans_cache[pid] = reloaded
+        return new_version
 
     def execute_scenario(self, request: ScenarioRunRequest) -> EvacuationPlanResponse:
         return self.run_scenario(request)
@@ -345,12 +326,21 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
             )
             ws_version = 1
             if self._store is not None:
+                import hashlib
+                import json
+
+                state_payload: dict[str, object] = {
+                    "blocked_segments": sorted(request.blocked_road_segment_ids),
+                    "severity_multiplier": request.severity_multiplier,
+                    "safety_buffer_minutes": request.safety_buffer_minutes,
+                }
+                desired_digest = hashlib.sha256(
+                    json.dumps(state_payload, sort_keys=True).encode("utf-8")
+                ).hexdigest()
                 existing_v = self._store.get_active_world_state_version(request.scenario_id)
-                if existing_v is None:
-                    ws_version = self._store.create_world_state_snapshot(
-                        request.scenario_id,
-                        {"blocked_segments": request.blocked_road_segment_ids},
-                    )
+                existing_digest = self._store.get_active_world_state_digest(request.scenario_id)
+                if existing_v is None or existing_digest != desired_digest:
+                    ws_version = self.advance_world_state(request.scenario_id, state_payload)
                 else:
                     ws_version = existing_v
 

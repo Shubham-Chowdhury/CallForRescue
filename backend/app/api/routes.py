@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import StreamingResponse
 from tts_contracts import (
     CANONICAL_SIMULATION_NOTICE,
@@ -75,7 +75,6 @@ async def list_scenarios(
 @router.post("/scenarios/run", response_model=EvacuationPlanResponse, tags=["scenarios"])
 async def run_scenario(
     request: Request,
-    response: Response,
     payload: ScenarioRunRequest,
     orchestration: Annotated[
         ScenarioOrchestrationService, Depends(get_orchestration_service)
@@ -84,10 +83,11 @@ async def run_scenario(
     """Execute CHIEF analysis, deterministic engines, and AGT-07 safety verification."""
     plan = orchestration.run_scenario(payload)
     request.state.is_simulated = plan.is_simulated
-    request.state.execution_mode = orchestration.execution_mode
+    request.state.execution_mode = (
+        plan.execution_mode if plan.execution_id is not None else orchestration.execution_mode
+    )
+    request.state.execution_id = plan.execution_id or orchestration.last_execution_id
     request.state.plan_digest = compute_plan_digest(plan)
-    if orchestration.last_execution_id:
-        response.headers["X-TTS-Execution-Id"] = orchestration.last_execution_id
     return plan
 
 
@@ -187,19 +187,70 @@ async def get_approved_briefing(
         ScenarioOrchestrationService, Depends(get_orchestration_service)
     ],
 ) -> dict[str, object]:
-    """Return verified briefing artifact; publication flag is True only after human approval."""
+    """Return verified briefing artifact; publication requires safety, freshness,
+    non-invalidation, matching world-state, and authenticated human approval.
+    """
     plan = orchestration.get_plan(plan_id)
     request.state.is_simulated = plan.is_simulated
-    request.state.execution_mode = orchestration.execution_mode
-    approved = plan.lifecycle_status.value == "APPROVED_FOR_PUBLICATION"
+    request.state.execution_mode = plan.execution_mode or orchestration.execution_mode
+    now = datetime.now(UTC)
+    not_expired = plan.expires_at is None or (
+        (plan.expires_at if plan.expires_at.tzinfo else plan.expires_at.replace(tzinfo=UTC))
+        > now
+    )
+    store = getattr(getattr(orchestration, "_repository", None), "store", None)
+    active_ws = store.get_active_world_state_version(plan.scenario_id) if store else None
+    ws_fresh = active_ws is None or active_ws == plan.world_state_version
+
+    approved = (
+        plan.lifecycle_status.value == "APPROVED_FOR_PUBLICATION"
+        and plan.official_approval is not None
+        and plan.safety_verification.passed is True
+        and plan.invalidated_at is None
+        and not_expired
+        and ws_fresh
+    )
+    briefing_text = plan.executive_briefing
+    if not approved and not briefing_text.startswith("[DRAFT - UNAPPROVED]"):
+        briefing_text = f"[DRAFT - UNAPPROVED] {briefing_text}"
+
     return {
         "plan_id": plan.plan_id,
+        "plan_revision": plan.plan_revision,
+        "world_state_version": plan.world_state_version,
         "lifecycle_status": plan.lifecycle_status.value,
         "approved_for_publication": approved,
+        "briefing_label": (
+            "APPROVED_FOR_PUBLICATION" if approved else "DRAFT_UNAPPROVED_DO_NOT_PUBLISH"
+        ),
         "is_simulated": plan.is_simulated,
         "simulation_notice": plan.simulation_notice,
-        "executive_briefing": plan.executive_briefing,
+        "executive_briefing": briefing_text,
         "evacuation_waves": [w.model_dump(mode="json") for w in plan.evacuation_waves],
+    }
+
+
+@router.post("/scenarios/{scenario_id}/world-state", tags=["scenarios"])
+async def advance_scenario_world_state(
+    scenario_id: str,
+    payload: dict[str, object],
+    request: Request,
+    principal: Annotated[OfficialPrincipal, Depends(require_authorized_official)],
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Advance world-state version on material condition changes and invalidate prior plans."""
+    new_version = orchestration.advance_world_state(
+        scenario_id,
+        {**payload, "updated_by": principal.official_id},
+    )
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return {
+        "scenario_id": scenario_id,
+        "world_state_version": new_version,
+        "prior_plans_invalidated": True,
     }
 
 

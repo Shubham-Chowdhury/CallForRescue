@@ -139,7 +139,11 @@ class _EngineDouble(EngineAdapterPort):
         )
 
     def run_shelter_engine(
-        self, dataset: ScenarioDataset, routes: list[RouteAssessment]
+        self,
+        dataset: ScenarioDataset,
+        routes: list[RouteAssessment],
+        hazard_impacts: list[HazardImpactResult] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[ShelterAllocation], EngineCalculationReceipt]:
         run_id = "eng-04-e2e-001"
         s = dataset.shelters[0]

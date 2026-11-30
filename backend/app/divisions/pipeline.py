@@ -166,7 +166,12 @@ class HumanEvacuationDivision:
         shelter_res = self._tools.invoke(
             AgentRoleId.SHELTER_ALLOCATOR,
             "engine.shelter.allocate",
-            {"dataset": dataset, "routes": routes},
+            {
+                "dataset": dataset,
+                "routes": routes,
+                "hazard_impacts": hazard_impacts,
+                "safety_buffer_minutes": safety_buffer_minutes,
+            },
         )
         allocations: list[ShelterAllocation] = shelter_res.output.allocations
         shelter_receipt: EngineCalculationReceipt = shelter_res.receipt  # type: ignore[assignment]
