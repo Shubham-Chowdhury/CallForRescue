@@ -13,6 +13,19 @@
 - **Verification**: Validated via `scripts/validate_foundation.py` and `pytest` interface smoke checks.
 
 ### 2026-11-30 — Startup & ADR-007 Alignment (Developer A)
-- **Branch**: `dev/intelligence` (created from merged `origin/main` `d0ca795`).
+- **Branch**: `dev/intelligence` (created from merged `origin/main` `d0ca795`, committed `af49ca2`).
 - **Scope**: Recorded `ADR-007` in `docs/DECISION_LOG.md`, updated `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/API_CONTRACTS.md`, `docs/TASK_REGISTRY.md`, `docs/INTEGRATION_STATUS.md`, `backend/pyproject.toml` (`sqlalchemy`, `google-genai`), and `backend/app/{agents,divisions}/interfaces.py`.
 - **Verification**: Re-ran `validate_foundation.py`, `pytest`, `ruff`, and `mypy` after edits.
+
+### 2026-11-30 — Phase 01: INT-101 and INT-102 (Developer A, `617f20f`)
+- **Task IDs**: `INT-101`, `INT-102`
+- **Scope**:
+  - `INT-101`: Implemented `BasePredictionProvider`, `HistoricalReplayProvider`, `SyntheticScenarioProvider`, and `PredictionProviderRegistry` in `backend/app/providers/`.
+  - `INT-102`: Implemented `SafetyVerifier` enforcing `SAFE-01` through `SAFE-06` non-overridably in `backend/app/safety/`.
+  - Added unit and adversarial test suites in `backend/tests/intelligence/test_prediction_providers.py` and `backend/tests/intelligence/test_safety_verifier.py`.
+- **Observed Test Results**:
+  - `python scripts/validate_foundation.py`: PASSED (33 files, 9 JSON schemas, 8 API fixtures verified).
+  - `pytest backend/tests/ -v`: 17 passed in 0.36s.
+
+### 2026-11-30 — Branch Reconciliation (`af49ca2` + `617f20f`) (Developer A)
+- **Scope**: Merged `origin/dev/intelligence` (`617f20f`) into local `dev/intelligence` (`af49ca2`) with backup branch `backup/dev-intelligence-adr007`; reconciled `ADR-007` to preserve Developer C's `PRD-101`..`PRD-103` work (`origin/dev/product`) and introduce `INT-104`..`INT-106` without redefining completed task IDs.

@@ -1,20 +1,19 @@
 # PROGRESS — Intelligence Track (`dev/intelligence`)
 
-**Track Owner**: Intelligence Developer (GitHub handle pending assignment; see `.github/CODEOWNERS`)  
+**Track Owner**: Developer A (`dev/intelligence`)  
 **Assigned Branch**: `dev/intelligence`  
 **Authorized Directories**:
-- `backend/**` (except `backend/app/engine_adapters/**`)
-- `docs/progress/PROGRESS_INTELLIGENCE.md`
-- `docs/handoffs/HANDOFF_INTELLIGENCE.md`
-- `docs/ai_logs/AI_LOG_INTELLIGENCE.md`
+- `backend/app/chief/**`, `backend/app/divisions/**`, `backend/app/agents/**`, `backend/app/providers/**`, `backend/app/safety/**`, `backend/tests/intelligence/**`
+- *(Pending cross-track ADR-007 PR sign-off with Developer B & C)*: Coordinated backend persistence, security, and SSE extensions alongside Developer C's preserved `PRD-101`..`PRD-103` modules.
+- `docs/progress/PROGRESS_INTELLIGENCE.md`, `docs/handoffs/HANDOFF_INTELLIGENCE.md`, `docs/ai_logs/AI_LOG_INTELLIGENCE.md`
 
 ---
 
 ## Current Status Summary
 
 - **Phase 00**: Merged into `origin/main` (`d0ca795`).
-- **ADR-007 Alignment**: `dev/intelligence` branched from `origin/main`; updated ownership (`backend/**` except `engine_adapters/`), 5 divisions, 8 agent roles, `sqlalchemy` + `google-genai` dependencies, and SSE contract.
-- **Active Phase**: Ready to begin **Phase 01** (`INT-101`..`INT-105`).
+- **ADR-007 Reconciled**: Preserves `PRD-101`..`PRD-103` (`origin/dev/product`), preserves `INT-101` & `INT-102` (`617f20f`), and introduces `INT-104`..`INT-106` for persistence, security, Coordinator, Gemini, and SSE without redefining existing task IDs.
+- **Active Phase**: Auditing `INT-101` & `INT-102`, then implementing `INT-103` (Deterministic Tool-Binding Framework).
 
 ---
 
@@ -22,19 +21,24 @@
 
 | Task ID | Title | Status | Last Test Run | Notes |
 |---|---|---|---|---|
-| `INT-101` | Implement SQLite/SQLAlchemy persistence, world-state snapshots & core registries | `TODO` | — | Phase 01 |
-| `INT-102` | Implement Independent Safety Verification Gate (`backend/app/safety/`) & `AGT-07` (`safety_critic`) | `TODO` | — | Non-overridable `SAFE-01`..`SAFE-06` |
-| `INT-103` | Implement deterministic Coordinator (`AGT-02`) execution engine, state machine & audit log | `TODO` | — | Independent mandatory safety tasks |
-| `INT-104` | Implement pluggable `PredictionProvider` registry & Gemini LLM provider adapter | `TODO` | — | Interchangeable LLM interface |
-| `INT-105` | Implement FastAPI routes & SSE `/api/v1/executions/{id}/events` | `TODO` | — | Aligned with `API_CONTRACTS.md` |
+| `INT-101` | Implement `PredictionProvider` registry (`HistoricalReplayProvider`, `SyntheticScenarioProvider`) | `DONE` | 2026-11-30 | Implemented in `617f20f`; audited & verified |
+| `INT-102` | Implement Independent Safety Verification Gate (`backend/app/safety/`) & `AGT-07` (`safety_critic`) | `DONE` | 2026-11-30 | Implemented in `617f20f`; enforces `SAFE-01`..`SAFE-06` non-overridably |
+| `INT-103` | Implement deterministic tool-binding framework for `AGT-01`..`AGT-06`, `AGT-08` | `IN_PROGRESS` | — | Typed registry, permissions, receipts, timeouts, anti-fabrication |
+| `INT-104` | Implement deterministic Coordinator (`AGT-02`) execution engine, state machine & SSE event emitter | `TODO` | — | Parallel execution, retries, audit log, independent safety gate |
+| `INT-105` | Implement interchangeable Gemini LLM provider adapter & structured output validation | `TODO` | — | Optional/pluggable; never invents safety-critical numbers |
+| `INT-106` | Implement SQLite/SQLAlchemy persistence, world-state snapshots, registries & RBAC auth (fixing Product review findings) | `TODO` | — | Coordinated with Developer C (`PRD-101`/`PRD-102` preserved) |
 | `INT-201` | Implement 5 Divisions (`DIV-01`..`DIV-05`) & specialized agents (`AGT-03`..`AGT-06`, `AGT-08`) | `TODO` | — | Consumes `EngineAdapterPort` (`ENG-105`) |
-| `INT-202` | Implement `CHIEF` (`AGT-01`) hierarchical supervisor & bounded re-planning | `TODO` | — | Connects divisions to `SafetyVerifierPort` |
+| `INT-202` | Implement `CHIEF` (`AGT-01`) hierarchical supervisor & `ScenarioOrchestrationPort` | `TODO` | — | Connects divisions to `SafetyVerifierPort` |
 | `INT-401` | Adversarial safety & anti-hallucination verification suite | `TODO` | — | Phase 04 hardening |
 
 ---
 
 ## Session Updates
 
-### 2026-11-30 — Phase 00 Initialization (Architect)
-- Established interface protocols in `backend/app/{chief,divisions,agents,providers,safety}/interfaces.py`.
-- Next recommended task for Intelligence developer after cloning & creating `dev/intelligence`: **`INT-102`** (Independent Safety Gate) or **`INT-101`** (Pluggable Prediction Providers).
+### 2026-11-30 — Branch Reconciliation & ADR-007 Alignment (Developer A)
+- Merged `origin/dev/intelligence` (`617f20f`) with local `ADR-007` (`af49ca2`) without force-pushing or overwriting `INT-101`/`INT-102`.
+- Reconciled `ADR-007` with `origin/dev/product` (`5e4aa4d`, `PRD-101`..`PRD-103`) so existing Product API/orchestration code is preserved and new persistence/security work uses `INT-104`..`INT-106`.
+
+### 2026-11-30 — Phase 01: INT-101 and INT-102 Implementation (Developer A)
+- Implemented `HistoricalReplayProvider`, `SyntheticScenarioProvider`, and `PredictionProviderRegistry` in `backend/app/providers/` (`INT-101`).
+- Implemented `SafetyVerifier` evaluating `SAFE-01` through `SAFE-06` fail-closed in `backend/app/safety/` (`INT-102`).

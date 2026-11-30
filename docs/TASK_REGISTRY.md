@@ -55,11 +55,14 @@ Status Legend: `TODO` | `IN_PROGRESS` | `IN_REVIEW` | `BLOCKED` | `DONE`
 
 ## Track 3: Product (`dev/product` — Developer C)
 
-**Authorized Directories**: `frontend/**`, `docs/*/PROGRESS_PRODUCT.md` (plus Product handoff & AI log). Backend FastAPI & SSE endpoints are delivered by Developer A (`INT-105`) per ADR-007.
+**Authorized Directories**: `frontend/**`, `docs/design/**`, `docs/*/PROGRESS_PRODUCT.md` (plus Product handoff & AI log). Existing `PRD-101` & `PRD-102` backend routes/services (`backend/app/{main.py,core,api,services}/`) implemented by Developer C are preserved; additional persistence/auth/SSE integration (`INT-106`) is coordinated across tracks per `ADR-007`.
 
 | Task ID | Title | Phase | Dependencies | Acceptance Criteria | Status |
 |---|---|---|---|---|---|
-| `PRD-103` | Build Frontend shell (`frontend/`), simulation disclaimer banner, scenario launcher & fixture preview | Phase 01 | Phase 00 + ADR-007 | TypeScript compiles clean; renders `is_simulated` notice permanently | `TODO` |
-| `PRD-301` | Build Frontend Evacuation Dashboard (zones, `T_safety` vs `T_impact`, routes, shelters, `calculation_ref` trace) | Phase 03 | `PRD-103`, `INT-105` | Interactive views match `API_CONTRACTS.md`; Vitest passes | `TODO` |
+| `PRD-101` | Implement FastAPI core (`core/config.py`, error handlers, health & scenario catalog routes) | Phase 01 | Phase 00 merged | Passes contract tests against `fixtures/api/` schemas | `DONE` (on `dev/product`) |
+| `PRD-102` | Implement `ScenarioOrchestrationService` & official approval state machine endpoints | Phase 01 | `PRD-101` | Enforces `409 Conflict` when approving `SAFETY_CHECK_BLOCKED` plans; supports port injection | `DONE` (on `dev/product`) |
+| `PRD-103` | Build Frontend shell (`frontend/`), simulation disclaimer banner, scenario launcher & fixture preview | Phase 01 | Phase 00 merged | TypeScript compiles clean; renders `is_simulated` notice permanently | `DONE` (on `dev/product`) |
+| `PRD-201` | Wire FastAPI `ScenarioOrchestrationService` to integrated `CHIEFCoordinator` + `SafetyVerifier` | Phase 02 | `PRD-102`, `INT-202` | Live `/api/v1/scenarios/run` executes end-to-end backend stack | `TODO` |
+| `PRD-301` | Build Frontend Evacuation Dashboard (zones, `T_safety` vs `T_impact`, routes, shelters, `calculation_ref` trace) | Phase 03 | `PRD-103`, `PRD-201` | Interactive views match `API_CONTRACTS.md`; Vitest passes | `TODO` |
 | `PRD-302` | Build Frontend Division Inspector, Live SSE Execution Feed, Safety Gate Panel & Official Approval Flow | Phase 03 | `PRD-301` | Official approval form posts decision + rationale and updates lifecycle badge | `TODO` |
 | `PRD-401` | Full-stack UI integration & safety-block regression tests | Phase 04 | `PRD-302` | Blocked plan UI disables approval button and renders invariant failure details | `TODO` |
