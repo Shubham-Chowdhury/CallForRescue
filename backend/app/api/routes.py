@@ -470,3 +470,53 @@ async def stream_operational_events(
             "X-TTS-Stream-Kind": "persisted_replay",
         },
     )
+
+
+class CustomScenarioIngestRequest(BaseModel):
+    """Canonical structured custom synthetic scenario ingestion payload."""
+
+    dataset: object
+    hazard_snapshot: object
+
+
+@router.post("/scenarios/ingest", tags=["scenarios"])
+async def ingest_custom_scenario(
+    payload: dict[str, object],
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Validate, persist, and dynamically register an unseen synthetic scenario."""
+    from pydantic import ValidationError
+    from tts_contracts import HazardFeedSnapshot, ScenarioDataset
+
+    from app.providers import get_default_provider_registry
+
+    try:
+        dataset = ScenarioDataset.model_validate(payload.get("dataset"))
+        snapshot = HazardFeedSnapshot.model_validate(payload.get("hazard_snapshot"))
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()) from exc
+
+    registry = get_default_provider_registry()
+    provider = registry.get_by_type(ProviderType.SYNTHETIC_SIMULATION)
+    register_fn = getattr(provider, "register_custom_scenario", None)
+    if register_fn is None:
+        raise HTTPException(status_code=503, detail="SyntheticScenarioProvider unavailable.")
+    try:
+        meta = register_fn(dataset, snapshot)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    store = getattr(getattr(orchestration, "_repository", None), "store", None)
+    if store is not None and hasattr(store, "save_custom_scenario"):
+        store.save_custom_scenario(dataset, snapshot)
+
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return {
+        "scenario": meta.model_dump(mode="json"),
+        "registered": True,
+        "is_simulated": True,
+    }

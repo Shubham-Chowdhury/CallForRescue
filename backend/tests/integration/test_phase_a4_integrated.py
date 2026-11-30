@@ -691,3 +691,160 @@ def test_hackathon_demo_v3_scheduled_and_immediate_closures_e2e(tmp_path: Path) 
     assert estuary["transit_minutes"] is None
     assert estuary["time_to_safety_minutes"] is None
     assert estuary["safety_margin_minutes"] is None
+
+
+def test_custom_unseen_scenario_ingestion_and_execution(tmp_path: Path) -> None:
+    """Scenario-Independent Architecture: ingest unseen scenario, reject incomplete, run CHIEF, approve."""
+    client = _integrated_client(tmp_path / "unseen_scenario.db")
+    dataset = {
+        "metadata": {
+            "scenario_id": "alpine-landslide-unseen-99",
+            "title": "Unseen Alpine Landslide Drill 99",
+            "hazard_type": "landslide",
+            "region_name": "Alpine Valley Sector 99 (Synthetic)",
+            "provider_type": "synthetic_simulation",
+            "data_provenance": "simulated",
+            "is_simulated": True,
+            "provenance_label": "Synthetic Unseen Scenario",
+            "summary": "Unseen synthetic scenario for scenario-independent verification.",
+        },
+        "zones": [
+            {
+                "zone_id": "Z-ALP-01",
+                "name": "Upper Ridge",
+                "centroid": {"lat": 27.1, "lon": 92.1},
+                "total_population": 1200,
+                "vulnerable_population": 200,
+                "baseline_mobilization_minutes": 15.0,
+                "baseline_clearance_minutes": 20.0,
+            },
+            {
+                "zone_id": "Z-ALP-02",
+                "name": "Lower Valley",
+                "centroid": {"lat": 27.2, "lon": 92.2},
+                "total_population": 800,
+                "vulnerable_population": 100,
+                "baseline_mobilization_minutes": 10.0,
+                "baseline_clearance_minutes": 15.0,
+            },
+        ],
+        "shelters": [
+            {
+                "shelter_id": "SHLT-ALP-01",
+                "name": "Alpine Safe Hub",
+                "node_id": "N-S1",
+                "location": {"lat": 27.3, "lon": 92.3},
+                "total_capacity": 3000,
+                "occupied_capacity": 0,
+                "available_capacity": 3000,
+                "has_medical_support": True,
+                "has_backup_power": True,
+            }
+        ],
+        "road_segments": [
+            {
+                "segment_id": "SEG-ALP-1",
+                "from_node": "Z-ALP-01",
+                "to_node": "N-S1",
+                "distance_km": 12.0,
+                "base_travel_minutes": 20.0,
+                "capacity_vehicles_per_hour": 600,
+                "status": "OPEN",
+            },
+            {
+                "segment_id": "SEG-ALP-2",
+                "from_node": "Z-ALP-02",
+                "to_node": "N-S1",
+                "distance_km": 8.0,
+                "base_travel_minutes": 15.0,
+                "capacity_vehicles_per_hour": 600,
+                "status": "OPEN",
+            },
+        ],
+    }
+    incomplete_snapshot = {
+        "snapshot_id": "SNAP-ALP-99",
+        "scenario_id": "alpine-landslide-unseen-99",
+        "provider_id": "synthetic-simulation-provider",
+        "provider_type": "synthetic_simulation",
+        "data_provenance": "simulated",
+        "is_simulated": True,
+        "provenance_label": "Synthetic Unseen Snapshot",
+        "generated_at": "2026-12-01T00:00:00Z",
+        "zone_signals": [
+            {
+                "zone_id": "Z-ALP-01",
+                "projected_arrival_minutes": 120.0,
+                "raw_intensity_score": 0.7,
+                "peak_metric_label": "Slope Displacement",
+            }
+        ],
+        "blocked_segment_ids": [],
+    }
+
+    # 1. Incomplete hazard signal must be rejected (422)
+    bad_resp = client.post(
+        "/api/v1/scenarios/ingest",
+        json={"dataset": dataset, "hazard_snapshot": incomplete_snapshot},
+    )
+    assert bad_resp.status_code == 422
+
+    # 2. Complete snapshot succeeds & registers dynamically
+    complete_snapshot = {
+        **incomplete_snapshot,
+        "zone_signals": [
+            *incomplete_snapshot["zone_signals"],
+            {
+                "zone_id": "Z-ALP-02",
+                "projected_arrival_minutes": 140.0,
+                "raw_intensity_score": 0.5,
+                "peak_metric_label": "Slope Displacement",
+            },
+        ],
+    }
+    ok_resp = client.post(
+        "/api/v1/scenarios/ingest",
+        json={"dataset": dataset, "hazard_snapshot": complete_snapshot},
+    )
+    assert ok_resp.status_code == 200, ok_resp.text
+    assert ok_resp.json()["registered"] is True
+
+    catalog_ids = [s["scenario_id"] for s in client.get("/api/v1/scenarios").json()["scenarios"]]
+    assert "alpine-landslide-unseen-99" in catalog_ids
+
+    # 3. Execute unseen scenario through CHIEF + 4 engines + SafetyVerifier + approval
+    run_resp = client.post(
+        "/api/v1/scenarios/run",
+        json={
+            "scenario_id": "alpine-landslide-unseen-99",
+            "provider_type": "synthetic_simulation",
+            "requested_by": "eoc-lead",
+            "severity_multiplier": 1.0,
+            "safety_buffer_minutes": 10.0,
+        },
+    )
+    assert run_resp.status_code == 200
+    plan = run_resp.json()
+    assert plan["scenario_id"] == "alpine-landslide-unseen-99"
+    assert plan["safety_verification"]["passed"] is True
+    assert sum(a["assigned_population"] for a in plan["shelter_allocations"]) == 2000
+
+    apr = client.post(
+        f"/api/v1/plans/{plan['plan_id']}/approval",
+        headers={
+            "Authorization": "Bearer ic-live-token",
+            "If-Match": run_resp.headers["X-Plan-Digest"],
+        },
+        json={
+            "official_id": "OFF-IC-104",
+            "official_name": "Capt. R. Nair",
+            "official_role": "Incident Commander",
+            "decision": "APPROVE",
+            "rationale": "Approve unseen alpine scenario.",
+            "acknowledges_simulation_prototype": True,
+            "expected_world_state_version": plan["world_state_version"],
+            "expected_plan_revision": 1,
+        },
+    )
+    assert apr.status_code == 200
+    assert client.get(f"/api/v1/plans/{plan['plan_id']}/briefing").json()["approved_for_publication"] is True

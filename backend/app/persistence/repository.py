@@ -15,10 +15,13 @@ from tts_contracts import (
     CANONICAL_SIMULATION_NOTICE,
     ApprovalDecision,
     EvacuationPlanResponse,
+    HazardFeedSnapshot,
     OfficialApprovalRecord,
     OfficialApprovalRequest,
     OfficialApprovalResponse,
     PlanLifecycleStatus,
+    ScenarioDataset,
+    ScenarioMetadata,
 )
 
 if TYPE_CHECKING:
@@ -32,6 +35,7 @@ from .models import (
     EvacuationPlanRecord,
     FieldReportRecord,
     OperationalEventRecord,
+    ScenarioRecord,
     WorldStateSnapshotRecord,
 )
 from .security import AuthenticatedPrincipal
@@ -649,3 +653,65 @@ class SqlAlchemyPersistenceStore:
             "created_at": rec.created_at.isoformat(),
             "verified_at": rec.verified_at.isoformat() if rec.verified_at else None,
         }
+
+
+    def save_custom_scenario(
+        self,
+        dataset: ScenarioDataset,
+        snapshot: HazardFeedSnapshot,
+    ) -> ScenarioMetadata:
+        """Persist a validated custom synthetic scenario and its hazard snapshot."""
+        meta = dataset.metadata
+        payload = json.dumps(
+            {
+                "dataset": dataset.model_dump(mode="json"),
+                "snapshot": snapshot.model_dump(mode="json"),
+            },
+            sort_keys=True,
+        )
+        with self._lock, transactional_session(self._factory) as session:
+            existing = session.execute(
+                select(ScenarioRecord).where(ScenarioRecord.scenario_id == meta.scenario_id)
+            ).scalar_one_or_none()
+            if existing is not None:
+                existing.title = meta.title
+                existing.provider_type = meta.provider_type.value
+                existing.data_provenance = meta.data_provenance.value
+                existing.payload_json = payload
+            else:
+                session.add(
+                    ScenarioRecord(
+                        scenario_id=meta.scenario_id,
+                        title=meta.title,
+                        provider_type=meta.provider_type.value,
+                        data_provenance=meta.data_provenance.value,
+                        payload_json=payload,
+                    )
+                )
+        return meta
+
+    def get_custom_scenario(
+        self, scenario_id: str
+    ) -> tuple[ScenarioDataset, HazardFeedSnapshot] | None:
+        """Load a persisted custom scenario dataset and hazard snapshot, if present."""
+        with transactional_session(self._factory) as session:
+            row = session.execute(
+                select(ScenarioRecord).where(ScenarioRecord.scenario_id == scenario_id)
+            ).scalar_one_or_none()
+            if row is None:
+                return None
+            raw = json.loads(row.payload_json)
+            return (
+                ScenarioDataset.model_validate(raw["dataset"]),
+                HazardFeedSnapshot.model_validate(raw["snapshot"]),
+            )
+
+    def list_custom_scenarios(self) -> list[ScenarioMetadata]:
+        """List all persisted custom synthetic scenarios."""
+        with transactional_session(self._factory) as session:
+            rows = session.execute(select(ScenarioRecord)).scalars().all()
+            results: list[ScenarioMetadata] = []
+            for row in rows:
+                raw = json.loads(row.payload_json)
+                results.append(ScenarioDataset.model_validate(raw["dataset"]).metadata)
+            return results

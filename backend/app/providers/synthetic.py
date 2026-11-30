@@ -27,6 +27,40 @@ DEMO_CYCLONE_V3_SCENARIO_ID = "coastal-cyclone-demo-v3"
 class SyntheticScenarioProvider(BasePredictionProvider):
     """Prediction provider simulating synthetic flash-flood / high-stress hydro scenarios."""
 
+    def __init__(self) -> None:
+        super().__init__()
+        self._custom_scenarios: dict[str, tuple[ScenarioDataset, HazardFeedSnapshot]] = {}
+
+    def register_custom_scenario(
+        self,
+        dataset: ScenarioDataset,
+        snapshot: HazardFeedSnapshot,
+    ) -> ScenarioMetadata:
+        """Validate and register a custom synthetic scenario without hardcoding."""
+        meta = dataset.metadata
+        if not meta.is_simulated or meta.data_provenance != DataProvenance.SIMULATED:
+            raise ValueError("Custom scenarios must declare is_simulated=True and data_provenance='simulated'.")
+        if snapshot.scenario_id != meta.scenario_id:
+            raise ValueError(
+                f"Snapshot scenario_id '{snapshot.scenario_id}' does not match dataset '{meta.scenario_id}'."
+            )
+        road_nodes = {seg.from_node for seg in dataset.road_segments} | {
+            seg.to_node for seg in dataset.road_segments
+        }
+        for s in dataset.shelters:
+            if s.node_id not in road_nodes:
+                raise ValueError(
+                    f"Shelter '{s.shelter_id}' node_id '{s.node_id}' is disconnected from road_segments."
+                )
+        signal_zones = {sig.zone_id for sig in snapshot.zone_signals}
+        missing_signals = [z.zone_id for z in dataset.zones if z.zone_id not in signal_zones]
+        if missing_signals:
+            raise ValueError(
+                f"Incomplete hazard information: missing explicit ZoneHazardSignal for {missing_signals}."
+            )
+        self._custom_scenarios[meta.scenario_id] = (dataset, snapshot)
+        return meta
+
     @property
     def provider_id(self) -> str:
         return "synthetic-simulation-provider"
@@ -67,9 +101,12 @@ class SyntheticScenarioProvider(BasePredictionProvider):
                 provenance_label=self.provenance_label,
                 summary="Synthetic demonstration scenario with scheduled T+180m corridor closure and estuary bridge failure.",
             ),
+            *[ds.metadata for ds, _ in self._custom_scenarios.values()],
         ]
 
     def load_dataset(self, scenario_id: str) -> ScenarioDataset:
+        if scenario_id in self._custom_scenarios:
+            return self._custom_scenarios[scenario_id][0]
         from_disk = self._try_load_from_disk(scenario_id, "scenarios")
         if from_disk:
             return from_disk
@@ -151,6 +188,30 @@ class SyntheticScenarioProvider(BasePredictionProvider):
         severity_multiplier: float = 1.0,
         blocked_road_segment_ids: list[str] | None = None,
     ) -> HazardFeedSnapshot:
+        if scenario_id in self._custom_scenarios:
+            _, base_snap = self._custom_scenarios[scenario_id]
+            merged_blocked = sorted(
+                set(base_snap.blocked_segment_ids) | set(blocked_road_segment_ids or [])
+            )
+            scaled_signals = [
+                ZoneHazardSignal(
+                    zone_id=sig.zone_id,
+                    projected_arrival_minutes=round(
+                        max(5.0, sig.projected_arrival_minutes / severity_multiplier), 1
+                    ),
+                    raw_intensity_score=min(
+                        1.0, round(sig.raw_intensity_score * severity_multiplier, 2)
+                    ),
+                    peak_metric_label=sig.peak_metric_label,
+                )
+                for sig in base_snap.zone_signals
+            ]
+            return base_snap.model_copy(
+                update={
+                    "blocked_segment_ids": merged_blocked,
+                    "zone_signals": scaled_signals,
+                }
+            )
         dataset = self.load_dataset(scenario_id)
         default_blocked = (
             []
