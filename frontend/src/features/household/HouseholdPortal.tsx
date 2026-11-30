@@ -22,7 +22,10 @@ import {
 import type { OfflineShellReadiness } from "../../offline/serviceWorkerRegistration";
 import type { DistrictMapDataset } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
-import { evaluateZoneTimingSemantics } from "../../utils/timingSemantics";
+import {
+  evaluateZoneTimingSemantics,
+  formatNullableMinutes,
+} from "../../utils/timingSemantics";
 
 export interface HouseholdPortalProps {
   activePlan: EvacuationPlanResponse | null;
@@ -132,6 +135,7 @@ export function HouseholdPortal({
     activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
     activePlan.safety_verification.passed &&
     activePlan.official_approval?.decision === "APPROVE" &&
+    !activePlan.invalidated_at &&
     Boolean(liveWorldStateVersion) &&
     Boolean(livePlanExpiresAt) &&
     !isRecordExpired(livePlanExpiresAt, now) &&
@@ -180,15 +184,21 @@ export function HouseholdPortal({
     const target = selectedHousehold?.household_id ?? effectiveZoneId;
     if (!target || !assistanceNote.trim()) return;
     const submissionId = `HH-ASSIST-${target}-${Date.now()}`;
+    const scenarioId =
+      activePlan?.scenario_id ?? cachedPlan?.payload.scenario_id;
     onSubmitAssistanceRequest({
       client_submission_id: submissionId,
+      scenario_id: scenarioId,
       category: "HOUSEHOLD_ASSISTANCE",
       target_id: target,
       summary: assistanceNote.trim(),
       severity: "WARNING",
+      submitted_by: selectedHousehold?.household_id ?? `hh-zone-${target}`,
     });
     setSubmittedConfirmation(
-      `Queued request ${submissionId} (PENDING_VERIFICATION — not synced until server confirms receipt).`
+      isOnline
+        ? `Submitted/queued assistance request ${submissionId} (${target}) — awaiting server persistence & official verification.`
+        : `Offline queued request ${submissionId} — will sync automatically upon reconnection.`
     );
     setAssistanceNote("");
   };
@@ -234,12 +244,16 @@ export function HouseholdPortal({
         </div>
       </div>
 
-      <div className="tts-callout" style={{ fontSize: "0.84rem" }}>
+      <div
+        className={isOnline ? "tts-callout" : "tts-callout tts-callout--warning"}
+        style={{ fontSize: "0.84rem" }}
+      >
         <WifiOff size={14} aria-hidden="true" />{" "}
         <strong>Offline &amp; Map Boundary Notice:</strong> Offline guidance
-        cannot reflect environmental changes occurring after the last
-        synchronization. Public village packs exclude private household
-        identifiers, and offline map tiles are not bundled.
+        cannot reflect environmental changes or server plan invalidations
+        occurring after the last synchronization until reconnection. Public
+        village packs exclude private household identifiers, and offline map
+        tiles are not bundled.
       </div>
 
       <div className="tts-form-row">
@@ -391,14 +405,18 @@ export function HouseholdPortal({
                   ? `Prep ${evaluateZoneTimingSemantics(
                       eligibility.zoneTts,
                       eligibility.plan!.route_assessments,
-                      eligibility.plan!.shelter_allocations
-                    ).preparationMinutes.toFixed(1)}m + Transit ${eligibility.zoneTts.transit_minutes.toFixed(1)}m`
+                      eligibility.plan!.shelter_allocations,
+                      eligibility.plan!.division_assessments
+                    ).preparationMinutes.toFixed(1)}m + Transit ${formatNullableMinutes(
+                      eligibility.zoneTts.transit_minutes
+                    )}`
                   : "T_impact - T_safety"}
                 )
               </div>
               <div className="tts-kpi__value tabular">
-                {eligibility.zoneTts!.safety_margin_minutes >= 0 ? "+" : ""}
-                {eligibility.zoneTts!.safety_margin_minutes.toFixed(1)} min
+                {formatNullableMinutes(eligibility.zoneTts?.safety_margin_minutes, {
+                  signed: true,
+                })}
               </div>
             </div>
             <div className="tts-kpi">
@@ -523,7 +541,7 @@ export function HouseholdPortal({
       <form className="tts-stack" onSubmit={handleAssistanceSubmit}>
         <div className="tts-form-group">
           <label className="tts-label" htmlFor="hh-assist-note">
-            Report New Assistance Requirement (Local Offline Queue &mdash; No Backend Assistance Endpoint Connected)
+            Report New Assistance Requirement (Submits to `/api/v1/field-reports` Online; Queued Offline)
           </label>
           <input
             id="hh-assist-note"
@@ -535,7 +553,9 @@ export function HouseholdPortal({
           />
         </div>
         <button type="submit" className="tts-btn-primary">
-          Queue Assistance Request
+          {isOnline
+            ? "Submit Assistance Request"
+            : "Queue Assistance Request Offline"}
         </button>
         {submittedConfirmation ? (
           <div className="tts-callout tts-callout--verified" role="status">

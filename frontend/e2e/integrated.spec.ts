@@ -4,11 +4,16 @@ const SCREENSHOT_DIR =
   process.env.PLAYWRIGHT_SCREENSHOT_DIR ?? "test-results/screenshots-integrated";
 
 test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", () => {
-  test("full unmocked CHIEF+Engine workflow, MapLibre WebGL, C1-C9 checks, first-session offline reload without 2nd online reload & 10 screenshots", async ({
+  test("full unmocked C10-C18 workflow, MapLibre WebGL, C11 field reports & PII redaction, C12 persisted events, C13 chief.plan_proposed, C15 invalidation, and first-session offline reload", async ({
     page,
     context,
     request,
   }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => {
+      pageErrors.push(err.message);
+    });
+
     await page.goto("/");
 
     // Wait for production SW controller on initial visit (Visit 1 — NO 2nd reload while online).
@@ -35,12 +40,21 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       page.getByText("PENDING OFFICIAL APPROVAL").first()
     ).toBeVisible();
 
-    // C1: Zone Coastal must clearly indicate INFEASIBLE / Transit Unavailable instead of misleading +85m slack
+    // C10: Zone Coastal nullable TTS must clearly indicate Unavailable (Infeasible) & prep baseline only
     await expect(
-      page.getByText(/INFEASIBLE \(Transit N\/A; Prep diff \+85\.0 min\)/i).first()
+      page.getByText(/Unavailable \(Infeasible\)/i).first()
     ).toBeVisible();
     await expect(
-      page.getByText("Unavailable (no viable route)").first()
+      page.getByText(/Unavailable \(no feasible route\)/i).first()
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Prep only: 65\.0 min/i).first()
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Full evacuation duration N\/A/i).first()
+    ).toBeVisible();
+    await expect(
+      page.getByText(/No reachable shelter capacity \(4,500 residents unassigned\)/i).first()
     ).toBeVisible();
 
     await page.screenshot({
@@ -56,21 +70,28 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     expect(planIdMatch).not.toBeNull();
     const approvedPlanId = planIdMatch![0];
 
-    // 2. Operational Map (C3: Real WebGL MapLibre vector map + dynamic horizon + zero fixture bleed)
+    // 2. Operational Map (C14: Real WebGL MapLibre vector map + 579a33d mapped junctions/linestrings + dynamic horizon)
     await page.getByRole("button", { name: "Operational Map" }).click();
     await expect(
       page.getByText("SCENARIO-CONSISTENT TOPOLOGY (coastal-cyclone-hist-01")
     ).toBeVisible();
+    await expect(
+      page.getByText("SYNTHETIC_GEOSPATIAL_TOPOLOGY").first()
+    ).toBeVisible();
+    await expect(
+      page.getByText(/validated_inundation_model: false/i).first()
+    ).toBeVisible();
+    await expect(page.getByText("NODE-JCT-1").first()).toBeVisible();
     await expect(
       page.getByText("MapLibre GL Vector Active (Offline Style)")
     ).toBeVisible();
     expect(
       await page.locator('[data-testid="maplibre-vector-canvas"] canvas').count()
     ).toBeGreaterThanOrEqual(1);
-    const sliderMax = await page
-      .locator("#map-timeline-slider")
-      .getAttribute("max");
+    const slider = page.locator("#map-timeline-slider");
+    const sliderMax = await slider.getAttribute("max");
     expect(Number(sliderMax)).toBeGreaterThanOrEqual(180);
+    await slider.fill("200");
     await page.getByRole("button", { name: "Zoom in map" }).click();
     await page.getByRole("button", { name: "Reset map view" }).click();
     await page.getByLabel("Search Scenario Nodes").fill("ZONE-COASTAL-01");
@@ -80,18 +101,24 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       fullPage: true,
     });
 
-    // 3. CHIEF Console (C2: Real Execution ID, SSE Replay, canonical DIV-03 unavailable, deterministic mode)
+    // 3. CHIEF Console (C13: chief.plan_proposed bounded evidence, deterministic fallback, DIV-03 unavailable)
     await page.getByRole("button", { name: "CHIEF Console" }).click();
     await expect(
       page.getByText("COMPLETED EXECUTION REPLAY (SSE)")
     ).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "CHIEF bounded planning evidence" })
+    ).toBeVisible();
+    await expect(page.getByText("deterministic_fallback").first()).toBeVisible();
     await expect(page.getByText("UNAVAILABLE (DEFERRED)").first()).toBeVisible();
     await expect(
       page.getByText("COMPLETED (Deterministic)").first()
     ).toBeVisible();
     await expect(page.getByText("SKIPPED / NOT INVOKED").first()).toBeVisible();
     await expect(
-      page.getByRole("region", { name: "CHIEF hierarchy and divisions" }).getByText("RUNNING", { exact: true })
+      page
+        .getByRole("region", { name: "CHIEF hierarchy and divisions" })
+        .getByText("RUNNING", { exact: true })
     ).toHaveCount(0);
     await expect(page.getByText("ENG-01").first()).toBeVisible();
     await page.screenshot({
@@ -99,13 +126,19 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       fullPage: true,
     });
 
-    // 4. Evacuation Planning (C1: ZONE-INLAND-02 +30.6 min SAFE_MARGIN, ZONE-COASTAL-01 INFEASIBLE)
+    // 4. Evacuation Planning (C10: ZONE-INLAND-02 +30.6 min SAFE_MARGIN, ZONE-COASTAL-01 Preparation Baseline Only)
     await page.getByRole("button", { name: "Evacuation & Receipts" }).click();
     await expect(page.getByText("ZONE-INLAND-02").first()).toBeVisible();
     await expect(page.getByText("SAFE MARGIN").first()).toBeVisible();
     await expect(page.getByText("+30.6 min").first()).toBeVisible();
     await expect(
-      page.getByText(/INFEASIBLE \(Transit N\/A; Prep diff \+85\.0 min\)/i).first()
+      page.getByText("Unavailable (Infeasible)").first()
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Preparation Baseline Only \(65\.0m/i).first()
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Route Transit: Unavailable \(no feasible route\)/i).first()
     ).toBeVisible();
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/04-evacuation-planning.png`,
@@ -121,7 +154,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       fullPage: true,
     });
 
-    // 6. Safety & Approvals (C4: zero autofill, unauthorized rejected, valid approved, duplicate disabled)
+    // 6. Safety & Approvals (C4: zero autofill, unauthorized rejected, valid approved)
     await page.getByRole("button", { name: "Safety & Approvals" }).click();
     await expect(page.locator("#approval-token-input")).toHaveAttribute(
       "autocomplete",
@@ -160,12 +193,14 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       fullPage: true,
     });
 
-    // 7 & 8. Events & Communications (C8: EN approved vs AS/BRX disabled) + Analytics Benchmarks (C9)
+    // 7 & 8. Events, Comms & Analytics (C12: /api/v1/events persisted replay + C16: EN vs AS/BRX + live vs B6 separation)
     await page
       .getByRole("button", { name: "Events, Comms & Analytics" })
       .click();
+    await expect(page.getByText(/PERSISTED EVENT REPLAY/i).first()).toBeVisible();
     await expect(page.getByText(/APPROVED ARTIFACT \(APR-/).first()).toBeVisible();
     await expect(page.getByText(/BRIEF-/).first()).toBeVisible();
+    await expect(page.getByText("SMS Delivery Unavailable").first()).toBeVisible();
     await page.getByRole("button", { name: /Assamese/i }).click();
     await expect(
       page.getByText("No approved communication artifacts in integrated mode")
@@ -182,14 +217,13 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await expect(
       analyticsSection.getByText("VERIFIED SYNTHETIC BENCHMARKS ONLY")
     ).toBeVisible();
-    await expect(
-      analyticsSection.getByText(/Population Conservation/i)
-    ).toBeVisible();
+    await expect(analyticsSection.getByText(/ms API/i).first()).toBeVisible();
+    await expect(analyticsSection.getByText(/1\.398 ms/i).first()).toBeVisible();
     await analyticsSection.screenshot({
       path: `${SCREENSHOT_DIR}/08-analytics-benchmarks.png`,
     });
 
-    // 9. Household Mobile Portal (390x844): withhold ZONE-COASTAL-01 accurately, verify ZONE-INLAND-02, save 2 packs offline
+    // 9. Household Mobile Portal (390x844): withhold ZONE-COASTAL-01 (C10), verify ZONE-INLAND-02, save packs offline
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Household Portal" }).click();
     const zoneSelect = page.getByLabel(/Select Zone/i);
@@ -207,8 +241,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       fullPage: true,
     });
 
-    // BUG-012 TASK 5 MANDATORY FIRST-SESSION OFFLINE RELOAD:
-    // Go offline IMMEDIATELY WITHOUT any intervening second online reload!
+    // 10. BUG-012 / C17 FIRST-SESSION OFFLINE RELOAD (WITHOUT any 2nd online reload!)
     await page.setViewportSize({ width: 1280, height: 800 });
     await context.setOffline(true);
 
@@ -227,7 +260,6 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       page.getByText("Time-to-Safety V3.0 — CallForRescue")
     ).toBeVisible();
 
-    // Verify all served offline shell/asset/worker requests returned 200 (zero blank-screen 503s)
     expect(
       offlineBundleResponses.some(
         (r) => r.url.includes("/assets/index-") && r.url.endsWith(".js") && r.status === 200
@@ -241,12 +273,11 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     expect(offlineBundleResponses.every((r) => r.status === 200)).toBe(true);
     page.off("response", onOfflineResponse);
 
-    // Verify offline household guidance, withheld coastal guidance, and offline disclaimer
     await page.getByRole("button", { name: "Household Portal" }).click();
     await expect(page.getByText("OFFLINE (CACHED MODE)")).toBeVisible();
     await expect(
       page.getByText(
-        /Offline guidance cannot reflect environmental changes occurring after the last synchronization/i
+        /Offline guidance cannot reflect environmental changes or server plan invalidations/i
       )
     ).toBeVisible();
     await page.getByLabel("Select Zone Assignment").selectOption("ZONE-COASTAL-01");
@@ -254,7 +285,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page.getByLabel("Select Zone Assignment").selectOption("ZONE-INLAND-02");
     await expect(page.getByText(/Approved Zone-Level Guidance/i)).toBeVisible();
 
-    // Queue household assistance offline & field report offline, then reload offline again and verify survival
+    // Queue household ASSISTANCE_REQUEST & Field ROAD_CLOSURE while offline
     await page
       .getByLabel(/Report New Assistance Requirement/i)
       .fill("Need emergency boat evac near Ward 4");
@@ -269,12 +300,12 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       .fill("SEG-DIRECT-ESCAPE-4");
     await page
       .getByLabel("Field Observation Summary")
-      .fill("Offline verification check: embankment access clear at KM 4");
+      .fill("Offline verification check: bridge abutment washed out at KM 4");
     await page
       .getByRole("button", { name: "Queue Offline Field Report" })
       .click();
     await expect(
-      page.getByText("Offline verification check: embankment access clear at KM 4")
+      page.getByText("Offline verification check: bridge abutment washed out at KM 4")
     ).toBeVisible();
     await expect(page.getByText("QUEUED").first()).toBeVisible();
     await page.screenshot({
@@ -282,18 +313,17 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       fullPage: true,
     });
 
-    // Reload offline again and verify both queued offline submissions persisted in IndexedDB
+    // Reload offline a 2nd time to verify IndexedDB persistence + Cache Storage hygiene
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.reload();
     await page.getByRole("button", { name: "Field Operations" }).click();
     await expect(
-      page.getByText("Offline verification check: embankment access clear at KM 4")
+      page.getByText("Offline verification check: bridge abutment washed out at KM 4")
     ).toBeVisible();
     await expect(
       page.getByText("Need emergency boat evac near Ward 4")
     ).toBeVisible();
 
-    // Verify Cache Storage hygiene & unrelated cache preservation
     const cacheAudit = await page.evaluate(async () => {
       const cacheNames = await caches.keys();
       const hasUnrelated = cacheNames.includes("unrelated-origin-app-cache");
@@ -314,7 +344,174 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       cacheAudit.cachedUrls.some((p) => p.startsWith("/assets/maplibre-gl-worker"))
     ).toBe(true);
 
-    // Cached-data expiry check while offline: advance browser clock +60 min (past 30m expires_at) & reload
+    // 11. C11 + C15 + C12: Reconnect online -> automatic sync -> PII redaction check -> official verify -> world-state invalidation
+    await context.setOffline(false);
+
+    // Auto-sync runs on reconnect (online event) and submits both queued reports to POST /api/v1/field-reports
+    await expect(page.getByText("SYNCED").first()).toBeVisible({ timeout: 10000 });
+    const registrySection = page.getByRole("region", {
+      name: "Official field report verification queue",
+    });
+    await expect(
+      registrySection.getByText("Offline verification check: bridge abutment washed out at KM 4")
+    ).toBeVisible();
+
+    // Unauthenticated view must redact ASSISTANCE_REQUEST personal details
+    await expect(
+      registrySection.getByText("REDACTED PRIVATE ASSISTANCE DETAILS")
+    ).toBeVisible();
+    await expect(
+      registrySection.getByText("Need emergency boat evac near Ward 4")
+    ).toHaveCount(0);
+
+    // Authenticate official with ic-e2e-token -> assistance details revealed, verification unlocked
+    await page
+      .getByLabel(/Official Credential/i)
+      .fill("ic-e2e-token");
+    await page.getByRole("button", { name: "Authenticate Official" }).click();
+    await expect(
+      registrySection.getByText("Need emergency boat evac near Ward 4")
+    ).toBeVisible();
+
+    // Verify the ROAD_CLOSURE report via UI -> advances world state & invalidates prior approved plan
+    await page
+      .getByLabel("Official Verification Notes")
+      .fill("Confirmed culvert washout via district patrol.");
+    const roadClosureRow = registrySection
+      .locator("tr")
+      .filter({ hasText: "Offline verification check: bridge abutment washed out at KM 4" });
+    await roadClosureRow.getByRole("button", { name: "Verify" }).click();
+    await expect(roadClosureRow.getByText("VERIFIED")).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/11-field-ops-registry-verified.png`,
+      fullPage: true,
+    });
+
+    // Verify repeat verification on the same report is rejected with 409 via direct API check
+    const reportIdMatch = (await roadClosureRow.innerText()).match(/RPT-[A-Z0-9-]+/);
+    expect(reportIdMatch).not.toBeNull();
+    const dupVerify = await request.post(
+      `http://127.0.0.1:8000/api/v1/field-reports/${reportIdMatch![0]}/verify`,
+      {
+        headers: { Authorization: "Bearer ic-e2e-token" },
+        data: { decision: "VERIFIED", notes: "Duplicate check" },
+      }
+    );
+    expect(dupVerify.status()).toBe(409);
+
+    // C15: Verify prior plan shows invalidated in Command Centre & archived official_approval preserved while stale approval blocked (409)
+    await page.getByRole("button", { name: "District Command Centre" }).click();
+    await expect(
+      page.getByText(/INVALIDATED/i).first()
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Safety & Approvals" }).click();
+    await expect(
+      page.getByText(/Historical Official Approval Record \(Archived/i)
+    ).toBeVisible();
+    await expect(page.getByText(/Capt\. R\. Nair/i).first()).toBeVisible();
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/12-safety-invalidated-archived-audit.png`,
+      fullPage: true,
+    });
+
+    const staleApprove = await request.post(
+      `http://127.0.0.1:8000/api/v1/plans/${approvedPlanId}/approval`,
+      {
+        headers: { Authorization: "Bearer ic-e2e-token" },
+        data: {
+          official_id: "OFF-IC-104",
+          official_name: "Capt. R. Nair",
+          official_role: "Incident Commander",
+          decision: "APPROVE",
+          rationale: "Attempting approval after verified road closure world-state invalidation.",
+          acknowledges_simulation_prototype: true,
+        },
+      }
+    );
+    expect(staleApprove.status()).toBe(409);
+
+    // C12: Check /api/v1/events operational replay includes field_report.*, world_state.advanced, plan.invalidated
+    await page
+      .getByRole("button", { name: "Events, Comms & Analytics" })
+      .click();
+    await expect(page.getByText("field_report.submitted").first()).toBeVisible();
+    await expect(page.getByText("field_report.verified").first()).toBeVisible();
+    await expect(page.getByText("world_state.advanced").first()).toBeVisible();
+    await expect(page.getByText("plan.invalidated").first()).toBeVisible();
+    // Approved comms artifacts withdrawn on invalidation
+    await expect(
+      page.getByText("No approved communication artifacts in integrated mode")
+    ).toBeVisible();
+
+    // C15: Household Portal hides withdrawn offline packs
+    await page.getByRole("button", { name: "Household Portal" }).click();
+    await expect(page.getByText(/Approved Zone-Level Guidance/i)).toHaveCount(0);
+
+    // Dynamic Road Closure scenario (`flash-flood-sim-02` blocking `SEG-EMBANKMENT-ACCESS-1`)
+    await page.getByRole("button", { name: "District Command Centre" }).click();
+    await page.getByRole("button", { name: "Operations & Launcher" }).click();
+    await expect(page.getByText("flash-flood-sim-02").first()).toBeVisible();
+    await page.getByRole("button", { name: "3. Safety Gate Rejected" }).click();
+    await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
+    await expect(
+      page.getByText("SHELTER IN PLACE REQUIRED").first()
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Operational Map" }).click();
+    await expect(
+      page.getByText("SCENARIO-CONSISTENT TOPOLOGY (flash-flood-sim-02")
+    ).toBeVisible();
+    await expect(
+      page.getByText("SEG-EMBANKMENT-ACCESS-1").first()
+    ).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("marks cached offline guidance EXPIRED when browser clock passes expires_at (+60 min)", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await page.goto("/");
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await page.getByLabel("Execution Mode").selectOption("live");
+    await page.getByRole("button", { name: "1. Feasible Evacuation" }).click();
+    await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
+    await expect(
+      page.getByText("PENDING OFFICIAL APPROVAL").first()
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Safety & Approvals" }).click();
+    await page
+      .getByLabel(/Authenticated Official Credential/i)
+      .fill("ic-e2e-token");
+    await page.getByLabel("Official ID").fill("OFF-IC-104");
+    await page.getByLabel("Official Name").fill("Capt. R. Nair");
+    await page.getByLabel("Official Role").fill("Incident Commander");
+    await page
+      .getByLabel(/Auditable Decision Rationale/i)
+      .fill("Approving fresh plan before +60m expiry verification.");
+    await page
+      .getByLabel(/I acknowledge this is a simulated\/historical prototype output/i)
+      .check();
+    await page
+      .getByLabel(/I confirm my authoritative decision/i)
+      .check();
+    await page.getByRole("button", { name: "Submit Official Approval" }).click();
+    await expect(
+      page.getByText("APPROVED FOR PUBLICATION").first()
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Household Portal" }).click();
+    await page.getByRole("button", { name: "Save Approved Plan Offline" }).click();
+    await expect(
+      page.getByText(/Valid Offline Public Village Packs \(2\)/i)
+    ).toBeVisible();
+
+    await context.setOffline(true);
     await page.addInitScript(() => {
       const RealDate = Date;
       const offsetMs = 60 * 60 * 1000;
@@ -336,47 +533,6 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page.getByRole("button", { name: "Household Portal" }).click();
     await page.getByLabel("Select Zone Assignment").selectOption("ZONE-INLAND-02");
     await expect(page.getByText("Guidance Status: EXPIRED")).toBeVisible();
-    await context.setOffline(false);
-
-    // Advance World State via real authenticated API -> invalidates approvedPlanId (HTTP 409 on re-approval)
-    const wsAdvance = await request.post(
-      "http://127.0.0.1:8000/api/v1/scenarios/coastal-cyclone-hist-01/world-state",
-      {
-        headers: { Authorization: "Bearer ic-e2e-token" },
-        data: { newly_blocked_segments: ["SEG-DIRECT-ESCAPE-4"] },
-      }
-    );
-    expect(wsAdvance.status()).toBe(200);
-    const staleApprove = await request.post(
-      `http://127.0.0.1:8000/api/v1/plans/${approvedPlanId}/approval`,
-      {
-        headers: { Authorization: "Bearer ic-e2e-token" },
-        data: {
-          official_id: "OFF-IC-104",
-          official_name: "Capt. R. Nair",
-          official_role: "Incident Commander",
-          decision: "APPROVE",
-          rationale: "Attempting approval after world-state invalidation.",
-          acknowledges_simulation_prototype: true,
-        },
-      }
-    );
-    expect(staleApprove.status()).toBe(409);
-
-    // Dynamic Road Closure scenario (`flash-flood-sim-02` blocking `SEG-EMBANKMENT-ACCESS-1`)
-    await page.getByRole("button", { name: "District Command Centre" }).click();
-    await expect(page.getByText("flash-flood-sim-02").first()).toBeVisible();
-    await page.getByRole("button", { name: "3. Safety Gate Rejected" }).click();
-    await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
-    await expect(
-      page.getByText("SHELTER IN PLACE REQUIRED").first()
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Operational Map" }).click();
-    await expect(
-      page.getByText("SCENARIO-CONSISTENT TOPOLOGY (flash-flood-sim-02")
-    ).toBeVisible();
-    await expect(
-      page.getByText("SEG-EMBANKMENT-ACCESS-1").first()
-    ).toBeVisible();
+    await context.close();
   });
 });

@@ -201,28 +201,30 @@ export async function verifyOfflineShellReadiness(): Promise<OfflineShellReadine
 
     const shellCache = await caches.open(targetCacheName);
 
-    // If precache-manifest.json is reachable or cached, include its /assets/* entries too.
-    try {
-      const manifestResp = await fetch("/precache-manifest.json", {
-        cache: "no-store",
-      });
-      if (manifestResp.ok) {
-        const manifest = (await manifestResp.json()) as { assets?: unknown };
-        if (Array.isArray(manifest.assets)) {
-          for (const item of manifest.assets) {
-            if (
-              typeof item === "string" &&
-              (item === "/index.html" ||
-                item === "/manifest.webmanifest" ||
-                item.startsWith("/assets/"))
-            ) {
-              requiredAssets.add(item);
+    // When online, include /precache-manifest.json entries without triggering an offline 503 fetch.
+    if (typeof navigator === "undefined" || navigator.onLine !== false) {
+      try {
+        const manifestResp = await fetch("/precache-manifest.json", {
+          cache: "no-store",
+        });
+        if (manifestResp.ok) {
+          const manifest = (await manifestResp.json()) as { assets?: unknown };
+          if (Array.isArray(manifest.assets)) {
+            for (const item of manifest.assets) {
+              if (
+                typeof item === "string" &&
+                (item === "/index.html" ||
+                  item === "/manifest.webmanifest" ||
+                  item.startsWith("/assets/"))
+              ) {
+                requiredAssets.add(item);
+              }
             }
           }
         }
+      } catch {
+        // Offline or manifest fetch skipped; rely on DOM assets and Cache Storage keys.
       }
-    } catch {
-      // Offline or manifest fetch skipped; rely on DOM assets and Cache Storage keys.
     }
 
     const cachedAssets: string[] = [];

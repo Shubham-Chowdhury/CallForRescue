@@ -2,7 +2,10 @@ import { AlertTriangle, CheckCircle2, FileText, ShieldAlert, ShieldCheck } from 
 import { EmptyState } from "../../components/StatePanels";
 import { LifecycleStatusBadge, ZoneStatusBadge } from "../../components/StatusBadge";
 import type { EvacuationPlanResponse } from "../../types/contracts";
-import { evaluateZoneTimingSemantics } from "../../utils/timingSemantics";
+import {
+  evaluateZoneTimingSemantics,
+  formatNullableMinutes,
+} from "../../utils/timingSemantics";
 
 export interface PlanPreviewPanelProps {
   plan: EvacuationPlanResponse | null;
@@ -48,6 +51,15 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
         </div>
         <LifecycleStatusBadge status={plan.lifecycle_status} />
       </div>
+
+      {plan.invalidated_at ? (
+        <div className="tts-callout tts-callout--critical" role="alert">
+          <strong>Plan Invalidated ({plan.invalidated_at}):</strong> World state
+          advanced since this plan was generated. Guidance is withdrawn; historical
+          approval records remain archived for audit only. Re-run the scenario for
+          fresh calculation and approval.
+        </div>
+      ) : null}
 
       <div
         className={
@@ -131,25 +143,27 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
                 const timing = evaluateZoneTimingSemantics(
                   zone,
                   plan.route_assessments,
-                  plan.shelter_allocations
+                  plan.shelter_allocations,
+                  plan.division_assessments
                 );
                 return (
                   <tr key={zone.zone_id}>
                     <td className="mono">{zone.zone_id}</td>
                     <td className="tabular">
-                      {timing.hasViableRoute ? (
+                      {timing.isTimingAvailable &&
+                      zone.time_to_safety_minutes !== null ? (
                         <span>
-                          {zone.time_to_safety_minutes.toFixed(1)} min total
+                          {formatNullableMinutes(zone.time_to_safety_minutes)} total
                           <div style={{ fontSize: "0.74rem", color: "var(--tts-text-muted)" }}>
                             Prep {timing.preparationMinutes.toFixed(1)}m + Transit{" "}
-                            {zone.transit_minutes.toFixed(1)}m
+                            {formatNullableMinutes(zone.transit_minutes)}
                           </div>
                         </span>
                       ) : (
                         <span>
                           Prep only: {timing.preparationMinutes.toFixed(1)} min
                           <div style={{ fontSize: "0.74rem", color: "var(--tts-critical)" }}>
-                            Full evacuation duration N/A (transit excluded)
+                            Full evacuation duration N/A (transit unavailable)
                           </div>
                         </span>
                       )}

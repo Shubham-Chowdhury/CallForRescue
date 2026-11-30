@@ -16,8 +16,10 @@ import type {
 } from "../../services/sseClient";
 import type {
   AgentRoleId,
+  ChiefPlanProposedPayload,
   DivisionId,
   EvacuationPlanResponse,
+  OperationalEventRecord,
 } from "../../types/contracts";
 
 interface AgentCatalogSpec {
@@ -114,19 +116,21 @@ const CORE_AGENTS: AgentCatalogSpec[] = [
 export interface ChiefConsoleProps {
   activePlan: EvacuationPlanResponse | null;
   liveEvents: ChiefExecutionEvent[];
+  operationalEvents?: OperationalEventRecord[];
   activeExecutionId?: string | null;
   streamIntegrity?: StreamIntegrityStatus;
   isMockMode: boolean;
 }
 
 /**
- * CHIEF Intelligence Console (`PRD-302` / Steps 5 & 6).
- * Consumes `ChiefExecutionEvent` telemetry aligned with Developer A's
- * `/api/v1/executions/{execution_id}/events` SSE stream.
+ * CHIEF Intelligence Console (`PRD-302` + `C13`).
+ * Consumes `ChiefExecutionEvent` telemetry (`/api/v1/executions/{execution_id}/events`)
+ * and persisted `chief.plan_proposed` / `safety.verdict` records (`/api/v1/events`).
  */
 export function ChiefConsole({
   activePlan,
   liveEvents,
+  operationalEvents = [],
   activeExecutionId = null,
   streamIntegrity = "IDLE",
   isMockMode,
@@ -151,6 +155,25 @@ export function ChiefConsole({
       </section>
     );
   }
+
+  const chiefPlanEvent =
+    operationalEvents.find(
+      (evt) =>
+        evt.event_type === "chief.plan_proposed" &&
+        (evt.plan_id === activePlan.plan_id ||
+          (activeExecutionId !== null && evt.execution_id === activeExecutionId))
+    ) ?? null;
+  const chiefPlanPayload =
+    (chiefPlanEvent?.payload as Partial<ChiefPlanProposedPayload> | undefined) ??
+    null;
+  const derivedProviderIdentity =
+    chiefPlanPayload?.provider_identity ??
+    (activePlan.execution_mode?.startsWith("chief_llm:")
+      ? activePlan.execution_mode.slice("chief_llm:".length)
+      : "deterministic");
+  const chiefToolInvocations = Array.from(
+    new Set(activePlan.agent_trace.flatMap((t) => t.tool_invocations))
+  );
 
   return (
     <div className="tts-stack">
@@ -210,11 +233,13 @@ export function ChiefConsole({
             </span>
           </div>
           <div style={{ marginTop: "0.25rem", color: "var(--tts-text-muted)" }}>
-            <strong>Plan Execution Mode:</strong>{" "}
+            <strong>Actual Execution Mode:</strong>{" "}
+            <span className="mono">{activePlan.execution_mode ?? "unknown"}</span>{" "}
+            &middot;{" "}
             <span className="tts-badge tts-badge--info">
               {activePlan.execution_mode?.startsWith("chief_llm:")
-                ? `LLM-ASSISTED BRIEFING (${activePlan.execution_mode})`
-                : "DETERMINISTIC"}
+                ? `LLM-ASSISTED (${derivedProviderIdentity})`
+                : "DETERMINISTIC FALLBACK"}
             </span>{" "}
             {streamIntegrity === "REPLAY_OF_COMPLETED_EXECUTION" ? (
               <span className="tts-badge tts-badge--neutral">
@@ -222,6 +247,94 @@ export function ChiefConsole({
               </span>
             ) : null}
           </div>
+        </div>
+
+        <div
+          className="tts-callout"
+          style={{ fontSize: "0.82rem" }}
+          role="region"
+          aria-label="CHIEF bounded planning evidence"
+        >
+          <strong>CHIEF Bounded Execution Plan Evidence (`chief.plan_proposed`):</strong>
+          {isMockMode ? (
+            <div style={{ marginTop: "0.25rem", color: "var(--tts-text-muted)" }}>
+              Mock mode active; live Gemini bounded `ExecutionPlanDraft` telemetry
+              is only emitted by integrated `/api/v1` execution.
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: "0.25rem", marginTop: "0.3rem" }}>
+              <div>
+                <strong>Plan Mode:</strong>{" "}
+                <span className="mono">
+                  {chiefPlanPayload?.plan_mode ??
+                    (activePlan.execution_mode?.startsWith("chief_llm:")
+                      ? "llm_bounded_plan"
+                      : "deterministic_fallback")}
+                </span>{" "}
+                &middot; <strong>Model / Provider Identity:</strong>{" "}
+                <span className="mono">{derivedProviderIdentity}</span> &middot;{" "}
+                <strong>LLM Proposal Verdict:</strong>{" "}
+                <span
+                  className={`tts-badge ${
+                    chiefPlanPayload?.accepted
+                      ? "tts-badge--verified"
+                      : "tts-badge--warning"
+                  }`}
+                >
+                  {chiefPlanPayload
+                    ? chiefPlanPayload.accepted
+                      ? "ACCEPTED"
+                      : "REJECTED / FALLBACK"
+                    : "AWAITING EVENT PAYLOAD"}
+                </span>
+              </div>
+              {chiefPlanPayload?.fallback_reason ? (
+                <div>
+                  <strong>Deterministic Fallback Reason:</strong>{" "}
+                  {chiefPlanPayload.fallback_reason}
+                </div>
+              ) : null}
+              {chiefPlanPayload?.draft ? (
+                <div>
+                  <strong>Proposed Plan Summary:</strong>{" "}
+                  {chiefPlanPayload.draft.risk_assessment} &middot;{" "}
+                  <strong>Prioritized Divisions:</strong>{" "}
+                  <span className="mono">
+                    {chiefPlanPayload.draft.prioritized_divisions?.join(", ") ?? "Canonical DAG"}
+                  </span>{" "}
+                  &middot; <strong>Selected Tools:</strong>{" "}
+                  <span className="mono">
+                    {chiefPlanPayload.draft.selected_tools?.join(", ") ?? "N/A"}
+                  </span>
+                  {chiefPlanPayload.draft.rationale
+                    ? ` — ${chiefPlanPayload.draft.rationale}`
+                    : ""}
+                </div>
+              ) : (
+                <div style={{ color: "var(--tts-text-muted)" }}>
+                  <strong>Enforced Canonical DAG:</strong>{" "}
+                  <span className="mono">div1 &rarr; div2 &rarr; div3 &rarr; div4 &rarr; div5</span>{" "}
+                  (Deterministic engine divisions `ENG-01`..`ENG-04` and safety gate `AGT-07` never run as free-form LLMs).
+                </div>
+              )}
+              <div>
+                <strong>Actual Tool Executions Recorded:</strong>{" "}
+                <span className="mono">
+                  {chiefToolInvocations.length > 0
+                    ? chiefToolInvocations.join(", ")
+                    : "None recorded"}
+                </span>{" "}
+                &middot; <strong>Engine Calculation Refs:</strong>{" "}
+                <span className="mono">
+                  {activePlan.engine_receipts.map((r) => r.engine_run_id).join(", ")}
+                </span>{" "}
+                &middot; <strong>Independent Safety Verdict:</strong>{" "}
+                <span className="mono">
+                  {activePlan.safety_verification.passed ? "PASSED" : "BLOCKED"}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="tts-stack">
@@ -258,10 +371,10 @@ export function ChiefConsole({
               );
             const isUnavailable = Boolean(
               divisionAssessment &&
-                (divisionAssessment.warnings.some((w) =>
-                  w.toUpperCase().includes("UNAVAILABLE")
-                ) ||
-                  divisionAssessment.summary.toLowerCase().includes("unavailable"))
+              (divisionAssessment.warnings.some((w) =>
+                w.toUpperCase().includes("UNAVAILABLE")
+              ) ||
+                divisionAssessment.summary.toLowerCase().includes("unavailable"))
             );
             const taskCompleted =
               Boolean(divisionAssessment) ||
@@ -292,7 +405,7 @@ export function ChiefConsole({
 
             const effectiveModeLabel =
               agent.agent_id === "AGT-08" &&
-              activePlan.execution_mode?.startsWith("chief_llm:")
+                activePlan.execution_mode?.startsWith("chief_llm:")
                 ? "LLM-assisted"
                 : "Deterministic";
 

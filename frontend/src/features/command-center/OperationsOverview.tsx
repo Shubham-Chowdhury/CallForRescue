@@ -9,12 +9,17 @@ import {
 import { EmptyState } from "../../components/StatePanels";
 import { LifecycleStatusBadge } from "../../components/StatusBadge";
 import type { DistrictMapDataset } from "../../types/commandCenter";
-import type { EvacuationPlanResponse, ScenarioMetadata } from "../../types/contracts";
+import type {
+  EvacuationPlanResponse,
+  OperationalEventRecord,
+  ScenarioMetadata,
+} from "../../types/contracts";
 
 export interface OperationsOverviewProps {
   activePlan: EvacuationPlanResponse | null;
   scenarios: ScenarioMetadata[];
   dataset: DistrictMapDataset | null;
+  operationalEvents?: OperationalEventRecord[];
   isMockMode: boolean;
 }
 
@@ -29,63 +34,64 @@ export function OperationsOverview({
   activePlan,
   scenarios,
   dataset,
+  operationalEvents = [],
   isMockMode,
 }: OperationsOverviewProps) {
   const totalHouseholds =
     isMockMode && dataset
       ? dataset.zones
-          .reduce((sum, zone) => sum + zone.estimated_households, 0)
-          .toLocaleString()
+        .reduce((sum, zone) => sum + zone.estimated_households, 0)
+        .toLocaleString()
       : "N/A (API contract)";
 
   const householdsRequiringAssistance =
     isMockMode && dataset
       ? String(
-          dataset.households.filter(
-            (hh) => hh.assistance_requirements.length > 0
-          ).length
-        )
+        dataset.households.filter(
+          (hh) => hh.assistance_requirements.length > 0
+        ).length
+      )
       : "N/A (API contract)";
 
   const criticalRiskZones = activePlan
     ? activePlan.zone_tts_results.filter(
-        (z) =>
-          z.evacuation_status === "CRITICAL_DEFICIT" ||
-          z.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
-          z.evacuation_status === "TIGHT_MARGIN"
-      ).length
+      (z) =>
+        z.evacuation_status === "CRITICAL_DEFICIT" ||
+        z.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
+        z.evacuation_status === "TIGHT_MARGIN"
+    ).length
     : isMockMode && dataset
-    ? dataset.flood_risks.filter(
+      ? dataset.flood_risks.filter(
         (f) => f.severity === "EXTREME" || f.severity === "HIGH"
       ).length
-    : 0;
+      : 0;
 
   const shelterSummary = activePlan
     ? (() => {
-        const reachableAllocs = activePlan.shelter_allocations.filter(
-          (a) => a.shelter_id !== "NONE"
+      const reachableAllocs = activePlan.shelter_allocations.filter(
+        (a) => a.shelter_id !== "NONE"
+      );
+      const capByShelter = new Map<string, number>();
+      for (const a of reachableAllocs) {
+        capByShelter.set(
+          a.shelter_id,
+          Math.max(capByShelter.get(a.shelter_id) ?? 0, a.shelter_available_capacity)
         );
-        const capByShelter = new Map<string, number>();
-        for (const a of reachableAllocs) {
-          capByShelter.set(
-            a.shelter_id,
-            Math.max(capByShelter.get(a.shelter_id) ?? 0, a.shelter_available_capacity)
-          );
-        }
-        const totalCap = Array.from(capByShelter.values()).reduce(
-          (sum, c) => sum + c,
-          0
-        );
-        const totalAssigned = reachableAllocs.reduce(
-          (sum, a) => sum + a.assigned_population,
-          0
-        );
-        const pct =
-          totalCap > 0 ? Math.round((totalAssigned / totalCap) * 100) : 0;
-        return `${capByShelter.size} allocated (${pct}% utilized)`;
-      })()
+      }
+      const totalCap = Array.from(capByShelter.values()).reduce(
+        (sum, c) => sum + c,
+        0
+      );
+      const totalAssigned = reachableAllocs.reduce(
+        (sum, a) => sum + a.assigned_population,
+        0
+      );
+      const pct =
+        totalCap > 0 ? Math.round((totalAssigned / totalCap) * 100) : 0;
+      return `${capByShelter.size} allocated (${pct}% utilized)`;
+    })()
     : isMockMode && dataset
-    ? (() => {
+      ? (() => {
         const humanShelters = dataset.shelters.filter(
           (s) => s.shelter_kind === "HUMAN"
         );
@@ -94,17 +100,17 @@ export function OperationsOverview({
         ).length;
         return `${openShelters} / ${humanShelters.length} open (mock)`;
       })()
-    : "0 (No plan run)";
+      : "0 (No plan run)";
 
   const roadClosures = activePlan
     ? new Set(
-        activePlan.route_assessments.flatMap((r) => r.blocked_segments)
-      ).size
+      activePlan.route_assessments.flatMap((r) => r.blocked_segments)
+    ).size
     : isMockMode && dataset
-    ? dataset.road_segments.filter(
+      ? dataset.road_segments.filter(
         (seg) => seg.status === "CLOSED" || seg.status === "FLOODED"
       ).length
-    : 0;
+      : 0;
 
   const livestockSummary =
     isMockMode && dataset
@@ -113,15 +119,15 @@ export function OperationsOverview({
 
   const activeAgents = activePlan
     ? new Set([
-        ...activePlan.agent_trace.map((entry) => entry.agent_id),
-        ...activePlan.division_assessments
-          .filter(
-            (d) =>
-              !d.warnings.some((w) => w.toUpperCase().includes("UNAVAILABLE")) &&
-              !d.summary.toLowerCase().includes("unavailable")
-          )
-          .map((d) => d.lead_agent),
-      ]).size
+      ...activePlan.agent_trace.map((entry) => entry.agent_id),
+      ...activePlan.division_assessments
+        .filter(
+          (d) =>
+            !d.warnings.some((w) => w.toUpperCase().includes("UNAVAILABLE")) &&
+            !d.summary.toLowerCase().includes("unavailable")
+        )
+        .map((d) => d.lead_agent),
+    ]).size
     : 0;
 
   const pendingApprovals =
@@ -239,11 +245,10 @@ export function OperationsOverview({
                     <td className="mono">{evt.category}</td>
                     <td>
                       <span
-                        className={`tts-badge ${
-                          evt.verification_state === "VERIFIED"
-                            ? "tts-badge--verified"
-                            : "tts-badge--warning"
-                        }`}
+                        className={`tts-badge ${evt.verification_state === "VERIFIED"
+                          ? "tts-badge--verified"
+                          : "tts-badge--warning"
+                          }`}
                       >
                         {evt.verification_state}
                       </span>
@@ -256,10 +261,39 @@ export function OperationsOverview({
             </table>
           </div>
         </div>
+      ) : operationalEvents.length > 0 ? (
+        <div className="tts-stack" aria-label="Persisted operational events preview">
+          <div className="tts-panel__header">
+            <h3 className="tts-panel__title">Persisted Operational Events</h3>
+            <span className="tts-pill tts-pill--info">
+              {operationalEvents.length} recorded
+            </span>
+          </div>
+          <div className="tts-table-wrap">
+            <table className="tts-table">
+              <thead>
+                <tr>
+                  <th>Event Type</th>
+                  <th>Actor</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {operationalEvents.slice(0, 6).map((evt) => (
+                  <tr key={evt.event_id}>
+                    <td className="mono">{evt.event_type}</td>
+                    <td className="mono">{evt.actor_id}</td>
+                    <td className="mono">{evt.created_at}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : (
         <EmptyState
-          title="No external emergency event stream connected"
-          description="Integrated backend mode suppresses synthetic event fixtures. Launch a scenario above to inspect live deterministic zone, route, and shelter outputs."
+          title="No persisted emergency events yet"
+          description="Integrated backend mode suppresses synthetic event fixtures. Launch a scenario, verify a field report, or approve a plan to inspect persisted operational events."
         />
       )}
     </section>

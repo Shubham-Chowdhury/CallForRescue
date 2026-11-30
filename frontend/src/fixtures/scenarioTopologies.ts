@@ -1,22 +1,44 @@
 import type { LonLat } from "../types/commandCenter";
 
+export interface ScenarioNodeCoordinate {
+  node_id: string;
+  node_type: "zone" | "junction" | "shelter";
+  location: { lat: number; lon: number };
+  is_synthetic: true;
+}
+
+export interface ScenarioSegmentGeometry {
+  segment_id: string;
+  from_node: string;
+  to_node: string;
+  coordinates_lon_lat: LonLat[];
+  is_synthetic: true;
+}
+
+export interface ScenarioHazardHorizonSpec {
+  zone_id: string;
+  projected_arrival_minutes: number;
+  severity_index: number;
+  peak_metric_label: string;
+  center: { lat: number; lon: number };
+  impact_radius_km: number;
+  visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON";
+  validated_inundation_model: false;
+}
+
 export interface ScenarioZoneNode {
   zone_id: string;
   name: string;
   centroid: LonLat;
-  total_population: number;
-  vulnerable_population: number;
-  critical_facilities: string[];
+  population: number;
 }
 
 export interface ScenarioShelterNode {
   shelter_id: string;
   name: string;
   node_id: string;
-  shelter_kind: "HUMAN";
   coordinates: LonLat;
   total_capacity: number;
-  occupied_capacity: number;
   available_capacity: number;
   has_medical_support: boolean;
   has_backup_power: boolean;
@@ -26,269 +48,344 @@ export interface ScenarioRoadSegmentEdge {
   segment_id: string;
   from_node: string;
   to_node: string;
-  distance_km: number;
-  base_travel_minutes: number;
-  capacity_vehicles_per_hour: number;
-  status: "OPEN" | "CONGESTED" | "RESTRICTED" | "CLOSED" | "FLOODED";
-  /** Exact coordinate pair ONLY when both endpoints exist in backend scenario data. */
-  exact_coordinates: [LonLat, LonLat] | null;
-  unmapped_nodes: string[];
+  status: "OPEN" | "CONGESTED" | "CLOSED" | "FLOODED" | "RESTRICTED";
+  exact_coordinates: LonLat[];
+  is_synthetic: true;
 }
 
-export interface ScenarioGeographicTopology {
+export interface ScenarioTopologyOverlay {
   scenario_id: string;
-  title: string;
   region_name: string;
-  hazard_type: string;
-  provenance_label: string;
-  is_simulated: true;
+  data_provenance: "SYNTHETIC_GEOSPATIAL_TOPOLOGY";
+  is_synthetic: true;
+  disclaimer: string;
   bounds: {
     minLon: number;
     maxLon: number;
     minLat: number;
     maxLat: number;
   };
+  nodes: ScenarioNodeCoordinate[];
   zones: ScenarioZoneNode[];
   shelters: ScenarioShelterNode[];
   road_segments: ScenarioRoadSegmentEdge[];
-  unmapped_junctions: string[];
+  hazard_timeline: ScenarioHazardHorizonSpec[];
 }
 
-function buildBounds(coords: LonLat[]) {
-  const lons = coords.map((c) => c[0]);
-  const lats = coords.map((c) => c[1]);
-  const minLon = Math.min(...lons);
-  const maxLon = Math.max(...lons);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const lonPad = Math.max((maxLon - minLon) * 0.25, 0.03);
-  const latPad = Math.max((maxLat - minLat) * 0.25, 0.03);
-  return {
-    minLon: minLon - lonPad,
-    maxLon: maxLon + lonPad,
-    minLat: minLat - latPad,
-    maxLat: maxLat + latPad,
-  };
-}
+const SYNTHETIC_OVERLAY_DISCLAIMER =
+  "Synthetic coordinates, intermediate junction positions, road LineStrings, and simulated zone-impact horizons (`validated_inundation_model: false`) for prototype visualization only; not verified real-world roads or validated hydrological flood inundation predictions.";
 
 /**
- * Exact verified scenario topologies grounded in `origin/dev/engines:data/`.
- * IMPORTANT: Intermediate junctions (`NODE-JCT-1`, `NODE-JCT-CENTRAL`) have no
- * coordinates in the backend scenario JSONs; they are deliberately left unmapped
- * (`exact_coordinates: null`) rather than inventing synthetic coordinates.
+ * Exact synthetic geospatial overlays aligned 1:1 with Developer B's
+ * `data/geospatial/coastal-cyclone-hist-01-geo.json` and
+ * `data/geospatial/flash-flood-sim-02-geo.json` (`origin/dev/engines` `579a33d`).
+ * Strictly returned only when `scenario_id` matches a verified overlay ID.
  */
-const SCENARIO_TOPOLOGIES: Record<string, ScenarioGeographicTopology> = {
-  "coastal-cyclone-hist-01": (() => {
-    const zones: ScenarioZoneNode[] = [
+const SCENARIO_TOPOLOGIES: Record<string, ScenarioTopologyOverlay> = {
+  "coastal-cyclone-hist-01": {
+    scenario_id: "coastal-cyclone-hist-01",
+    region_name: "Subansiri Coastal Basin",
+    data_provenance: "SYNTHETIC_GEOSPATIAL_TOPOLOGY",
+    is_synthetic: true,
+    disclaimer: SYNTHETIC_OVERLAY_DISCLAIMER,
+    bounds: {
+      minLon: 94.88,
+      maxLon: 95.04,
+      minLat: 27.46,
+      maxLat: 27.62,
+    },
+    nodes: [
+      {
+        node_id: "ZONE-COASTAL-01",
+        node_type: "zone",
+        location: { lat: 27.48, lon: 94.9 },
+        is_synthetic: true,
+      },
+      {
+        node_id: "ZONE-INLAND-02",
+        node_type: "zone",
+        location: { lat: 27.52, lon: 94.95 },
+        is_synthetic: true,
+      },
+      {
+        node_id: "NODE-JCT-1",
+        node_type: "junction",
+        location: { lat: 27.54, lon: 94.96 },
+        is_synthetic: true,
+      },
+      {
+        node_id: "NODE-SHLT-1",
+        node_type: "shelter",
+        location: { lat: 27.6, lon: 95.02 },
+        is_synthetic: true,
+      },
+    ],
+    zones: [
       {
         zone_id: "ZONE-COASTAL-01",
         name: "Coastal Estuary Flats",
         centroid: [94.9, 27.48],
-        total_population: 4500,
-        vulnerable_population: 850,
-        critical_facilities: ["Primary Clinic A", "Subansiri Pump House"],
+        population: 4500,
       },
       {
         zone_id: "ZONE-INLAND-02",
         name: "Lower Embankment Village",
         centroid: [94.95, 27.52],
-        total_population: 6200,
-        vulnerable_population: 1100,
-        critical_facilities: ["Community Health Subcenter", "Power Substation B"],
+        population: 6200,
       },
-    ];
-    const shelters: ScenarioShelterNode[] = [
+    ],
+    shelters: [
       {
         shelter_id: "SHLT-HIGH-GROUND-01",
-        name: "Subansiri District Polytech Relief Center",
+        name: "Subansiri High Ground Multipurpose Shelter",
         node_id: "NODE-SHLT-1",
-        shelter_kind: "HUMAN",
         coordinates: [95.02, 27.6],
-        total_capacity: 15000,
-        occupied_capacity: 2000,
+        total_capacity: 14000,
         available_capacity: 13000,
         has_medical_support: true,
         has_backup_power: true,
       },
-    ];
-    const coordIndex = new Map<string, LonLat>([
-      ["ZONE-COASTAL-01", [94.9, 27.48]],
-      ["ZONE-INLAND-02", [94.95, 27.52]],
-      ["NODE-SHLT-1", [95.02, 27.6]],
-    ]);
-    const rawSegments = [
+    ],
+    road_segments: [
       {
         segment_id: "SEG-COASTAL-LINK-1",
         from_node: "ZONE-COASTAL-01",
         to_node: "NODE-JCT-1",
-        distance_km: 8.2,
-        base_travel_minutes: 18.0,
-        capacity_vehicles_per_hour: 900,
-        status: "OPEN" as const,
+        status: "OPEN",
+        exact_coordinates: [
+          [94.9, 27.48],
+          [94.93, 27.51],
+          [94.96, 27.54],
+        ],
+        is_synthetic: true,
       },
       {
         segment_id: "SEG-MAIN-HIGHWAY-2",
         from_node: "NODE-JCT-1",
         to_node: "NODE-SHLT-1",
-        distance_km: 14.5,
-        base_travel_minutes: 22.0,
-        capacity_vehicles_per_hour: 1600,
-        status: "OPEN" as const,
+        status: "OPEN",
+        exact_coordinates: [
+          [94.96, 27.54],
+          [94.99, 27.57],
+          [95.02, 27.6],
+        ],
+        is_synthetic: true,
       },
       {
         segment_id: "SEG-LOWER-CAUSEWAY-3",
         from_node: "ZONE-INLAND-02",
         to_node: "NODE-JCT-1",
-        distance_km: 11.0,
-        base_travel_minutes: 25.0,
-        capacity_vehicles_per_hour: 750,
-        status: "CONGESTED" as const,
+        status: "CONGESTED",
+        exact_coordinates: [
+          [94.95, 27.52],
+          [94.955, 27.53],
+          [94.96, 27.54],
+        ],
+        is_synthetic: true,
       },
       {
         segment_id: "SEG-DIRECT-ESCAPE-4",
         from_node: "ZONE-INLAND-02",
         to_node: "NODE-SHLT-1",
-        distance_km: 21.0,
-        base_travel_minutes: 38.0,
-        capacity_vehicles_per_hour: 1100,
-        status: "OPEN" as const,
+        status: "OPEN",
+        exact_coordinates: [
+          [94.95, 27.52],
+          [94.985, 27.56],
+          [95.02, 27.6],
+        ],
+        is_synthetic: true,
       },
-    ];
-    const road_segments: ScenarioRoadSegmentEdge[] = rawSegments.map((seg) => {
-      const fromCoord = coordIndex.get(seg.from_node);
-      const toCoord = coordIndex.get(seg.to_node);
-      const unmapped: string[] = [];
-      if (!fromCoord) unmapped.push(seg.from_node);
-      if (!toCoord) unmapped.push(seg.to_node);
-      return {
-        ...seg,
-        exact_coordinates: fromCoord && toCoord ? [fromCoord, toCoord] : null,
-        unmapped_nodes: unmapped,
-      };
-    });
-    return {
-      scenario_id: "coastal-cyclone-hist-01",
-      title: "Cyclone Storm Surge Benchmark — Subansiri Coastal Basin",
-      region_name: "Subansiri Coastal Basin",
-      hazard_type: "coastal_surge",
-      provenance_label:
-        "Calibrated Regional Simulation (Subansiri Estuary Benchmark)",
-      is_simulated: true,
-      bounds: buildBounds([
-        ...zones.map((z) => z.centroid),
-        ...shelters.map((s) => s.coordinates),
-      ]),
-      zones,
-      shelters,
-      road_segments,
-      unmapped_junctions: ["NODE-JCT-1"],
-    };
-  })(),
-
-  "flash-flood-sim-02": (() => {
-    const zones: ScenarioZoneNode[] = [
+    ],
+    hazard_timeline: [
+      {
+        zone_id: "ZONE-COASTAL-01",
+        projected_arrival_minutes: 200.0,
+        severity_index: 0.85,
+        peak_metric_label: "Wind Speed",
+        center: { lat: 27.48, lon: 94.9 },
+        impact_radius_km: 4.5,
+        visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON",
+        validated_inundation_model: false,
+      },
+      {
+        zone_id: "ZONE-INLAND-02",
+        projected_arrival_minutes: 260.0,
+        severity_index: 0.65,
+        peak_metric_label: "Wind Speed",
+        center: { lat: 27.52, lon: 94.95 },
+        impact_radius_km: 3.5,
+        visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON",
+        validated_inundation_model: false,
+      },
+    ],
+  },
+  "flash-flood-sim-02": {
+    scenario_id: "flash-flood-sim-02",
+    region_name: "Brahmaputra Sector 4",
+    data_provenance: "SYNTHETIC_GEOSPATIAL_TOPOLOGY",
+    is_synthetic: true,
+    disclaimer: SYNTHETIC_OVERLAY_DISCLAIMER,
+    bounds: {
+      minLon: 91.71,
+      maxLon: 91.82,
+      minLat: 26.12,
+      maxLat: 26.24,
+    },
+    nodes: [
+      {
+        node_id: "ZONE-NORTH-SECTOR-A",
+        node_type: "zone",
+        location: { lat: 26.18, lon: 91.73 },
+        is_synthetic: true,
+      },
+      {
+        node_id: "ZONE-SOUTH-ISLAND-B",
+        node_type: "zone",
+        location: { lat: 26.14, lon: 91.76 },
+        is_synthetic: true,
+      },
+      {
+        node_id: "NODE-JCT-CENTRAL",
+        node_type: "junction",
+        location: { lat: 26.19, lon: 91.77 },
+        is_synthetic: true,
+      },
+      {
+        node_id: "NODE-SHELTER-NORTH",
+        node_type: "shelter",
+        location: { lat: 26.22, lon: 91.8 },
+        is_synthetic: true,
+      },
+    ],
+    zones: [
       {
         zone_id: "ZONE-NORTH-SECTOR-A",
-        name: "Upper Floodplain Colony",
+        name: "North Flood Sector A",
         centroid: [91.73, 26.18],
-        total_population: 5200,
-        vulnerable_population: 1200,
-        critical_facilities: [
-          "District General Hospital",
-          "Water Filtration Station #1",
-        ],
+        population: 5200,
       },
       {
         zone_id: "ZONE-SOUTH-ISLAND-B",
-        name: "Low Island Settlement",
+        name: "South Riverbank Island",
         centroid: [91.76, 26.14],
-        total_population: 3100,
-        vulnerable_population: 950,
-        critical_facilities: ["Primary School Shelter Support"],
+        population: 3100,
       },
-    ];
-    const shelters: ScenarioShelterNode[] = [
+    ],
+    shelters: [
       {
-        shelter_id: "SHLT-STADIUM-CAMPUS-01",
-        name: "Guwahati Indoor Sports Stadium Complex",
+        shelter_id: "SHLT-HIGHLAND-NORTH-01",
+        name: "Brahmaputra Northern Relief Shelter",
         node_id: "NODE-SHELTER-NORTH",
-        shelter_kind: "HUMAN",
         coordinates: [91.8, 26.22],
-        total_capacity: 15000,
-        occupied_capacity: 3000,
-        available_capacity: 12000,
+        total_capacity: 9000,
+        available_capacity: 8500,
         has_medical_support: true,
-        has_backup_power: true,
+        has_backup_power: false,
       },
-    ];
-    const coordIndex = new Map<string, LonLat>([
-      ["ZONE-NORTH-SECTOR-A", [91.73, 26.18]],
-      ["ZONE-SOUTH-ISLAND-B", [91.76, 26.14]],
-      ["NODE-SHELTER-NORTH", [91.8, 26.22]],
-    ]);
-    const rawSegments = [
+    ],
+    road_segments: [
       {
         segment_id: "SEG-EMBANKMENT-ACCESS-1",
         from_node: "ZONE-NORTH-SECTOR-A",
         to_node: "NODE-JCT-CENTRAL",
-        distance_km: 6.5,
-        base_travel_minutes: 14.0,
-        capacity_vehicles_per_hour: 1100,
-        status: "OPEN" as const,
+        status: "OPEN",
+        exact_coordinates: [
+          [91.73, 26.18],
+          [91.75, 26.185],
+          [91.77, 26.19],
+        ],
+        is_synthetic: true,
       },
       {
         segment_id: "SEG-ISLAND-BRIDGE-2",
         from_node: "ZONE-SOUTH-ISLAND-B",
         to_node: "NODE-JCT-CENTRAL",
-        distance_km: 4.8,
-        base_travel_minutes: 12.0,
-        capacity_vehicles_per_hour: 600,
-        status: "FLOODED" as const,
+        status: "FLOODED",
+        exact_coordinates: [
+          [91.76, 26.14],
+          [91.765, 26.165],
+          [91.77, 26.19],
+        ],
+        is_synthetic: true,
       },
       {
         segment_id: "SEG-HIGHWAY-ESCAPE-3",
         from_node: "NODE-JCT-CENTRAL",
         to_node: "NODE-SHELTER-NORTH",
-        distance_km: 12.0,
-        base_travel_minutes: 20.0,
-        capacity_vehicles_per_hour: 2000,
-        status: "OPEN" as const,
+        status: "OPEN",
+        exact_coordinates: [
+          [91.77, 26.19],
+          [91.785, 26.205],
+          [91.8, 26.22],
+        ],
+        is_synthetic: true,
       },
-    ];
-    const road_segments: ScenarioRoadSegmentEdge[] = rawSegments.map((seg) => {
-      const fromCoord = coordIndex.get(seg.from_node);
-      const toCoord = coordIndex.get(seg.to_node);
-      const unmapped: string[] = [];
-      if (!fromCoord) unmapped.push(seg.from_node);
-      if (!toCoord) unmapped.push(seg.to_node);
-      return {
-        ...seg,
-        exact_coordinates: fromCoord && toCoord ? [fromCoord, toCoord] : null,
-        unmapped_nodes: unmapped,
-      };
-    });
-    return {
-      scenario_id: "flash-flood-sim-02",
-      title: "Rapid Flash Flood Inundation — Brahmaputra Sector 4",
-      region_name: "Brahmaputra Sector 4",
-      hazard_type: "flash_flood",
-      provenance_label: "Synthetic Simulation (Hydrological Stress Model)",
-      is_simulated: true,
-      bounds: buildBounds([
-        ...zones.map((z) => z.centroid),
-        ...shelters.map((s) => s.coordinates),
-      ]),
-      zones,
-      shelters,
-      road_segments,
-      unmapped_junctions: ["NODE-JCT-CENTRAL"],
-    };
-  })(),
+    ],
+    hazard_timeline: [
+      {
+        zone_id: "ZONE-NORTH-SECTOR-A",
+        projected_arrival_minutes: 200.0,
+        severity_index: 0.7,
+        peak_metric_label: "Flood Depth",
+        center: { lat: 26.18, lon: 91.73 },
+        impact_radius_km: 3.0,
+        visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON",
+        validated_inundation_model: false,
+      },
+      {
+        zone_id: "ZONE-SOUTH-ISLAND-B",
+        projected_arrival_minutes: 90.0,
+        severity_index: 0.92,
+        peak_metric_label: "Flood Depth",
+        center: { lat: 26.14, lon: 91.76 },
+        impact_radius_km: 2.5,
+        visualization_type: "SIMULATED_ZONE_IMPACT_HORIZON",
+        validated_inundation_model: false,
+      },
+    ],
+  },
 };
 
 export function getScenarioTopology(
-  scenarioId: string | undefined | null
-): ScenarioGeographicTopology | null {
+  scenarioId: string | null | undefined
+): ScenarioTopologyOverlay | null {
   if (!scenarioId) return null;
   return SCENARIO_TOPOLOGIES[scenarioId] ?? null;
+}
+
+/**
+ * Stitches ordered polyline coordinates along a route's `segment_ids` using
+ * complete segment geometries (preserving intermediate junction vertices).
+ */
+export function resolveRoutePolyline(
+  overlay: ScenarioTopologyOverlay,
+  segmentIds: string[],
+  zoneId: string,
+  destinationShelterId: string
+): LonLat[] {
+  const segMap = new Map(
+    overlay.road_segments.map((seg) => [seg.segment_id, seg])
+  );
+  const points: LonLat[] = [];
+  for (const segId of segmentIds) {
+    const seg = segMap.get(segId);
+    if (!seg) continue;
+    for (const pt of seg.exact_coordinates) {
+      const prev = points[points.length - 1];
+      if (!prev || prev[0] !== pt[0] || prev[1] !== pt[1]) {
+        points.push(pt);
+      }
+    }
+  }
+  if (points.length >= 2) {
+    return points;
+  }
+  const zone = overlay.zones.find((z) => z.zone_id === zoneId);
+  const shelter = overlay.shelters.find(
+    (s) => s.shelter_id === destinationShelterId
+  );
+  if (zone && shelter) {
+    return [zone.centroid, shelter.coordinates];
+  }
+  return [];
 }

@@ -25,6 +25,11 @@ export interface SafetyAndApprovalCentreProps {
   isPlanExpired: boolean;
   isSubmitting: boolean;
   error: { code?: string; message: string } | null;
+  onAdvanceWorldState?: (
+    scenarioId: string,
+    blockedSegmentId: string,
+    officialToken: string
+  ) => Promise<void>;
   onSubmitApproval: (
     planId: string,
     payload: OfficialApprovalRequest,
@@ -49,6 +54,7 @@ export function SafetyAndApprovalCentre({
   isPlanExpired,
   isSubmitting,
   error,
+  onAdvanceWorldState,
   onSubmitApproval,
 }: SafetyAndApprovalCentreProps) {
   const [officialToken, setOfficialToken] = useState<string>("");
@@ -60,6 +66,10 @@ export function SafetyAndApprovalCentre({
   const [acknowledgesSimulation, setAcknowledgesSimulation] =
     useState<boolean>(false);
   const [confirmPublish, setConfirmPublish] = useState<boolean>(false);
+  const [wsBlockedSegInput, setWsBlockedSegInput] = useState<string>(
+    "SEG-DIRECT-ESCAPE-4"
+  );
+  const [isAdvancingWs, setIsAdvancingWs] = useState<boolean>(false);
 
   if (!activePlan) {
     return (
@@ -272,8 +282,18 @@ export function SafetyAndApprovalCentre({
         ) : null}
 
         {activePlan.official_approval ? (
-          <div className="tts-callout tts-callout--verified">
-            <strong>Authoritative Official Record:</strong>{" "}
+          <div
+            className={
+              isInvalidated
+                ? "tts-callout tts-callout--warning"
+                : "tts-callout tts-callout--verified"
+            }
+          >
+            <strong>
+              {isInvalidated
+                ? "Historical Official Approval Record (Archived — Withdrawn by World-State Invalidation):"
+                : "Authoritative Official Record:"}
+            </strong>{" "}
             <span className="mono">
               {activePlan.official_approval.decision}
             </span>{" "}
@@ -287,6 +307,51 @@ export function SafetyAndApprovalCentre({
             </div>
             <div style={{ marginTop: "0.3rem" }}>
               Rationale: {activePlan.official_approval.rationale}
+            </div>
+          </div>
+        ) : null}
+
+        {!isMockMode && onAdvanceWorldState ? (
+          <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
+            <strong>World-State Condition Update (`POST /api/v1/scenarios/.../world-state`):</strong>
+            <div className="tts-form-row" style={{ marginTop: "0.35rem", alignItems: "end" }}>
+              <div className="tts-form-group">
+                <label className="tts-label" htmlFor="ws-segment-advance-input">
+                  Newly Blocked Road Segment
+                </label>
+                <input
+                  id="ws-segment-advance-input"
+                  className="tts-input mono"
+                  type="text"
+                  value={wsBlockedSegInput}
+                  onChange={(event) => setWsBlockedSegInput(event.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="tts-btn-secondary"
+                disabled={
+                  !officialToken.trim() ||
+                  !wsBlockedSegInput.trim() ||
+                  isAdvancingWs
+                }
+                onClick={async () => {
+                  setIsAdvancingWs(true);
+                  try {
+                    await onAdvanceWorldState(
+                      activePlan.scenario_id,
+                      wsBlockedSegInput.trim(),
+                      officialToken.trim()
+                    );
+                  } finally {
+                    setIsAdvancingWs(false);
+                  }
+                }}
+              >
+                {isAdvancingWs
+                  ? "Advancing World State..."
+                  : "Advance World State (Invalidate Prior Plans)"}
+              </button>
             </div>
           </div>
         ) : null}

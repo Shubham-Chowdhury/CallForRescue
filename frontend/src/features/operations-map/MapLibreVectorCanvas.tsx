@@ -20,6 +20,11 @@ export interface GeoJsonFeatureCollection {
   }>;
 }
 
+const EMPTY_COLLECTION: GeoJsonFeatureCollection = {
+  type: "FeatureCollection",
+  features: [],
+};
+
 export interface MapLibreVectorCanvasProps {
   bounds: {
     minLon: number;
@@ -28,6 +33,7 @@ export interface MapLibreVectorCanvasProps {
     maxLat: number;
   };
   zonesGeoJson: GeoJsonFeatureCollection;
+  junctionsGeoJson?: GeoJsonFeatureCollection;
   roadsGeoJson: GeoJsonFeatureCollection;
   routesGeoJson: GeoJsonFeatureCollection;
   hazardsGeoJson: GeoJsonFeatureCollection;
@@ -35,7 +41,7 @@ export interface MapLibreVectorCanvasProps {
   zoomScale: number;
   onWebGLUnsupported: () => void;
   onSelectFeature?: (
-    kind: "zone" | "shelter" | "road",
+    kind: "zone" | "shelter" | "road" | "junction",
     id: string,
     blocked?: boolean
   ) => void;
@@ -74,15 +80,16 @@ export function isWebGLSupported(): boolean {
 }
 
 /**
- * Offline-safe MapLibre GL JS vector GeoJSON renderer (`ADR-008`).
+ * Offline-safe MapLibre GL JS vector GeoJSON renderer (`ADR-008` + `C14`).
  * - Configures bundled Vite worker URL (`maplibre-gl-worker.mjs?url`) so production
  *   and offline PWA builds never attempt missing relative worker fetches.
- * - Uses a local GeoJSON-only `StyleSpecification` (no external tile CDN dependency)
- *   and invokes `onWebGLUnsupported` cleanly when WebGL is absent.
+ * - Renders synthetic zones, intermediate junctions, complete road LineStrings,
+ *   recommended & alternative routes, shelters, and simulated hazard impact horizons.
  */
 export function MapLibreVectorCanvas({
   bounds,
   zonesGeoJson,
+  junctionsGeoJson = EMPTY_COLLECTION,
   roadsGeoJson,
   routesGeoJson,
   hazardsGeoJson,
@@ -103,13 +110,15 @@ export function MapLibreVectorCanvas({
   }, [onSelectFeature]);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
     if (!isWebGLSupported()) {
       onWebGLUnsupported();
       return;
     }
 
     let disposed = false;
+    let resizeObserver: ResizeObserver | null = null;
     try {
       setWorkerUrl(maplibreWorkerUrl);
 
@@ -117,13 +126,22 @@ export function MapLibreVectorCanvas({
       const centerLat = (bounds.minLat + bounds.maxLat) / 2;
 
       const map = new MapLibreMap({
-        container: containerRef.current,
+        container,
         style: createOfflineVectorStyle(),
         center: [centerLon, centerLat],
         zoom: 11,
         attributionControl: false,
       });
       mapRef.current = map;
+
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => {
+          if (!disposed) {
+            map.resize();
+          }
+        });
+        resizeObserver.observe(container);
+      }
 
       map.on("load", () => {
         if (disposed) return;
@@ -132,6 +150,10 @@ export function MapLibreVectorCanvas({
         map.addSource("tts-zones", {
           type: "geojson",
           data: zonesGeoJson as unknown as GeoJsonSourceInput,
+        });
+        map.addSource("tts-junctions", {
+          type: "geojson",
+          data: junctionsGeoJson as unknown as GeoJsonSourceInput,
         });
         map.addSource("tts-hazards", {
           type: "geojson",
@@ -191,7 +213,7 @@ export function MapLibreVectorCanvas({
           source: "tts-hazards",
           filter: ["==", ["geometry-type"], "Point"],
           paint: {
-            "circle-radius": 22,
+            "circle-radius": 24,
             "circle-color": "#b91c1c",
             "circle-opacity": 0.2,
             "circle-stroke-color": "#b45309",
@@ -207,6 +229,8 @@ export function MapLibreVectorCanvas({
               "case",
               ["==", ["get", "blocked"], true],
               "#b91c1c",
+              ["==", ["get", "congested"], true],
+              "#b45309",
               "#475569",
             ],
             "line-width": [
@@ -236,6 +260,23 @@ export function MapLibreVectorCanvas({
               4.5,
               3,
             ],
+          },
+        });
+        map.addLayer({
+          id: "tts-junctions-point",
+          type: "circle",
+          source: "tts-junctions",
+          filter: ["==", ["geometry-type"], "Point"],
+          paint: {
+            "circle-radius": [
+              "case",
+              ["==", ["get", "highlighted"], true],
+              9,
+              6.5,
+            ],
+            "circle-color": "#f59e0b",
+            "circle-stroke-color": "#0f172a",
+            "circle-stroke-width": 2,
           },
         });
         map.addLayer({
@@ -289,6 +330,7 @@ export function MapLibreVectorCanvas({
 
         const interactiveLayers = [
           "tts-zones-point",
+          "tts-junctions-point",
           "tts-shelters-point",
           "tts-roads-line",
         ];
@@ -307,6 +349,12 @@ export function MapLibreVectorCanvas({
             selectFeatureRef.current?.("zone", id);
           }
         });
+        map.on("click", "tts-junctions-point", (ev) => {
+          const id = ev.features?.[0]?.properties?.id;
+          if (typeof id === "string") {
+            selectFeatureRef.current?.("junction", id);
+          }
+        });
         map.on("click", "tts-shelters-point", (ev) => {
           const id = ev.features?.[0]?.properties?.id;
           if (typeof id === "string") {
@@ -320,15 +368,22 @@ export function MapLibreVectorCanvas({
           }
         });
 
-        map.resize();
-        map.fitBounds(
-          [
-            [bounds.minLon, bounds.minLat],
-            [bounds.maxLon, bounds.maxLat],
-          ],
-          { padding: 36, animate: false }
-        );
-        baseZoomRef.current = map.getZoom();
+        const fit = () => {
+          if (disposed) return;
+          map.resize();
+          map.fitBounds(
+            [
+              [bounds.minLon, bounds.minLat],
+              [bounds.maxLon, bounds.maxLat],
+            ],
+            { padding: 36, animate: false }
+          );
+          baseZoomRef.current = map.getZoom();
+        };
+        fit();
+        if (typeof requestAnimationFrame !== "undefined") {
+          requestAnimationFrame(fit);
+        }
         setMapReady(true);
       });
 
@@ -342,10 +397,12 @@ export function MapLibreVectorCanvas({
         disposed = true;
         setMapReady(false);
         baseZoomRef.current = null;
+        resizeObserver?.disconnect();
         map.remove();
         mapRef.current = null;
       };
     } catch {
+      resizeObserver?.disconnect();
       onWebGLUnsupported();
       return undefined;
     }
@@ -365,6 +422,7 @@ export function MapLibreVectorCanvas({
       src?.setData(data as unknown as Parameters<GeoJSONSource["setData"]>[0]);
     };
     updateSource("tts-zones", zonesGeoJson);
+    updateSource("tts-junctions", junctionsGeoJson);
     updateSource("tts-roads", roadsGeoJson);
     updateSource("tts-routes", routesGeoJson);
     updateSource("tts-hazards", hazardsGeoJson);
@@ -372,6 +430,7 @@ export function MapLibreVectorCanvas({
   }, [
     mapReady,
     zonesGeoJson,
+    junctionsGeoJson,
     roadsGeoJson,
     routesGeoJson,
     hazardsGeoJson,
@@ -382,6 +441,7 @@ export function MapLibreVectorCanvas({
     const map = mapRef.current;
     if (!map || !mapReady) return;
     if (zoomScale === 1) {
+      map.resize();
       map.fitBounds(
         [
           [bounds.minLon, bounds.minLat],

@@ -3,13 +3,20 @@ import type {
   AuthSessionResponse,
   ErrorResponse,
   EvacuationPlanResponse,
+  FieldReportListResponse,
+  FieldReportSubmissionRequest,
+  FieldReportSubmissionResponse,
+  FieldReportVerificationRequest,
+  FieldReportVerificationResponse,
   HealthResponse,
   OfficialApprovalRequest,
   OfficialApprovalResponse,
+  OperationalEventListResponse,
   ProviderType,
   SafetyVerificationReport,
   ScenarioCatalogResponse,
   ScenarioRunRequest,
+  WorldStateAdvanceResponse,
 } from "../types/contracts";
 import type {
   ApprovalRequestOptions,
@@ -99,6 +106,7 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
   private readonly defaultTimeoutMs: number;
   private readonly planMetadata = new Map<string, PlanServerMetadata>();
   private lastExecutionMode: BackendExecutionMode = "unknown";
+  private lastScenarioRunLatencyMs: number | null = null;
 
   constructor(options: HttpApiClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
@@ -114,8 +122,19 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
     return `${this.baseUrl}/executions/${encodeURIComponent(executionId)}/events`;
   }
 
+  getOperationalEventsStreamUrl(scenarioId?: string): string {
+    const query = scenarioId
+      ? `?scenario_id=${encodeURIComponent(scenarioId)}`
+      : "";
+    return `${this.baseUrl}/events/stream${query}`;
+  }
+
   getLastExecutionMode(): BackendExecutionMode {
     return this.lastExecutionMode;
+  }
+
+  getLastScenarioLatencyMs(): number | null {
+    return this.lastScenarioRunLatencyMs;
   }
 
   getPlanMetadata(planId: string): PlanServerMetadata {
@@ -174,10 +193,17 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
             requestId: parsed.request_id,
           });
         }
+        const detailMessage =
+          parsed &&
+          typeof parsed === "object" &&
+          "detail" in parsed &&
+          typeof (parsed as { detail?: unknown }).detail === "string"
+            ? (parsed as { detail: string }).detail
+            : null;
         throw new TimeToSafetyApiError({
           status: response.status,
           code: `HTTP_${response.status}`,
-          message: response.statusText || "API request failed.",
+          message: detailMessage ?? (response.statusText || "API request failed."),
         });
       }
 
@@ -281,11 +307,13 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
     );
   }
 
-  runScenario(
+  async runScenario(
     payload: ScenarioRunRequest,
     signal?: AbortSignal
   ): Promise<EvacuationPlanResponse> {
-    return this.request<EvacuationPlanResponse>(
+    const startedAt =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+    const result = await this.request<EvacuationPlanResponse>(
       "/scenarios/run",
       {
         method: "POST",
@@ -295,6 +323,12 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
       undefined,
       true
     );
+    const finishedAt =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+    this.lastScenarioRunLatencyMs = Number(
+      Math.max(0, finishedAt - startedAt).toFixed(1)
+    );
+    return result;
   }
 
   getPlan(
@@ -371,6 +405,104 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
       "/auth/session",
       { method: "GET", headers },
       signal
+    );
+  }
+
+  submitFieldReport(
+    payload: FieldReportSubmissionRequest,
+    signal?: AbortSignal
+  ): Promise<FieldReportSubmissionResponse> {
+    return this.request<FieldReportSubmissionResponse>(
+      "/field-reports",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      signal
+    );
+  }
+
+  listFieldReports(
+    options: {
+      scenarioId?: string;
+      reportType?: string;
+      signal?: AbortSignal;
+    } = {}
+  ): Promise<FieldReportListResponse> {
+    const params = new URLSearchParams();
+    if (options.scenarioId) {
+      params.set("scenario_id", options.scenarioId);
+    }
+    if (options.reportType) {
+      params.set("report_type", options.reportType);
+    }
+    const qs = params.toString();
+    return this.request<FieldReportListResponse>(
+      `/field-reports${qs ? `?${qs}` : ""}`,
+      { method: "GET" },
+      options.signal
+    );
+  }
+
+  verifyFieldReport(
+    reportId: string,
+    payload: FieldReportVerificationRequest,
+    options: { officialToken: string; signal?: AbortSignal }
+  ): Promise<FieldReportVerificationResponse> {
+    return this.request<FieldReportVerificationResponse>(
+      `/field-reports/${encodeURIComponent(reportId)}/verify`,
+      {
+        method: "POST",
+        headers: {
+          "X-Official-Token": options.officialToken,
+        },
+        body: JSON.stringify(payload),
+      },
+      options.signal
+    );
+  }
+
+  listOperationalEvents(
+    options: {
+      scenarioId?: string;
+      afterSeq?: number;
+      limit?: number;
+      signal?: AbortSignal;
+    } = {}
+  ): Promise<OperationalEventListResponse> {
+    const params = new URLSearchParams();
+    if (options.scenarioId) {
+      params.set("scenario_id", options.scenarioId);
+    }
+    if (options.afterSeq !== undefined) {
+      params.set("after_seq", String(options.afterSeq));
+    }
+    if (options.limit !== undefined) {
+      params.set("limit", String(options.limit));
+    }
+    const qs = params.toString();
+    return this.request<OperationalEventListResponse>(
+      `/events${qs ? `?${qs}` : ""}`,
+      { method: "GET" },
+      options.signal
+    );
+  }
+
+  advanceWorldState(
+    scenarioId: string,
+    payload: Record<string, unknown>,
+    options: { officialToken: string; signal?: AbortSignal }
+  ): Promise<WorldStateAdvanceResponse> {
+    return this.request<WorldStateAdvanceResponse>(
+      `/scenarios/${encodeURIComponent(scenarioId)}/world-state`,
+      {
+        method: "POST",
+        headers: {
+          "X-Official-Token": options.officialToken,
+        },
+        body: JSON.stringify(payload),
+      },
+      options.signal
     );
   }
 }

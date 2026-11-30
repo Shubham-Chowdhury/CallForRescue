@@ -1,27 +1,47 @@
-import { BarChart3, BellRing, MessageSquare, Volume2 } from "lucide-react";
+import {
+  BarChart3,
+  BellRing,
+  MessageSquare,
+  RefreshCw,
+  Volume2,
+} from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
 import { VERIFIED_SYNTHETIC_BENCHMARKS } from "../../fixtures/verifiedBenchmarks";
 import type { ApprovedCommunicationArtifact } from "../../offline/indexedDbStore";
 import type { DistrictMapDataset } from "../../types/commandCenter";
-import type { EvacuationPlanResponse } from "../../types/contracts";
+import type {
+  EvacuationPlanResponse,
+  OperationalEventRecord,
+} from "../../types/contracts";
 
 export interface EventsCommsAnalyticsViewProps {
   dataset: DistrictMapDataset | null;
   activePlan: EvacuationPlanResponse | null;
   approvedCommunications?: ApprovedCommunicationArtifact[];
+  operationalEvents?: OperationalEventRecord[];
+  operationalStreamMode?: "persisted_replay" | "live_stream" | "disconnected";
+  lastScenarioLatencyMs?: number | null;
+  onRefreshOperationalEvents?: () => void;
   isMockMode: boolean;
 }
 
 /**
- * Emergency Event Centre, Communication Centre, and Analytics (`Step 4` & `Step 8`).
- * - Never auto-authorizes drafts when evacuation plan is approved.
- * - Suppresses synthetic events, drafts, and benchmarks in integrated mode.
+ * Emergency Event Centre (`C12`), Communication Centre (`C16`), and Analytics (`C16`).
+ * - Consumes actual `/api/v1/events` & `/api/v1/events/stream` records in integrated mode,
+ *   distinguishing persisted database replay (`persisted_replay`) from live execution.
+ * - Keeps English, Assamese, and Bodo communication artifacts separate and never
+ *   fabricates unsupported translations, audio, or SMS capabilities.
+ * - Separates live integrated session measurements from standalone Engines B6 benchmarks.
  */
 export function EventsCommsAnalyticsView({
   dataset,
   activePlan,
   approvedCommunications = [],
+  operationalEvents = [],
+  operationalStreamMode = "disconnected",
+  lastScenarioLatencyMs = null,
+  onRefreshOperationalEvents,
   isMockMode,
 }: EventsCommsAnalyticsViewProps) {
   const [selectedLang, setSelectedLang] = useState<"en" | "as" | "brx">("en");
@@ -35,30 +55,111 @@ export function EventsCommsAnalyticsView({
     (art) =>
       art.language === selectedLang &&
       activePlan !== null &&
-      art.plan_id === activePlan.plan_id
+      art.plan_id === activePlan.plan_id &&
+      !activePlan.invalidated_at
   );
 
   return (
     <div className="tts-stack">
       <section className="tts-panel tts-stack" aria-label="Emergency event centre">
         <div className="tts-panel__header">
-          <h2 className="tts-panel__title">
-            <BellRing size={18} aria-hidden="true" />
-            Emergency Event Centre
-          </h2>
-          <span
-            className={`tts-badge ${
-              isMockMode ? "tts-badge--warning" : "tts-badge--neutral"
-            }`}
-          >
-            {isMockMode ? "SIMULATION DEMO EVENTS ONLY" : "NO EVENT STREAM CONNECTED"}
-          </span>
+          <div>
+            <h2 className="tts-panel__title">
+              <BellRing size={18} aria-hidden="true" />
+              Operational Event Centre
+            </h2>
+            <div style={{ fontSize: "0.78rem", color: "var(--tts-text-muted)" }}>
+              {isMockMode
+                ? "Fixture Demo Mode — Synthetic event samples"
+                : operationalStreamMode === "persisted_replay"
+                  ? "Connected to /api/v1/events & /api/v1/events/stream (Persisted Event Replay)"
+                  : operationalStreamMode === "live_stream"
+                    ? "Live Event Stream Active"
+                    : "Operational Event Stream Disconnected / Idle"}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            <span
+              className={`tts-badge ${
+                isMockMode
+                  ? "tts-badge--warning"
+                  : operationalEvents.length > 0
+                    ? "tts-badge--info"
+                    : "tts-badge--neutral"
+              }`}
+            >
+              {isMockMode
+                ? "SIMULATION DEMO EVENTS ONLY"
+                : operationalEvents.length > 0
+                  ? `PERSISTED EVENT REPLAY (${operationalEvents.length})`
+                  : "NO PERSISTED EVENTS RECORDED YET"}
+            </span>
+            {!isMockMode && onRefreshOperationalEvents ? (
+              <button
+                type="button"
+                className="tts-btn-secondary"
+                onClick={onRefreshOperationalEvents}
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+                Refresh Events
+              </button>
+            ) : null}
+          </div>
         </div>
 
-        {!isMockMode || !dataset ? (
+        {!isMockMode ? (
+          operationalEvents.length === 0 ? (
+            <EmptyState
+              title="No persisted operational events yet"
+              description="Run a scenario, submit or verify a field report, approve a plan, or advance world state to populate monotonic operational events from /api/v1/events."
+            />
+          ) : (
+            <div className="tts-table-wrap">
+              <table className="tts-table">
+                <thead>
+                  <tr>
+                    <th>Seq / Time</th>
+                    <th>Event Type</th>
+                    <th>Actor / Scope</th>
+                    <th>Mode</th>
+                    <th>Payload Summary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {operationalEvents.map((evt) => (
+                    <tr key={evt.event_id}>
+                      <td className="mono">
+                        #{evt.seq} ({evt.event_id})
+                        <div style={{ fontSize: "0.72rem" }}>{evt.created_at}</div>
+                      </td>
+                      <td className="mono">
+                        <strong>{evt.event_type}</strong>
+                        <div style={{ fontSize: "0.72rem" }}>{evt.scenario_id}</div>
+                      </td>
+                      <td className="mono">
+                        {evt.actor_id}
+                        {evt.plan_id ? (
+                          <div style={{ fontSize: "0.72rem" }}>Plan: {evt.plan_id}</div>
+                        ) : null}
+                      </td>
+                      <td>
+                        <span className="tts-badge tts-badge--neutral mono">
+                          {evt.stream_mode}
+                        </span>
+                      </td>
+                      <td className="mono" style={{ fontSize: "0.76rem" }}>
+                        {JSON.stringify(evt.payload)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : !dataset ? (
           <EmptyState
-            title="No backend event stream active"
-            description="Synthetic emergency events are disabled in integrated mode."
+            title="No mock dataset active"
+            description="Select mock mode dataset to inspect demo events."
           />
         ) : (
           <div className="tts-table-wrap">
@@ -98,8 +199,8 @@ export function EventsCommsAnalyticsView({
                           evt.severity === "CRITICAL"
                             ? "tts-badge--critical"
                             : evt.severity === "WARNING"
-                            ? "tts-badge--warning"
-                            : "tts-badge--info"
+                              ? "tts-badge--warning"
+                              : "tts-badge--info"
                         }`}
                       >
                         {evt.severity}
@@ -143,10 +244,12 @@ export function EventsCommsAnalyticsView({
         </div>
 
         <div className="tts-callout">
-          <strong>Communication Authorization Policy:</strong> Approving an
+          <strong>Communication &amp; Channel Policy:</strong> Approving an
           evacuation plan does <strong>not</strong> automatically authorize
-          alert drafts. Public messages require an independently approved,
-          version-bound communication artifact.
+          multilingual drafts. Public messages require an independently approved,
+          version-bound communication artifact. Voice audio playback and SMS
+          broadcast delivery remain explicitly disabled unless an approved backend
+          audio/SMS gateway artifact is attached.
         </div>
 
         {matchingApproved.length > 0 ? (
@@ -165,23 +268,30 @@ export function EventsCommsAnalyticsView({
                 {art.headline}
               </h3>
               <p style={{ margin: "0 0 0.5rem" }}>{art.body}</p>
-              <button
-                type="button"
-                className="tts-btn-secondary"
-                disabled={!art.audio_url}
-              >
-                <Volume2 size={14} aria-hidden="true" />
-                {art.audio_url ? "Play Approved Audio" : "Voice Playback Disabled"}
-              </button>
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="tts-btn-secondary"
+                  disabled={!art.audio_url}
+                >
+                  <Volume2 size={14} aria-hidden="true" />
+                  {art.audio_url ? "Play Approved Audio" : "Voice Playback Disabled"}
+                </button>
+                <span className="tts-badge tts-badge--neutral">
+                  SMS Delivery Unavailable (No SMS Gateway)
+                </span>
+              </div>
             </article>
           ))
         ) : !isMockMode || !dataset ? (
           <EmptyState
             title="No approved communication artifacts in integrated mode"
             description={
-              activePlan
-                ? `Plan ${activePlan.plan_id} executive briefing is EOC-internal only; no independently approved multilingual public alert artifact is returned by /api/v1.`
-                : "Run and approve a scenario once communication artifact endpoints are available."
+              activePlan?.invalidated_at
+                ? `Plan ${activePlan.plan_id} was invalidated; previously approved briefings are withdrawn until recalculation and fresh official approval.`
+                : activePlan
+                  ? `No independently approved ${selectedLang.toUpperCase()} communication artifact is available for plan ${activePlan.plan_id} (${selectedLang === "en" ? "requires official approval & publication verification" : "Assamese/Bodo localized public artifacts unavailable in current /api/v1"}).`
+                  : "Run and approve a scenario once communication artifact endpoints are available."
             }
           />
         ) : (
@@ -257,13 +367,14 @@ export function EventsCommsAnalyticsView({
         </div>
 
         <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
-          <strong>Methodology &amp; Unavailable Metrics Disclosure:</strong>{" "}
-          Figures below report actual measured outputs from Developer B&apos;s
-          Engines B6 evaluator (<span className="mono">test_benchmarks.py</span>)
-          and integrated <span className="mono">rc/v3.0-integrated</span> CHIEF
-          runs. Livestock feasibility % (<span className="mono">N/A</span> per{" "}
-          <span className="mono">HO-INT-002</span>) and real-world casualty/lives
-          saved metrics are explicitly omitted and never claimed.
+          <strong>Methodology &amp; Scope Separation (`C16`):</strong> The KPI
+          strip below reports <strong>integrated application metrics</strong>{" "}
+          computed dynamically from the active plan and measured HTTP execution
+          timing; the comparison table reports{" "}
+          <strong>standalone Engines B6 synthetic benchmarks</strong> from{" "}
+          <span className="mono">data/benchmark_results.json</span>. Livestock
+          feasibility % (<span className="mono">N/A per HO-INT-002</span>) and
+          real-world casualty metrics are explicitly omitted.
         </div>
 
         {activePlan ? (
@@ -300,6 +411,8 @@ export function EventsCommsAnalyticsView({
                 : 0;
             const infeasibleZones = activePlan.zone_tts_results.filter(
               (z) =>
+                z.evacuation_feasible === false ||
+                z.safety_margin_minutes === null ||
                 z.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
                 z.recommended_route_id === null ||
                 z.safety_margin_minutes < 0
@@ -313,7 +426,7 @@ export function EventsCommsAnalyticsView({
               <div className="tts-kpi-strip" aria-label="Active plan measured metrics">
                 <div className="tts-kpi">
                   <div className="tts-kpi__label">
-                    Population Conservation (Assigned + Unresolved = Total)
+                    Integrated Conservation (Assigned + Unresolved = Total)
                   </div>
                   <div className="tts-kpi__value tabular">
                     {totalAssigned.toLocaleString()} +{" "}
@@ -331,10 +444,14 @@ export function EventsCommsAnalyticsView({
                 </div>
                 <div className="tts-kpi">
                   <div className="tts-kpi__label">
-                    Routes (Available / Blocked) &middot; Infeasible Zones
+                    Integrated API Run &middot; Routes / Infeasible
                   </div>
                   <div className="tts-kpi__value tabular">
-                    {availableRoutes} / {blockedRoutes} &middot; {infeasibleZones} SIP
+                    {availableRoutes}/{blockedRoutes} routes &middot;{" "}
+                    {infeasibleZones} SIP &middot;{" "}
+                    {lastScenarioLatencyMs !== null
+                      ? `${lastScenarioLatencyMs} ms API`
+                      : "Latency N/A"}
                   </div>
                 </div>
                 <div className="tts-kpi">
@@ -352,14 +469,14 @@ export function EventsCommsAnalyticsView({
           <table className="tts-table">
             <thead>
               <tr>
-                <th>Planning Strategy</th>
+                <th>Standalone Planning Strategy (B6)</th>
                 <th>Scenario Scope</th>
                 <th>Feasible Assigned / Total</th>
                 <th>Road Closure Violations</th>
                 <th>Hazard Deadline Violations</th>
                 <th>Shelter Capacity Violations</th>
                 <th>Livestock Feasibility</th>
-                <th>Measured Latency</th>
+                <th>Measured Engine Latency</th>
                 <th>Safety Verdict</th>
               </tr>
             </thead>

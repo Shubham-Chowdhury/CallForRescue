@@ -7,7 +7,10 @@ import type {
   DistrictMapDataset,
 } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
-import { evaluateZoneTimingSemantics } from "../../utils/timingSemantics";
+import {
+  evaluateZoneTimingSemantics,
+  formatNullableMinutes,
+} from "../../utils/timingSemantics";
 
 export interface EvacuationViewProps {
   dataset: DistrictMapDataset | null;
@@ -58,6 +61,9 @@ export function EvacuationView({
       } else if (activePlan.lifecycle_status === "SAFETY_CHECK_BLOCKED") {
         planState = "BLOCKED";
       } else if (
+        tts.evacuation_feasible === false ||
+        tts.safety_margin_minutes === null ||
+        tts.time_to_safety_minutes === null ||
         tts.safety_margin_minutes < 0 ||
         tts.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
         route?.is_available === false
@@ -128,21 +134,28 @@ export function EvacuationView({
           />
         ) : (
           <div className="tts-stack">
+            {activePlan.invalidated_at ? (
+              <div className="tts-callout tts-callout--critical" role="alert">
+                <strong>Plan Invalidated ({activePlan.invalidated_at}):</strong>{" "}
+                World state changed; recalculate scenario and obtain fresh official
+                approval before acting on these timelines.
+              </div>
+            ) : null}
             {activePlan.zone_tts_results.map((zone) => {
               const timing = evaluateZoneTimingSemantics(
                 zone,
                 activePlan.route_assessments,
-                activePlan.shelter_allocations
+                activePlan.shelter_allocations,
+                activePlan.division_assessments
               );
+              const barValue =
+                zone.time_to_safety_minutes ?? timing.preparationMinutes;
               const maxMin = Math.max(
                 zone.time_to_impact_minutes,
-                zone.time_to_safety_minutes,
+                barValue,
                 100
               );
-              const ttsPct = Math.min(
-                100,
-                (zone.time_to_safety_minutes / maxMin) * 100
-              );
+              const ttsPct = Math.min(100, (barValue / maxMin) * 100);
               const impactPct = Math.min(
                 100,
                 (zone.time_to_impact_minutes / maxMin) * 100
@@ -212,18 +225,25 @@ export function EvacuationView({
                   >
                     <div>
                       <span>
-                        {timing.hasViableRoute ? (
+                        {timing.isTimingAvailable &&
+                        zone.time_to_safety_minutes !== null ? (
                           <>
-                            Full Evacuation Duration ({zone.time_to_safety_minutes.toFixed(1)}m = prep{" "}
-                            {timing.preparationMinutes.toFixed(1)}m [mob{" "}
-                            {zone.mobilization_minutes} + clr {zone.clearance_minutes} + buf{" "}
-                            {zone.safety_buffer_minutes}] + transit {zone.transit_minutes.toFixed(1)}m)
+                            Full Evacuation Duration (
+                            {formatNullableMinutes(zone.time_to_safety_minutes)} =
+                            prep {timing.preparationMinutes.toFixed(1)}m [mob{" "}
+                            {zone.mobilization_minutes} + clr{" "}
+                            {zone.clearance_minutes} + buf{" "}
+                            {zone.safety_buffer_minutes}] + transit{" "}
+                            {formatNullableMinutes(zone.transit_minutes)})
                           </>
                         ) : (
                           <>
-                            Preparation Baseline Only ({timing.preparationMinutes.toFixed(1)}m = mob{" "}
-                            {zone.mobilization_minutes} + clr {zone.clearance_minutes} + buf{" "}
-                            {zone.safety_buffer_minutes}; Route Transit: {timing.transitLabel})
+                            Preparation Baseline Only (
+                            {timing.preparationMinutes.toFixed(1)}m = mob{" "}
+                            {zone.mobilization_minutes} + clr{" "}
+                            {zone.clearance_minutes} + buf{" "}
+                            {zone.safety_buffer_minutes}; Route Transit:{" "}
+                            {timing.transitLabel})
                           </>
                         )}
                       </span>

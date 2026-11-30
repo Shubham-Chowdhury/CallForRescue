@@ -190,4 +190,111 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
       code: "SAFETY_GATE_BLOCKED",
     });
   });
+
+  it("integrates C11 field-reports, C12 persisted events, C15 world-state advance, and FastAPI detail errors", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      const target = String(url);
+      if (target.endsWith("/field-reports") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            report: {
+              report_id: "REP-001",
+              scenario_id: "coastal-cyclone-hist-01",
+              report_type: "ROAD_CLOSURE",
+              target_id: "SEG-DIRECT-ESCAPE-4",
+              submitted_by: "field-01",
+              summary: "Culvert washed out",
+              client_submission_id: "sub-1",
+              verification_status: "PENDING_VERIFICATION",
+              verified_by: null,
+              verified_at: null,
+              verification_notes: null,
+              created_at: "2026-11-30T08:00:00Z",
+            },
+            created: true,
+            is_simulated: true,
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (target.includes("/field-reports/REP-001/verify")) {
+        return new Response(
+          JSON.stringify({
+            detail: "Field report already verified.",
+          }),
+          { status: 409, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (target.includes("/events?")) {
+        return new Response(
+          JSON.stringify({
+            events: [
+              {
+                seq: 10,
+                event_id: "EVT-10",
+                event_type: "field_report.submitted",
+                scenario_id: "coastal-cyclone-hist-01",
+                plan_id: null,
+                execution_id: null,
+                actor_id: "field-01",
+                created_at: "2026-11-30T08:00:00Z",
+                stream_mode: "persisted_replay",
+                payload: {},
+              },
+            ],
+            stream_mode: "persisted_replay",
+            total: 1,
+            is_simulated: true,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          scenario_id: "coastal-cyclone-hist-01",
+          world_state_version: 4,
+          prior_plans_invalidated: true,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    });
+
+    const client = new FetchTimeToSafetyApiClient({
+      baseUrl: "http://127.0.0.1:8000/api/v1",
+      fetchImpl: fetchMock,
+    });
+
+    const submitted = await client.submitFieldReport({
+      scenario_id: "coastal-cyclone-hist-01",
+      report_type: "ROAD_CLOSURE",
+      target_id: "SEG-DIRECT-ESCAPE-4",
+      submitted_by: "field-01",
+      summary: "Culvert washed out",
+      client_submission_id: "sub-1",
+    });
+    expect(submitted.report.report_id).toBe("REP-001");
+    expect(submitted.created).toBe(true);
+
+    const events = await client.listOperationalEvents({ limit: 10 });
+    expect(events.stream_mode).toBe("persisted_replay");
+    expect(events.events[0].event_id).toBe("EVT-10");
+
+    const advanced = await client.advanceWorldState(
+      "coastal-cyclone-hist-01",
+      { newly_blocked_segments: ["SEG-DIRECT-ESCAPE-4"] },
+      { officialToken: "ic-token" }
+    );
+    expect(advanced.prior_plans_invalidated).toBe(true);
+
+    await expect(
+      client.verifyFieldReport(
+        "REP-001",
+        { decision: "VERIFIED", notes: "Duplicate" },
+        { officialToken: "ic-token" }
+      )
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "Field report already verified.",
+    });
+  });
 });

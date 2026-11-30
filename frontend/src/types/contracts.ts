@@ -1,6 +1,6 @@
 /**
  * Canonical TypeScript contract mirrors aligned with `contracts/python/tts_contracts/`
- * and `contracts/json_schema/*.schema.json`.
+ * and `contracts/json_schema/*.schema.json` on `rc/v3.0-integrated` (`e87ca57`).
  *
  * Shared contract changes require a cross-track PR and ADR in `docs/DECISION_LOG.md`.
  */
@@ -121,11 +121,13 @@ export interface ZoneTimeToSafetyResult {
   zone_id: string;
   mobilization_minutes: number;
   clearance_minutes: number;
-  transit_minutes: number;
+  transit_minutes: number | null;
   safety_buffer_minutes: number;
-  time_to_safety_minutes: number;
+  time_to_safety_minutes: number | null;
   time_to_impact_minutes: number;
-  safety_margin_minutes: number;
+  safety_margin_minutes: number | null;
+  evacuation_feasible?: boolean;
+  preparation_estimate_minutes?: number | null;
   evacuation_status: ZoneEvacuationStatus;
   recommended_route_id: string | null;
   calculation_ref: string;
@@ -261,6 +263,102 @@ export interface AuthSessionResponse {
   official_name?: string | null;
   official_role: string | null;
   can_approve?: boolean;
+}
+
+export type BackendFieldReportType =
+  | "ROAD_CLOSURE"
+  | "ASSISTANCE_REQUEST"
+  | "SHELTER_CHECKIN";
+
+export type BackendFieldReportVerificationStatus =
+  | "PENDING_VERIFICATION"
+  | "VERIFIED"
+  | "REJECTED";
+
+export interface BackendFieldReport {
+  report_id: string;
+  client_submission_id: string;
+  scenario_id: string;
+  report_type: BackendFieldReportType;
+  target_id: string;
+  summary: string;
+  submitted_by: string;
+  verification_status: BackendFieldReportVerificationStatus;
+  verified_by: string | null;
+  verification_notes: string | null;
+  created_at: string;
+  verified_at: string | null;
+  world_state_version?: number;
+}
+
+export interface FieldReportSubmissionRequest {
+  client_submission_id: string;
+  scenario_id: string;
+  report_type: BackendFieldReportType;
+  target_id: string;
+  summary: string;
+  submitted_by: string;
+}
+
+export interface FieldReportSubmissionResponse {
+  report: BackendFieldReport;
+  created: boolean;
+  is_simulated: boolean;
+}
+
+export interface FieldReportListResponse {
+  reports: BackendFieldReport[];
+  total: number;
+  is_simulated: boolean;
+}
+
+export interface FieldReportVerificationRequest {
+  decision: "VERIFIED" | "REJECTED";
+  notes?: string;
+}
+
+export interface FieldReportVerificationResponse {
+  report: BackendFieldReport;
+  is_simulated: boolean;
+}
+
+export interface OperationalEventRecord {
+  seq: number;
+  event_id: string;
+  scenario_id: string;
+  event_type: string;
+  actor_id: string;
+  plan_id: string | null;
+  execution_id: string | null;
+  stream_mode: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface OperationalEventListResponse {
+  events: OperationalEventRecord[];
+  total: number;
+  stream_mode: string;
+  is_simulated: boolean;
+}
+
+export interface WorldStateAdvanceResponse {
+  scenario_id: string;
+  world_state_version: number;
+  prior_plans_invalidated: boolean;
+}
+
+export interface ChiefPlanProposedPayload {
+  plan_mode: "llm_bounded_plan" | "deterministic_fallback";
+  provider_identity: string;
+  accepted: boolean;
+  fallback_reason: string | null;
+  draft?: {
+    risk_assessment?: string;
+    prioritized_divisions?: DivisionId[];
+    selected_tools?: string[];
+    rationale?: string;
+  } | null;
 }
 
 export interface ErrorResponse {

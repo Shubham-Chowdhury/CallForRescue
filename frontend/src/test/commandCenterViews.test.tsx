@@ -9,6 +9,7 @@ import { EvacuationView } from "../features/evacuation/EvacuationView";
 import { EventsCommsAnalyticsView } from "../features/events/EventsCommsAnalyticsView";
 import { OperationalMap } from "../features/operations-map/OperationalMap";
 import { SheltersLivestockView } from "../features/shelters/SheltersLivestockView";
+import { FieldOpsPortal } from "../features/volunteer/FieldOpsPortal";
 import { SYNTHETIC_DISTRICT_MAP_FIXTURE } from "../fixtures/districtMapFixture";
 import type { EvacuationPlanResponse } from "../types/contracts";
 
@@ -76,7 +77,9 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     expect(cycloneMapHtml).toContain("ZONE-COASTAL-01 (Coastal Estuary Flats)");
     expect(cycloneMapHtml).toContain("SHLT-HIGH-GROUND-01");
     expect(cycloneMapHtml).toContain("SEG-DIRECT-ESCAPE-4");
-    expect(cycloneMapHtml).toContain("unmapped junction (NODE-JCT-1)");
+    expect(cycloneMapHtml).toContain("NODE-JCT-1");
+    expect(cycloneMapHtml).toContain("SYNTHETIC_GEOSPATIAL_TOPOLOGY");
+    expect(cycloneMapHtml).toContain("validated_inundation_model: false");
   });
 
   it("eliminates fixture contamination in integrated mode across all command views", () => {
@@ -200,7 +203,7 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     expect(livePendingHtml).toContain('autoComplete="new-password"');
   });
 
-  it("enforces C1 infeasible timing clarity and C2 canonical CHIEF unavailable/non-fabricated status", () => {
+  it("enforces C10 nullable infeasible timing clarity and C2/C13 canonical CHIEF status", () => {
     const infeasiblePlan: EvacuationPlanResponse = {
       ...verified,
       zone_tts_results: [
@@ -208,11 +211,13 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
           zone_id: "ZONE-COASTAL-01",
           mobilization_minutes: 25,
           clearance_minutes: 35,
-          transit_minutes: 0,
+          transit_minutes: null,
           safety_buffer_minutes: 5,
-          time_to_safety_minutes: 65,
+          time_to_safety_minutes: null,
           time_to_impact_minutes: 150,
-          safety_margin_minutes: 85,
+          safety_margin_minutes: null,
+          evacuation_feasible: false,
+          preparation_estimate_minutes: 65,
           evacuation_status: "SHELTER_IN_PLACE_REQUIRED",
           recommended_route_id: null,
           calculation_ref: "eng-03-run-coastal",
@@ -259,8 +264,9 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         isMockMode={false}
       />
     );
-    expect(evacHtml).toContain("INFEASIBLE (Transit N/A; Prep diff +85.0 min)");
-    expect(evacHtml).toContain("Route Transit: Unavailable (no viable route)");
+    expect(evacHtml).toContain("Unavailable (Infeasible)");
+    expect(evacHtml).toContain("Preparation Baseline Only (65.0m");
+    expect(evacHtml).toContain("Route Transit: Unavailable (no feasible route)");
     expect(evacHtml).toContain("SEG-DIRECT-ESCAPE-4");
 
     const chiefHtml = renderToStaticMarkup(
@@ -268,11 +274,135 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         activePlan={infeasiblePlan}
         activeExecutionId="EXEC-REAL-01"
         liveEvents={[]}
+        operationalEvents={[
+          {
+            seq: 1,
+            event_id: "EVT-1",
+            event_type: "chief.plan_proposed",
+            scenario_id: infeasiblePlan.scenario_id,
+            plan_id: infeasiblePlan.plan_id,
+            execution_id: "EXEC-REAL-01",
+            actor_id: "chief_coordinator",
+            created_at: "2026-11-30T07:00:00Z",
+            stream_mode: "persisted_replay",
+            payload: {
+              plan_mode: "deterministic_fallback",
+              provider_identity: "deterministic",
+              accepted: false,
+              fallback_reason: "GEMINI_API_KEY not configured",
+            },
+          },
+        ]}
         streamIntegrity="REPLAY_OF_COMPLETED_EXECUTION"
         isMockMode={false}
       />
     );
     expect(chiefHtml).toContain("UNAVAILABLE (DEFERRED)");
     expect(chiefHtml).toContain("SKIPPED / NOT INVOKED");
+    expect(chiefHtml).toContain("deterministic_fallback");
+    expect(chiefHtml).toContain("GEMINI_API_KEY not configured");
+  });
+
+  it("enforces C11 assistance redaction and C12/C16 operational replay & benchmark honesty", () => {
+    const serverReports = [
+      {
+        report_id: "REP-ASSIST-1",
+        scenario_id: "coastal-cyclone-hist-01",
+        report_type: "ASSISTANCE_REQUEST" as const,
+        target_id: "ZONE-COASTAL-01",
+        submitted_by: "HH-901",
+        summary: "Elderly resident needs wheelchair transport from Jetty Rd",
+        client_submission_id: "c-assist-1",
+        verification_status: "PENDING_VERIFICATION" as const,
+        verified_by: null,
+        verified_at: null,
+        verification_notes: null,
+        created_at: "2026-11-30T07:05:00Z",
+      },
+    ];
+
+    const unauthFieldHtml = renderToStaticMarkup(
+      <FieldOpsPortal
+        dataset={null}
+        reports={[]}
+        serverReports={serverReports}
+        isMockMode={false}
+        isOnline={true}
+        isSyncing={false}
+        officialAuthSession={null}
+        onEnqueueReport={() => {}}
+        onSyncReports={() => {}}
+      />
+    );
+    expect(unauthFieldHtml).toContain("REDACTED PRIVATE ASSISTANCE DETAILS");
+    expect(unauthFieldHtml).toContain("redacted-household");
+    expect(unauthFieldHtml).not.toContain("wheelchair transport");
+
+    const authFieldHtml = renderToStaticMarkup(
+      <FieldOpsPortal
+        dataset={null}
+        reports={[]}
+        serverReports={serverReports}
+        isMockMode={false}
+        isOnline={true}
+        isSyncing={false}
+        officialAuthSession={{
+          authenticated: true,
+          official_id: "OFF-IC-01",
+          official_name: "District IC",
+          official_role: "Incident Commander",
+          can_approve: true,
+        }}
+        onEnqueueReport={() => {}}
+        onSyncReports={() => {}}
+      />
+    );
+    expect(authFieldHtml).toContain("wheelchair transport");
+
+    const eventsHtml = renderToStaticMarkup(
+      <EventsCommsAnalyticsView
+        dataset={null}
+        activePlan={verified}
+        approvedCommunications={[
+          {
+            artifact_id: `COMMS-${verified.plan_id}-EN`,
+            plan_id: verified.plan_id,
+            plan_revision: "rev-1",
+            world_state_version: "1",
+            language: "en",
+            language_label: "English (Approved Official Briefing)",
+            approval_id: "APP-001",
+            approved_by_role: "Incident Commander",
+            expires_at: "2099-11-30T10:00:00Z",
+            headline: "Official Approved English Briefing",
+            body: "Evacuate via RTE-INLAND-01.",
+            audio_url: null,
+          },
+        ]}
+        operationalStreamMode="persisted_replay"
+        lastScenarioLatencyMs={245}
+        operationalEvents={[
+          {
+            seq: 2,
+            event_id: "EVT-2",
+            event_type: "world_state.advanced",
+            scenario_id: "coastal-cyclone-hist-01",
+            plan_id: verified.plan_id,
+            execution_id: "EXEC-1",
+            actor_id: "OFF-IC-01",
+            created_at: "2026-11-30T07:06:00Z",
+            stream_mode: "persisted_replay",
+            payload: { world_state_version: 2 },
+          },
+        ]}
+        isMockMode={false}
+      />
+    );
+    expect(eventsHtml).toContain("PERSISTED EVENT REPLAY");
+    expect(eventsHtml).toContain("world_state.advanced");
+    expect(eventsHtml).toContain("SMS Delivery Unavailable");
+    expect(eventsHtml).toContain("245 ms");
+    expect(eventsHtml).toContain("Standalone Planning Strategy (B6)");
+    expect(eventsHtml).toContain("1.398 ms");
   });
 });
