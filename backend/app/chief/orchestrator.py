@@ -11,6 +11,7 @@ from tts_contracts import (
     CANONICAL_SIMULATION_NOTICE,
     AgentExecutionTraceEntry,
     AgentRoleId,
+    DivisionAssessment,
     DivisionId,
     EngineCalculationReceipt,
     EvacuationPlanResponse,
@@ -126,6 +127,7 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
             "event_count": len(record.events),
             "started_at": record.started_at.isoformat(),
             "completed_at": record.completed_at.isoformat() if record.completed_at else None,
+            "chief_reasoning": getattr(self, "_execution_reasoning", {}).get(execution_id),
         }
 
     def submit_official_approval(
@@ -255,6 +257,21 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
             }
 
         def _run_div3(ctx: Mapping[str, Any]) -> dict[str, Any]:
+            if (
+                chief_plan.accepted
+                and chief_plan.draft is not None
+                and DivisionId.DIV_03 not in chief_plan.draft.prioritized_divisions
+            ):
+                return {
+                    "assessment": DivisionAssessment(
+                        division_id=DivisionId.DIV_03,
+                        lead_agent=div3.lead_agent,
+                        summary="Skipped by bounded CHIEF execution plan (DIV-03 not prioritized).",
+                        referenced_calculation_ids=[ctx["div1"]["receipt"].engine_run_id],
+                        warnings=["SKIPPED_BY_CHIEF_PLAN"],
+                        completed_at=datetime.now(UTC),
+                    )
+                }
             d1 = ctx["div1"]
             assessment = div3.run(d1["dataset"], [d1["receipt"].engine_run_id])
             return {"assessment": assessment}

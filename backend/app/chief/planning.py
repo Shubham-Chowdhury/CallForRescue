@@ -18,8 +18,6 @@ CANONICAL_EXECUTION_DAG: tuple[str, ...] = ("div1", "div2", "div3", "div4", "div
 class ExecutionPlanDraft(BaseModel):
     """Structured LLM proposal for bounded CHIEF task priorities and tool selection."""
 
-    model_config = ConfigDict(extra="forbid")
-
     risk_assessment: str = Field(..., min_length=10, max_length=600)
     prioritized_divisions: list[DivisionId] = Field(..., min_length=3, max_length=5)
     selected_tools: list[str] = Field(..., min_length=1, max_length=10)
