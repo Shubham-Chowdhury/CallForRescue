@@ -39,9 +39,21 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
         shelter_allocations: list[ShelterAllocation] | None = None,
     ) -> tuple[list[ZoneTimeToSafetyResult], EngineCalculationReceipt]:
         impact_map = {h.zone_id: h for h in hazard_impacts}
-        routes_by_zone_and_shelter: dict[tuple[str, str], RouteAssessment] = {
-            (r.zone_id, r.destination_shelter_id): r for r in routes
-        }
+        # TASK 3: Do not allow a blocked/diagnostic route to overwrite an available route to the same destination.
+        # Prefer available routes, then lower transit time, then shorter distance.
+        routes_by_zone_and_shelter: dict[tuple[str, str], RouteAssessment] = {}
+        for r in routes:
+            key = (r.zone_id, r.destination_shelter_id)
+            if key not in routes_by_zone_and_shelter:
+                routes_by_zone_and_shelter[key] = r
+            else:
+                existing = routes_by_zone_and_shelter[key]
+                if not existing.is_available and r.is_available:
+                    routes_by_zone_and_shelter[key] = r
+                elif existing.is_available and r.is_available:
+                    if r.estimated_transit_minutes < existing.estimated_transit_minutes:
+                        routes_by_zone_and_shelter[key] = r
+
         routes_by_zone: dict[str, list[RouteAssessment]] = {}
         for r in routes:
             routes_by_zone.setdefault(r.zone_id, []).append(r)
@@ -108,17 +120,30 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
             selected_route: RouteAssessment | None = None
             has_viable_route = False
 
-            # If shelter allocations are provided, enforce alignment with actual assigned shelter
+            # If shelter allocations are provided, enforce alignment with actual assigned shelter(s)
             if shelter_allocations is not None:
                 assigned_shelter_ids = assigned_shelters_by_zone.get(zone.zone_id, [])
                 if assigned_shelter_ids:
-                    # Find available route terminating at the assigned shelter
+                    # TASK 4: For split-zone allocations, evaluate routes to all assigned shelters independently.
+                    # Use the conservative aggregate timing (maximum transit time among assigned shelters)
+                    # to ensure safety guarantees hold for 100% of the evacuating population in this zone.
+                    candidate_routes: list[RouteAssessment] = []
                     for shlt_id in assigned_shelter_ids:
                         cand = routes_by_zone_and_shelter.get((zone.zone_id, shlt_id))
                         if cand and cand.is_available:
-                            selected_route = cand
-                            has_viable_route = True
-                            break
+                            candidate_routes.append(cand)
+
+                    if candidate_routes and len(candidate_routes) == len(assigned_shelter_ids):
+                        # All assigned shelters have verified available routes; select the conservative (longest transit) route
+                        selected_route = max(candidate_routes, key=lambda r: r.estimated_transit_minutes)
+                        has_viable_route = True
+                    elif candidate_routes:
+                        # Some assigned shelters lack available routes -> fail closed to unviable
+                        selected_route = None
+                        has_viable_route = False
+                    else:
+                        selected_route = None
+                        has_viable_route = False
                 else:
                     # Zone was NOT assigned to any shelter (unresolved / disconnected)
                     selected_route = None

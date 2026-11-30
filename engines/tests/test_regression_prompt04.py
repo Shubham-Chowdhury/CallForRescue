@@ -262,3 +262,274 @@ def test_shelter_receipt_sensitive_to_prep_durations(precision_zone, precision_s
     _, rcpt2 = shelter_engine.allocate_shelters([z2], [precision_shelter], routes)
 
     assert rcpt1.input_digest != rcpt2.input_digest
+
+
+def test_missing_hazard_impacts_omitted_or_none_strictly_fails_closed(precision_zone, precision_shelter):
+    """TASK 2: Omitted, None, or empty hazard_impacts must produce 0 positive allocation."""
+    shelter_engine = DeterministicShelterEngine()
+    routes = [
+        RouteAssessment(
+            route_id="RTE-P-S",
+            zone_id="Z_PRECISION",
+            destination_shelter_id="S_PRECISION",
+            segment_ids=["R1"],
+            total_distance_km=5.0,
+            estimated_transit_minutes=10.0,
+            congestion_factor=1.0,
+            is_available=True,
+            blocked_segments=[],
+            calculation_ref="ref-avail",
+        )
+    ]
+    # 1. hazard_impacts=None
+    allocs_none, _ = shelter_engine.allocate_shelters(
+        zones=[precision_zone],
+        shelters=[precision_shelter],
+        routes=routes,
+        hazard_impacts=None,
+    )
+    assert allocs_none[0].assigned_population == 0
+    assert allocs_none[0].unassigned_overflow == precision_zone.total_population
+
+    # 2. hazard_impacts omitted (default None)
+    allocs_default, _ = shelter_engine.allocate_shelters(
+        zones=[precision_zone],
+        shelters=[precision_shelter],
+        routes=routes,
+    )
+    assert allocs_default[0].assigned_population == 0
+    assert allocs_default[0].unassigned_overflow == precision_zone.total_population
+
+    # 3. hazard_impacts=[] (empty list)
+    allocs_empty, _ = shelter_engine.allocate_shelters(
+        zones=[precision_zone],
+        shelters=[precision_shelter],
+        routes=routes,
+        hazard_impacts=[],
+    )
+    assert allocs_empty[0].assigned_population == 0
+    assert allocs_empty[0].unassigned_overflow == precision_zone.total_population
+
+
+def test_tts_engine_does_not_overwrite_feasible_route_with_blocked_diagnostic_route(precision_zone, precision_shelter):
+    """TASK 3: When a blocked primary and feasible alternative share the same destination shelter,
+
+    tts_engine must select the available and feasible route, not overwrite it with the blocked route.
+    """
+    from tts_engines.tts_engine import DeterministicTTSEngine
+    tts_engine = DeterministicTTSEngine()
+
+    routes = [
+        # Available alternative detour route to S_PRECISION
+        RouteAssessment(
+            route_id="RTE-DETOUR",
+            zone_id="Z_PRECISION",
+            destination_shelter_id="S_PRECISION",
+            segment_ids=["R_DETOUR"],
+            total_distance_km=15.0,
+            estimated_transit_minutes=25.0,
+            congestion_factor=1.0,
+            is_available=True,
+            blocked_segments=[],
+            calculation_ref="ref-avail",
+        ),
+        # Blocked primary route to same S_PRECISION destination
+        RouteAssessment(
+            route_id="RTE-PRIMARY-BLOCKED",
+            zone_id="Z_PRECISION",
+            destination_shelter_id="S_PRECISION",
+            segment_ids=["R_PRIMARY"],
+            total_distance_km=10.0,
+            estimated_transit_minutes=15.0,
+            congestion_factor=1.0,
+            is_available=False,
+            blocked_segments=["R_PRIMARY"],
+            calculation_ref="ref-blocked",
+        ),
+    ]
+
+    hazard_impacts = [
+        HazardImpactResult(
+            zone_id="Z_PRECISION",
+            time_to_impact_minutes=100.0,
+            hazard_severity_index=0.5,
+            impact_level="MODERATE",
+            calculation_ref="calc-ref-h",
+        )
+    ]
+
+    allocations = [
+        ShelterAllocation(
+            shelter_id="S_PRECISION",
+            zone_id="Z_PRECISION",
+            assigned_population=precision_zone.total_population,
+            shelter_available_capacity=precision_shelter.available_capacity,
+            utilization_ratio=0.6,
+            unassigned_overflow=0,
+            calculation_ref="alloc-ref",
+        )
+    ]
+
+    # Evaluate TTS margins
+    tts_results, _ = tts_engine.compute_tts_margins(
+        zones=[precision_zone],
+        hazard_impacts=hazard_impacts,
+        routes=routes,
+        shelter_allocations=allocations,
+    )
+
+    assert len(tts_results) == 1
+    res = tts_results[0]
+    # Must pick the viable route RTE-DETOUR, NOT fail to shelter-in-place due to the blocked primary!
+    assert res.recommended_route_id == "RTE-DETOUR"
+    assert res.transit_minutes == 25.0
+    assert res.evacuation_status != "SHELTER_IN_PLACE_REQUIRED"
+
+
+def test_partially_missing_hazard_signal_fails_closed_per_zone(precision_zone, precision_shelter):
+    """TASK 2: In a multi-zone scenario where one zone is missing hazard impacts,
+
+    the missing zone must strictly fail closed (0 allocated), while the verified zone succeeds.
+    """
+    shelter_engine = DeterministicShelterEngine()
+    zone_missing = precision_zone.model_copy(update={"zone_id": "Z_MISSING", "name": "Missing Zone"})
+    s2 = precision_shelter.model_copy(update={"shelter_id": "S_EXTRA", "available_capacity": 5000})
+
+    routes = [
+        RouteAssessment(
+            route_id="RTE-P-S",
+            zone_id="Z_PRECISION",
+            destination_shelter_id="S_PRECISION",
+            segment_ids=["R1"],
+            total_distance_km=5.0,
+            estimated_transit_minutes=10.0,
+            congestion_factor=1.0,
+            is_available=True,
+            blocked_segments=[],
+            calculation_ref="calc_ref_p",
+        ),
+        RouteAssessment(
+            route_id="RTE-M-S",
+            zone_id="Z_MISSING",
+            destination_shelter_id="S_EXTRA",
+            segment_ids=["R2"],
+            total_distance_km=5.0,
+            estimated_transit_minutes=10.0,
+            congestion_factor=1.0,
+            is_available=True,
+            blocked_segments=[],
+            calculation_ref="calc_ref_m",
+        ),
+    ]
+
+    # Only supply hazard impact for Z_PRECISION, omit Z_MISSING
+    hazard_impacts = [
+        HazardImpactResult(
+            zone_id="Z_PRECISION",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.5,
+            impact_level="MODERATE",
+            calculation_ref="calc_ref_hz",
+        )
+    ]
+
+    allocs, _ = shelter_engine.allocate_shelters(
+        zones=[precision_zone, zone_missing],
+        shelters=[precision_shelter, s2],
+        routes=routes,
+        hazard_impacts=hazard_impacts,
+    )
+
+    # Z_PRECISION gets allocated
+    p_alloc = [a for a in allocs if a.zone_id == "Z_PRECISION"]
+    assert len(p_alloc) == 1
+    assert p_alloc[0].assigned_population == precision_zone.total_population
+
+    # Z_MISSING strictly fails closed to 0
+    m_alloc = [a for a in allocs if a.zone_id == "Z_MISSING"]
+    assert len(m_alloc) == 1
+    assert m_alloc[0].assigned_population == 0
+    assert m_alloc[0].unassigned_overflow == zone_missing.total_population
+
+
+def test_split_zone_allocation_conservative_transit_selection(precision_zone):
+    """TASK 4: When a zone is split across multiple shelters, TTS engine must take
+
+    the conservative maximum transit duration among assigned shelters.
+    """
+    from tts_engines.tts_engine import DeterministicTTSEngine
+    tts_engine = DeterministicTTSEngine()
+
+    routes = [
+        RouteAssessment(
+            route_id="RTE-NEAR",
+            zone_id="Z_PRECISION",
+            destination_shelter_id="S_NEAR",
+            segment_ids=["R_NEAR"],
+            total_distance_km=5.0,
+            estimated_transit_minutes=10.0,
+            congestion_factor=1.0,
+            is_available=True,
+            blocked_segments=[],
+            calculation_ref="ref-near",
+        ),
+        RouteAssessment(
+            route_id="RTE-FAR",
+            zone_id="Z_PRECISION",
+            destination_shelter_id="S_FAR",
+            segment_ids=["R_FAR"],
+            total_distance_km=20.0,
+            estimated_transit_minutes=35.0,
+            congestion_factor=1.0,
+            is_available=True,
+            blocked_segments=[],
+            calculation_ref="ref-far",
+        ),
+    ]
+
+    hazard_impacts = [
+        HazardImpactResult(
+            zone_id="Z_PRECISION",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.5,
+            impact_level="MODERATE",
+            calculation_ref="calc-ref-h",
+        )
+    ]
+
+    # Split allocation: 400 to S_NEAR, 200 to S_FAR
+    allocations = [
+        ShelterAllocation(
+            shelter_id="S_NEAR",
+            zone_id="Z_PRECISION",
+            assigned_population=400,
+            shelter_available_capacity=400,
+            utilization_ratio=1.0,
+            unassigned_overflow=0,
+            calculation_ref="alloc-1",
+        ),
+        ShelterAllocation(
+            shelter_id="S_FAR",
+            zone_id="Z_PRECISION",
+            assigned_population=200,
+            shelter_available_capacity=500,
+            utilization_ratio=0.4,
+            unassigned_overflow=0,
+            calculation_ref="alloc-2",
+        ),
+    ]
+
+    tts_results, _ = tts_engine.compute_tts_margins(
+        zones=[precision_zone],
+        hazard_impacts=hazard_impacts,
+        routes=routes,
+        shelter_allocations=allocations,
+    )
+
+    assert len(tts_results) == 1
+    res = tts_results[0]
+    # Conservative transit must be max(10.0, 35.0) = 35.0 min
+    assert res.transit_minutes == 35.0
+    # Time to safety = mobilization (10) + clearance (15) + transit (35) + safety_buffer (10) = 70.0 min
+    assert res.time_to_safety_minutes == 70.0
+

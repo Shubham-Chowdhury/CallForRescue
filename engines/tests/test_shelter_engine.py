@@ -3,6 +3,7 @@
 from tts_contracts import (
     EngineId,
     GeoPoint,
+    HazardImpactResult,
     PopulationZone,
     RouteAssessment,
     ShelterFacility,
@@ -82,7 +83,25 @@ def test_shelter_engine_protocol_and_capacity_conservation() -> None:
     assert isinstance(engine, ShelterEngineProtocol)
 
     zones, shelters, routes = _make_shelter_test_inputs()
-    allocations, receipt = engine.allocate_shelters(zones, shelters, routes)
+    hazard_impacts = [
+        HazardImpactResult(
+            zone_id="ZONE-HIGH-VULN",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.8,
+            impact_level="HIGH",
+            calculation_ref="test-hz-hv",
+        ),
+        HazardImpactResult(
+            zone_id="ZONE-LOW-VULN",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.3,
+            impact_level="LOW",
+            calculation_ref="test-hz-lv",
+        ),
+    ]
+    allocations, receipt = engine.allocate_shelters(
+        zones, shelters, routes, hazard_impacts=hazard_impacts
+    )
 
     assert len(allocations) >= 2
     assert receipt.engine_id == EngineId.SHELTER_ENGINE
@@ -191,7 +210,25 @@ def test_two_zone_two_shelter_global_optimization_counterexample() -> None:
         ),
     ]
 
-    allocations, _ = engine.allocate_shelters(zones, shelters, routes)
+    hazard_impacts = [
+        HazardImpactResult(
+            zone_id="ZONE-FLEXIBLE-1",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.5,
+            impact_level="MEDIUM",
+            calculation_ref="test-hz-1",
+        ),
+        HazardImpactResult(
+            zone_id="ZONE-CONSTRAINED-2",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.5,
+            impact_level="MEDIUM",
+            calculation_ref="test-hz-2",
+        ),
+    ]
+    allocations, _ = engine.allocate_shelters(
+        zones, shelters, routes, hazard_impacts=hazard_impacts
+    )
 
     total_evacuated = sum(a.assigned_population for a in allocations)
     # Global optimization MUST achieve 200, strictly beating greedy 100
@@ -250,7 +287,18 @@ def test_unreachable_shelter_allocation_strictly_prohibited() -> None:
         )
     ]
 
-    allocations, _ = engine.allocate_shelters(zones, shelters, routes)
+    hazard_impacts = [
+        HazardImpactResult(
+            zone_id="ZONE-SOUTH-ISLAND-B",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.8,
+            impact_level="HIGH",
+            calculation_ref="test-hz-island",
+        )
+    ]
+    allocations, _ = engine.allocate_shelters(
+        zones, shelters, routes, hazard_impacts=hazard_impacts
+    )
 
     # Positive assignment through blocked bridge is STRICTLY 0
     assigned_count = sum(a.assigned_population for a in allocations if a.zone_id == "ZONE-SOUTH-ISLAND-B")

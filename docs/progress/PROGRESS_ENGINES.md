@@ -18,13 +18,13 @@
 - **Phase 01 Complete & Hardened (`ENG-101`, `ENG-102`, `ENG-103`, `ENG-104`, `ENG-105`, `ENG-401`)**:
   - `ENG-101`: Generated `data/historical/coastal-cyclone-hist-01.json`, `data/scenarios/flash-flood-sim-02.json`, generator script `data/generate_scenarios.py`, and authored `data/PROVENANCE.md`.
   - `ENG-102`: Implemented `DeterministicHazardEngine` (`ENG-01`) with deterministic arrival, severity scaling, `UNKNOWN_HAZARD` fail-closed handling, and sensitive `EngineCalculationReceipt` hashing.
-  - `ENG-103`: Implemented Time-Dependent Earliest-Arrival Routing on `nx.MultiDiGraph` with dynamic closure pruning during edge relaxation ($t_{\text{exit}} + \text{buffer} \le T_{\text{close}}$), directed traversal, and parallel corridor selection. Double congestion multiplication removed: exact transit time is $T_{\text{transit}} = t_{\text{curr}} - T_{\text{depart}}$.
-  - `ENG-104`: Implemented `DeterministicTTSEngine` (`ENG-03`) with exact margin calculation, contractual classifications, and strict route-shelter alignment.
-  - `ENG-105`: Implemented `DeterministicShelterEngine` (`ENG-04`) with global Min-Cost Maximum-Flow optimization, pre-allocation hazard deadline filtering ($T_{\text{TTS}} \le T_{\text{impact}}$), fail-closed handling for missing hazard signals, and exact population conservation.
+  - `ENG-103`: Implemented Time-Dependent Earliest-Arrival Routing on `nx.MultiDiGraph` with dynamic closure pruning during edge relaxation ($t_{\text{exit}} + \text{buffer} \le T_{\text{close}}$), directed traversal, and parallel corridor selection. Double congestion multiplication removed: exact transit time is $T_{\text{transit}} = t_{\text{curr}} - T_{\text{depart}}$. Raw closure digests and conservative ceil transit rounding.
+  - `ENG-104`: Implemented `DeterministicTTSEngine` (`ENG-03`) with exact margin calculation, route precedence preserving viable detour routes over blocked diagnostic routes, and split-zone conservative maximum transit time selection.
+  - `ENG-105`: Implemented `DeterministicShelterEngine` (`ENG-04`) with global Min-Cost Maximum-Flow optimization, pre-allocation hazard deadline filtering ($T_{\text{TTS}} \le T_{\text{impact}}$), fail-closed handling for missing/empty/None hazard signals, and exact population conservation.
   - `EngineAdapter`: Exposes `run_hazard_engine`, `run_routing_engine`, `run_tts_engine`, and `run_shelter_engine` with `hazard_impacts`, `segment_closure_times`, and `safety_buffer_minutes`.
   - `Livestock Module`: Restricted to experimental fail-closed mode (`engines/tts_engines/livestock_engine.py`) without canonical engine registration or imaginary resources.
-  - `B6 Benchmark Suite`: Implemented unbiased objective evaluator (`evaluate_allocation_plan`) calculating actual feasible allocations, unresolved populations, road closure violations, hazard deadline violations, and shelter capacity violations.
-  - Tested with 43 engine-specific tests and 5 backend tests. 100% passing.
+  - `B6 Benchmark Suite`: Implemented unbiased objective evaluator (`evaluate_allocation_plan`) calculating actual feasible allocations, unresolved populations, road closure violations, hazard deadline violations, and shelter capacity violations. Tested against synthetic coastal cyclone scenario with sub-100ms latency.
+  - Tested with 48 engine-specific tests and 5 backend tests. 100% passing.
 
 ---
 
@@ -43,6 +43,18 @@
 ---
 
 ## Session Updates
+
+### 2026-11-30 — Prompt 05: Release Candidate Hardening & Final Mathematical Verification
+1. **Eliminate Missing-Hazard Bypass (`ENG-105`)**:
+   - `DeterministicShelterEngine.allocate_shelters()` strictly fails closed (0 allocated, 100% unresolved overflow) when `hazard_impacts` is `None`, empty, or missing per-zone impact results. Standalone diagnostic allocation without verified hazard deadlines is prohibited from publishing positive allocations.
+2. **Correct Final TTS Route Selection Precedence (`ENG-104`)**:
+   - When multiple routes exist to the same destination shelter (e.g. a blocked primary and a viable detour), `DeterministicTTSEngine` guarantees that viable routes (`is_available=True`) are never shadowed or overwritten by blocked diagnostic routes.
+3. **Split-Zone Conservative Transit Time (`ENG-104`)**:
+   - When zone population is distributed across multiple shelters, the TTS engine selects the conservative maximum transit duration across assigned shelters, guaranteeing safety compliance across the entire zone population.
+4. **Digest Precision & Conservative Transit Rounding (`ENG-103`)**:
+   - Removed lossy rounding (`round(float(v), 2)`) in closure timestamp digest hashing. Transit durations apply conservative ceil rounding to 0.1 min precision.
+5. **Benchmark Verification (`ENG-401`)**:
+   - Restored and verified `run_time_to_safety_v3` test harness and synthetic scenario benchmark in `engines/tests/test_benchmarks.py`. All 48 engine tests pass with 0 road closure violations, 0 deadline violations, and sub-100ms execution latency.
 
 ### 2026-11-30 — Prompt 04: Final Computational Corrections & Integration Hardening
 1. **Fix Double Congestion (`ENG-103`)**:

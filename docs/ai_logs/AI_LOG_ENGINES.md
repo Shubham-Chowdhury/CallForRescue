@@ -59,3 +59,30 @@
   - `pytest engines/tests/ -v`: 43 passed in 0.61s.
   - `pytest backend/tests/ -v`: 5 passed in 0.19s.
   - Total repository tests: 48/48 passing.
+
+### 2026-11-30 — Prompt 05: Release Candidate Hardening & Final Mathematical Verification
+- **Task IDs**: `ENG-103`, `ENG-104`, `ENG-105`, `ENG-401`
+- **Scope & Refinements Implemented**:
+  - **Eliminate Missing-Hazard Bypass (`ENG-105`)**: Modified `DeterministicShelterEngine.allocate_shelters()` to require validated hazard impacts. If `hazard_impacts` is `None`, empty, or missing a zone, positive allocation is strictly 0 and the population remains in `unassigned_overflow`. Added tests for omitted argument, `None`, empty list `[]`, and per-zone missing signals.
+  - **Correct TTS Route Selection Precedence (`ENG-104`)**: Fixed route assessment mapping in `DeterministicTTSEngine.compute_tts_margins()` so that feasible detour routes (`is_available=True`) are preserved over blocked diagnostic routes sharing the same destination. Added regression test `test_tts_engine_does_not_overwrite_feasible_route_with_blocked_diagnostic_route`.
+  - **Split-Zone Conservative Transit Time (`ENG-104`)**: When a zone's population is split across multiple shelters, the TTS calculation evaluates routes to all assigned shelters and selects the conservative maximum transit duration (`max(transit_minutes)`). Added regression test `test_split_zone_allocation_conservative_transit_selection`.
+  - **Digest Precision & Conservative Transit Rounding (`ENG-103`)**: In `DeterministicRoutingEngine.compute_routes()`, replaced `round(float(v), 2)` in closure digest generation with exact float representation to prevent hash collisions near boundaries. Applied conservative ceil rounding (`math.ceil(total_transit_min * 10.0) / 10.0`) to reported transit duration.
+  - **Benchmark Harness & Synthetic Scenarios (`ENG-401`)**: Verified `run_time_to_safety_v3` harness in `engines/tests/test_benchmarks.py` using `evaluate_allocation_plan`. Confirmed 0 road closure violations, 0 hazard deadline violations, and 0 capacity violations on `coastal-cyclone-hist-01.json` with execution latency under 100ms.
+  - **Clean Static Checks**: `compileall` clean with code 0 across all engine and adapter modules.
+- **Files Modified**:
+  - `engines/tts_engines/routing_engine.py`
+  - `engines/tts_engines/shelter_engine.py`
+  - `engines/tts_engines/tts_engine.py`
+  - `engines/tests/test_benchmarks.py`
+  - `engines/tests/test_shelter_engine.py`
+  - `engines/tests/test_regression_prompt03.py`
+  - `engines/tests/test_regression_prompt04.py`
+  - `docs/progress/PROGRESS_ENGINES.md`
+  - `docs/handoffs/HANDOFF_ENGINES.md`
+  - `docs/ai_logs/AI_LOG_ENGINES.md`
+- **Verification & Test Evidence**:
+  - `py -3.13 scripts/validate_foundation.py`: PASSED (33 files, 9 JSON schemas, 8 API fixtures).
+  - `py -3.13 -m pytest engines/tests/ -v`: 48 passed in 0.60s.
+  - `py -3.13 -m pytest backend/tests/ -v`: 5 passed in 0.18s.
+  - `py -3.13 -m compileall engines backend/app/engine_adapters`: PASSED (0 errors).
+  - Total repository tests: 53/53 passing.

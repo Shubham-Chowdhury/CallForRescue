@@ -49,13 +49,20 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
         safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[ShelterAllocation], EngineCalculationReceipt]:
         buffer_min = max(0.0, float(safety_buffer_minutes))
+        # TASK 2: Missing, None, or empty hazard information strictly fails closed.
+        # No positive evacuation allocations may be produced without verified hazard impact windows.
         impact_map: dict[str, float] = {}
         if hazard_impacts:
-            impact_map = {h.zone_id: h.time_to_impact_minutes for h in hazard_impacts}
+            impact_map = {
+                h.zone_id: float(h.time_to_impact_minutes)
+                for h in hazard_impacts
+                if getattr(h, "time_to_impact_minutes", None) is not None
+                and h.time_to_impact_minutes >= 0
+            }
 
         # Step 4: Filter candidate routes before allocation
         # Must be is_available AND evacuation must finish before hazard arrival (TTS <= T_impact)
-        # TASK 2: Missing or unknown hazard information must fail closed. Do not permit positive allocations without valid hazard impact.
+        # Authoritative rule: If hazard_impacts is None, empty, or missing a zone, that zone cannot receive positive allocations.
         zone_by_id = {z.zone_id: z for z in zones}
         available_destinations_by_zone: dict[str, set[str]] = {}
         transit_time_by_zone_shelter: dict[tuple[str, str], float] = {}
@@ -68,16 +75,16 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
             if not z:
                 continue
 
-            # Check hazard impact deadline: if hazard_impacts list was provided, zone MUST be present with valid time_to_impact
-            if hazard_impacts is not None:
-                if r.zone_id not in impact_map:
-                    # Missing hazard deadline -> FAIL CLOSED (cannot verify feasibility)
-                    continue
-                time_to_impact = impact_map[r.zone_id]
-                tts_est = z.baseline_mobilization_minutes + z.baseline_clearance_minutes + r.estimated_transit_minutes + buffer_min
-                if tts_est > time_to_impact:
-                    # Infeasible: cannot reach shelter before hazard strikes!
-                    continue
+            # Strict fail-closed check: zone MUST have a validated positive impact window
+            if r.zone_id not in impact_map:
+                # Missing, empty, or invalid hazard signal -> FAIL CLOSED (zero allocation)
+                continue
+
+            time_to_impact = impact_map[r.zone_id]
+            tts_est = z.baseline_mobilization_minutes + z.baseline_clearance_minutes + r.estimated_transit_minutes + buffer_min
+            if tts_est > time_to_impact:
+                # Infeasible: cannot reach shelter before hazard strikes!
+                continue
 
             available_destinations_by_zone.setdefault(r.zone_id, set()).add(
                 r.destination_shelter_id

@@ -102,7 +102,7 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
             ),
             "blocked": sorted(list(blocked_set)),
             "closures": sorted(
-                [{"seg": k, "t": round(float(v), 2)} for k, v in closure_schedule.items()],
+                [{"seg": k, "t": float(v)} for k, v in closure_schedule.items()],
                 key=lambda x: x["seg"],
             ),
             "segments": sorted(
@@ -163,6 +163,9 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                 if feasible_path_edges is not None and len(feasible_path_edges) > 0:
                     # Feasible time-aware route discovered
                     segment_ids = [s.segment_id for s in feasible_path_edges]
+                    # Conservative rounding: ceil to 1 decimal place so transit is never understated into a false deadline pass
+                    import math
+                    cons_transit_min = math.ceil(total_transit_min * 10.0) / 10.0
                     zone_routes.append(
                         RouteAssessment(
                             route_id=route_id,
@@ -170,7 +173,7 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                             destination_shelter_id=shelter.shelter_id,
                             segment_ids=segment_ids,
                             total_distance_km=round(total_dist_km, 2),
-                            estimated_transit_minutes=round(total_transit_min, 1),
+                            estimated_transit_minutes=cons_transit_min,
                             congestion_factor=round(congestion_ratio, 2),
                             is_available=True,
                             blocked_segments=[],

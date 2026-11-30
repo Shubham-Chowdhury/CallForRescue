@@ -342,8 +342,17 @@ def test_zone_allocated_to_multiple_shelters(base_zones, base_shelters):
             calculation_ref="calc_ref_02",
         ),
     ]
+    hazard_impacts = [
+        HazardImpactResult(
+            zone_id="Z1",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.5,
+            impact_level="MEDIUM",
+            calculation_ref="test-hz-z1",
+        )
+    ]
     allocs, _ = shelter_engine.allocate_shelters(
-        zones=[base_zones[0]], shelters=[s1, s2], routes=routes
+        zones=[base_zones[0]], shelters=[s1, s2], routes=routes, hazard_impacts=hazard_impacts
     )
     assigned_s1 = sum(a.assigned_population for a in allocs if a.shelter_id == "S1")
     assigned_s2 = sum(a.assigned_population for a in allocs if a.shelter_id == "S2")
