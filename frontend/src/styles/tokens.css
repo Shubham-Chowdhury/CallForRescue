@@ -66,11 +66,11 @@
   --tts-space-8: 2rem;
 
   /* Shell Dimensions */
-  --tts-rail-width: 56px;
-  --tts-rail-width-expanded: 224px;
-  --tts-header-height: 48px;
-  --tts-cmdbar-height: 48px;
-  --tts-chief-rail-width: 280px;
+  --tts-rail-width: 64px;
+  --tts-rail-width-expanded: 232px;
+  --tts-header-height: 58px;
+  --tts-cmdbar-height: 54px;
+  --tts-chief-rail-width: 288px;
 
   /* Focus & Motion */
   --tts-focus-ring: 0 0 0 2px #111211, 0 0 0 4px #ff6038;

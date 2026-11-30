@@ -6,6 +6,21 @@
 
 ## Log Entries
 
+### 2026-11-30 — UI-01 Visual & Cartographic Rework (Developer C)
+- **Task IDs**: `UI-01` Visual Rework (Cartography, Typography, CHIEF Panel Declutter, Shell Composition)
+- **Scope**:
+  - Upgraded `frontend/src/features/operations-map/MapLibreVectorCanvas.tsx`: added mathematical WGS84 graticule + scenario frame (zero fabricated coastlines/terrain), procedural offscreen-canvas diagonal 45° hatching (`tts-hatch-orange`, `tts-hatch-neutral`), directional evacuation corridor chevrons (`tts-chevron-green`), distinct immediate-blockage (`#FF6038` dashed + `tts-blocked-x`) vs scheduled-closure (`#F59E0B` dotted-dash + `tts-scheduled-clock`) layers, outlined architectural shelter capacity rings (`tts-shelter-icon`), and offline-safe `map.project()` contextual map labels (zones, shelters, corridor timing pills, closure callouts).
+  - Updated `frontend/src/features/command-center/CommandCentreWorkspace.tsx`: rendered authoritative `impact_radius_km` geodesic zone envelopes explicitly tagged `SCHEMATIC ENVELOPE`, removed desktop floating telemetry boxes in favor of direct map-surface cartographic labels, and logged `HO-PRD-011` to Developer B for authoritative GeoJSON territorial polygons.
+  - Updated `frontend/src/features/command-center/ChiefExecutionRail.tsx`: collapsed all nodes by default to remove debug clutter, added clear `GEMINI ASSISTED` vs `DETERMINISTIC ENGINE` header badge, and kept raw execution evidence inside expandable node drawers.
+  - Updated `frontend/src/layouts/AppShell.tsx`, `frontend/src/styles/tokens.css`, and `frontend/src/styles/global.css`: enlarged Space Grotesk editorial metrics (`clamp(2.6rem, 3.85vw, 5rem)` on a single crisp row with dark bottom vignette fade), enlarged `callforrescue.` wordmark & `22px` rail icons, added framed `SIMULATION MODE` badge, and slimmed top prototype banner.
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 4.67s (`dist/assets/index--mWR_8t4.js`, `dist/assets/index-DIF9McAS.css`, `dist/precache-manifest.json`)
+  - `npm run test:e2e` -> `2 passed (6.3s)`
+  - `npm run test:e2e:integrated` -> `3 passed (14.7s)` against unmocked `origin/rc/v3.0-integrated` (`202d8f0`), visually verified at `1920x1080` and `1440x900`.
+
 ### 2026-11-30 — Premium Frontend Redesign Sprint `UI-00` + `UI-01` (Developer C)
 - **Task IDs**: `UI-00` (Shared Design System & Collapsible Navigation Shell), `UI-01` (Full-Bleed Map-First District Command Centre)
 - **Scope**:

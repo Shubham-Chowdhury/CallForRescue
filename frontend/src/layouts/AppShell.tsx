@@ -120,7 +120,7 @@ export function AppShell({
         <div className="tts-topbar__left">
           <div className="tts-brand">
             <span className="tts-brand__mark" aria-hidden="true">
-              <Activity size={20} strokeWidth={2.2} />
+              <Activity size={24} strokeWidth={2.2} />
             </span>
             <div>
               <h1 className="tts-brand__title">
@@ -128,14 +128,11 @@ export function AppShell({
                   callforrescue<span className="tts-brand__dot">.</span>
                 </span>
                 <span className="sr-only">
-                  Time-to-Safety V3.0 — CallForRescue
+                  Time-to-Safety V3.0 — CallForRescue · v
+                  {health?.contract_version ?? CONTRACT_VERSION}
+                  {health ? ` · API ${health.status.toUpperCase()}` : ""}
                 </span>
               </h1>
-              <p className="tts-brand__subtitle">
-                Time-to-Safety V3.0 &mdash; CallForRescue &middot; v
-                {health?.contract_version ?? CONTRACT_VERSION}
-                {health ? ` · API ${health.status.toUpperCase()}` : ""}
-              </p>
             </div>
           </div>
         </div>
@@ -203,6 +200,7 @@ export function AppShell({
             <option value="mock">Frontend Fixture Mock</option>
             <option value="live">Backend API (/api/v1)</option>
           </select>
+          <span className="tts-sim-mode-frame">SIMULATION MODE</span>
         </div>
       </header>
 
@@ -223,7 +221,7 @@ export function AppShell({
                   onSelectCommandSubTab?.("overview");
                 }}
               >
-                <Compass size={18} aria-hidden="true" />
+                <Compass size={22} strokeWidth={1.65} aria-hidden="true" />
                 <span className="tts-rail__label">District Command Centre</span>
               </button>
 
@@ -245,7 +243,7 @@ export function AppShell({
                             onSelectCommandSubTab(item.id);
                           }}
                         >
-                          <Icon size={18} aria-hidden="true" />
+                          <Icon size={22} strokeWidth={1.65} aria-hidden="true" />
                           <span className="tts-rail__label">{item.label}</span>
                         </button>
                       );
@@ -264,7 +262,7 @@ export function AppShell({
                 aria-selected={activeTab === "household"}
                 onClick={() => onSelectTab("household")}
               >
-                <Home size={18} aria-hidden="true" />
+                <Home size={22} strokeWidth={1.65} aria-hidden="true" />
                 <span className="tts-rail__label">Household Portal</span>
               </button>
               <button
@@ -274,7 +272,7 @@ export function AppShell({
                 aria-selected={activeTab === "field"}
                 onClick={() => onSelectTab("field")}
               >
-                <HardHat size={18} aria-hidden="true" />
+                <HardHat size={22} strokeWidth={1.65} aria-hidden="true" />
                 <span className="tts-rail__label">Field Operations</span>
               </button>
             </nav>

@@ -35,7 +35,28 @@ import {
   isWebGLSupported,
   MapLibreVectorCanvas,
   type GeoJsonFeatureCollection,
+  type MapAnnotation,
 } from "../operations-map/MapLibreVectorCanvas";
+
+function buildGeodesicCirclePolygon(
+  centerLon: number,
+  centerLat: number,
+  radiusKm: number,
+  steps = 64
+): number[][] {
+  const latRad = (centerLat * Math.PI) / 180;
+  const degLat = radiusKm / 111.32;
+  const degLon = radiusKm / (111.32 * Math.max(0.2, Math.cos(latRad)));
+  const ring: number[][] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    ring.push([
+      Number((centerLon + Math.cos(theta) * degLon).toFixed(5)),
+      Number((centerLat + Math.sin(theta) * degLat).toFixed(5)),
+    ]);
+  }
+  return ring;
+}
 import { ChiefExecutionRail } from "./ChiefExecutionRail";
 import { PlanPreviewPanel } from "./PlanPreviewPanel";
 import { ScenarioLauncher } from "./ScenarioLauncher";
@@ -359,30 +380,170 @@ export function CommandCentreWorkspace({
 
     const hazardsGeoJson: GeoJsonFeatureCollection = {
       type: "FeatureCollection",
-      features:
-        layers.hazards && activePlan
-          ? activePlan.hazard_impacts
-              .map((h) => {
-                const spec = scenarioTopology.hazard_timeline.find(
-                  (ht) => ht.zone_id === h.zone_id
-                );
-                const coords = spec
-                  ? [spec.center.lon, spec.center.lat]
-                  : scenarioTopology.zones.find((z) => z.zone_id === h.zone_id)
-                      ?.centroid;
-                if (!coords) return null;
-                return {
-                  type: "Feature" as const,
-                  geometry: { type: "Point" as const, coordinates: coords },
-                  properties: {
-                    id: h.zone_id,
-                    severity: h.impact_level.toUpperCase(),
-                  },
-                };
-              })
-              .filter((f): f is NonNullable<typeof f> => Boolean(f))
-          : [],
+      features: layers.hazards
+        ? scenarioTopology.hazard_timeline.map((spec) => {
+            const zTts = activePlan?.zone_tts_results.find(
+              (item) => item.zone_id === spec.zone_id
+            );
+            const infeasible = zTts
+              ? evaluateZoneTimingSemantics(
+                  zTts,
+                  activePlan?.route_assessments ?? [],
+                  activePlan?.shelter_allocations ?? [],
+                  activePlan?.division_assessments ?? []
+                ).isInfeasible
+              : false;
+            const ring = buildGeodesicCirclePolygon(
+              spec.center.lon,
+              spec.center.lat,
+              spec.impact_radius_km
+            );
+            return {
+              type: "Feature" as const,
+              geometry: { type: "Polygon" as const, coordinates: [ring] },
+              properties: {
+                id: spec.zone_id,
+                highRisk: infeasible || spec.severity_index >= 0.8,
+                infeasible,
+                severity: spec.severity_index,
+              },
+            };
+          })
+        : [],
     };
+
+    const centerLon =
+      (scenarioTopology.bounds.minLon + scenarioTopology.bounds.maxLon) / 2;
+    const centerLat =
+      (scenarioTopology.bounds.minLat + scenarioTopology.bounds.maxLat) / 2;
+
+    const annotations: MapAnnotation[] = [];
+
+    if (layers.zones) {
+      scenarioTopology.zones.forEach((z, idx) => {
+        const zTts = activePlan?.zone_tts_results.find(
+          (item) => item.zone_id === z.zone_id
+        );
+        const sem =
+          zTts && activePlan
+            ? evaluateZoneTimingSemantics(
+                zTts,
+                activePlan.route_assessments,
+                activePlan.shelter_allocations,
+                activePlan.division_assessments
+              )
+            : null;
+        const isEast = z.centroid[0] >= centerLon;
+        const isNorth = z.centroid[1] >= centerLat;
+        const cleanZoneTitle = z.zone_id
+          .replace(/^ZONE-/, "")
+          .replace(/-\d+$/, " ZONE")
+          .replace(/-/g, " ");
+        annotations.push({
+          id: `lbl-zone-${z.zone_id}`,
+          kind: "zone",
+          lon: z.centroid[0],
+          lat: z.centroid[1],
+          indexLabel: String(idx + 1).padStart(2, "0"),
+          title: cleanZoneTitle,
+          subtitle: `POP. ${z.population.toLocaleString()}`,
+          secondary: sem
+            ? sem.isTimingAvailable
+              ? `${formatNullableMinutes(zTts?.time_to_safety_minutes ?? null)} (${sem.marginDisplayLabel})`
+              : "UNAVAILABLE · SIP"
+            : undefined,
+          tone: sem?.isInfeasible ? "orange" : "neutral",
+          offsetX: isEast ? 16 : -148,
+          offsetY: isNorth ? -36 : 12,
+        });
+      });
+    }
+
+    if (layers.shelters) {
+      for (const sh of scenarioTopology.shelters) {
+        const assigned = (activePlan?.shelter_allocations ?? [])
+          .filter((a) => a.shelter_id === sh.shelter_id)
+          .reduce((sum, a) => sum + a.assigned_population, 0);
+        const remaining = Math.max(0, sh.available_capacity - assigned);
+        const util = shelterUtilMap.get(sh.shelter_id) ?? 0;
+        const isEast = sh.coordinates[0] >= centerLon;
+        const shortName = sh.shelter_id
+          .replace(/^SHLT-/, "SHELTER · ")
+          .replace(/-\d+$/, "")
+          .replace(/-/g, " ");
+        annotations.push({
+          id: `lbl-shelter-${sh.shelter_id}`,
+          kind: "shelter",
+          lon: sh.coordinates[0],
+          lat: sh.coordinates[1],
+          title: shortName,
+          subtitle: `CAP. ${sh.available_capacity.toLocaleString()}`,
+          secondary: activePlan
+            ? `AVAIL. ${remaining.toLocaleString()} (${util}%)`
+            : "READY",
+          tone: util >= 98 ? "orange" : "safe",
+          offsetX: isEast ? 32 : -232,
+          offsetY: -22,
+        });
+      }
+    }
+
+    if (layers.routes && activePlan) {
+      for (const zTts of activePlan.zone_tts_results) {
+        if (
+          zTts.evacuation_feasible === false ||
+          !zTts.recommended_route_id ||
+          zTts.time_to_safety_minutes === null
+        ) {
+          continue;
+        }
+        const route = activePlan.route_assessments.find(
+          (r) => r.route_id === zTts.recommended_route_id
+        );
+        if (!route || !route.is_available) continue;
+        const coords = resolveRoutePolyline(
+          scenarioTopology,
+          route.segment_ids,
+          route.zone_id,
+          route.destination_shelter_id
+        );
+        if (coords.length < 2) continue;
+        const mid = coords[Math.floor(coords.length / 2)];
+        annotations.push({
+          id: `lbl-route-${route.route_id}`,
+          kind: "corridor-time",
+          lon: mid[0],
+          lat: mid[1],
+          title: `${zTts.time_to_safety_minutes.toFixed(1)} min`,
+          tone: "safe",
+          offsetX: 0,
+          offsetY: -18,
+        });
+      }
+    }
+
+    if (layers.blocked) {
+      for (const seg of scenarioTopology.road_segments) {
+        const isBlocked =
+          seg.status === "CLOSED" ||
+          seg.status === "FLOODED" ||
+          blockedSet.has(seg.segment_id);
+        const sched = segmentClosureTimes[seg.segment_id];
+        if (!isBlocked && typeof sched !== "number") continue;
+        const coords = seg.exact_coordinates;
+        if (coords.length < 2) continue;
+        const mid = coords[Math.floor(coords.length / 2)];
+        annotations.push({
+          id: `lbl-closure-${seg.segment_id}`,
+          kind: isBlocked ? "blocked" : "scheduled",
+          lon: mid[0],
+          lat: mid[1],
+          title: isBlocked ? "ROAD BLOCKED" : `CLOSES @ T+${sched}m`,
+          subtitle: seg.segment_id,
+          tone: isBlocked ? "orange" : "amber",
+        });
+      }
+    }
 
     const sheltersGeoJson: GeoJsonFeatureCollection = {
       type: "FeatureCollection",
@@ -410,6 +571,7 @@ export function CommandCentreWorkspace({
       sheltersGeoJson,
       blockedSet,
       shelterUtilMap,
+      annotations,
     };
   }, [
     scenarioTopology,
@@ -531,6 +693,7 @@ export function CommandCentreWorkspace({
                 routesGeoJson={mapGeoJson.routesGeoJson}
                 hazardsGeoJson={mapGeoJson.hazardsGeoJson}
                 sheltersGeoJson={mapGeoJson.sheltersGeoJson}
+                annotations={mapGeoJson.annotations}
                 zoomScale={zoom}
                 onWebGLUnsupported={handleWebGLUnsupported}
                 onSelectFeature={handleMapSelect}
@@ -647,7 +810,7 @@ export function CommandCentreWorkspace({
               {selectedFeatureInfo
                 ? selectedFeatureInfo
                 : scenarioTopology
-                  ? `${scenarioTopology.scenario_id} · SYNTHETIC TOPOLOGY · ${
+                  ? `${scenarioTopology.scenario_id} · SCHEMATIC ENVELOPE · ${
                       activePlan
                         ? `${activePlan.zone_tts_results.length} zones · ${activePlan.route_assessments.length} routes`
                         : "awaiting run"

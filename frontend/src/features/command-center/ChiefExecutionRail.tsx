@@ -40,7 +40,7 @@ export function ChiefExecutionRail({
   collapsed,
   onToggleCollapse,
 }: ChiefExecutionRailProps) {
-  const [expandedNodeId, setExpandedNodeId] = useState<string | null>("chief-planner");
+  const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
 
   if (collapsed) {
     return (
@@ -119,15 +119,21 @@ export function ChiefExecutionRail({
     const fallbackReason =
       reasoning?.fallback_reason ?? chiefPayload?.fallback_reason ?? null;
 
+    const isGeminiAssisted =
+      !isMockMode &&
+      (planMode === "llm_bounded_plan" ||
+        Boolean(activePlan.execution_mode?.startsWith("chief_llm:"))) &&
+      accepted;
+
     nodes.push({
       id: "chief-planner",
       label: "CHIEF PLANNER",
-      status: accepted ? "completed" : "fallback",
+      status: isGeminiAssisted ? "completed" : "fallback",
       summaryLine: isMockMode
-        ? "MOCK TRACE"
-        : accepted
-          ? `ACCEPTED · ${providerId}`
-          : `FALLBACK · ${providerId}`,
+        ? "Fixture simulation"
+        : isGeminiAssisted
+          ? `Gemini assisted · ${providerId}`
+          : "Deterministic fallback",
       evidenceLines: [
         `Mode: ${planMode}`,
         `Provider: ${providerId}`,
@@ -247,12 +253,33 @@ export function ChiefExecutionRail({
     });
   }
 
+  const isGeminiMode =
+    !isMockMode &&
+    activePlan !== null &&
+    Boolean(
+      activePlan.execution_mode?.startsWith("chief_llm:") ||
+        (reasoning?.plan_mode === "llm_bounded_plan" && reasoning.accepted)
+    );
+
   return (
     <aside className="tts-chief-rail" aria-label="CHIEF execution graph">
       <div className="tts-chief-rail__header">
         <div>
           <h2 className="tts-chief-rail__title">CHIEF</h2>
           <div className="tts-chief-rail__sub">EXECUTION GRAPH</div>
+          {activePlan ? (
+            <div
+              className={`tts-chief-mode-tag ${
+                isGeminiMode ? "tts-chief-mode-tag--gemini" : ""
+              }`}
+            >
+              {isMockMode
+                ? "MOCK MODE"
+                : isGeminiMode
+                  ? "GEMINI ASSISTED"
+                  : "DETERMINISTIC ENGINE"}
+            </div>
+          ) : null}
         </div>
         <button
           type="button"
