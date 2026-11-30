@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .agents import AgentExecutionTraceEntry, DivisionAssessment, EvacuationWave
 from .common import (
@@ -55,6 +55,19 @@ class ScenarioRunRequest(StrictContractModel):
     blocked_road_segment_ids: list[str] = Field(default_factory=list)
     segment_closure_times: dict[str, float] = Field(default_factory=dict)
     safety_buffer_minutes: float = Field(default=10.0, ge=0.0, le=60.0)
+
+    @model_validator(mode="after")
+    def _validate_closure_times(self) -> ScenarioRunRequest:
+        import math
+
+        for seg_id, t_val in self.segment_closure_times.items():
+            if not seg_id.strip():
+                raise ValueError("segment_closure_times keys must be non-empty segment IDs.")
+            if not math.isfinite(t_val) or t_val < 0.0:
+                raise ValueError(
+                    f"segment_closure_times['{seg_id}'] must be a finite non-negative number."
+                )
+        return self
 
 
 class EvacuationPlanResponse(StrictContractModel):
