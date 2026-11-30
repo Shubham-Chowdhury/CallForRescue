@@ -452,18 +452,21 @@ function validateZoneAndRouteAssignment(
     );
   }
 
-  // Reject negative margins and shelter-in-place statuses as actionable evacuation guidance.
+  // Reject negative margins, missing routes, and shelter-in-place statuses as actionable evacuation guidance.
   if (
     zoneTts.safety_margin_minutes < 0 ||
     zoneTts.evacuation_status === "CRITICAL_DEFICIT" ||
     zoneTts.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
     !zoneTts.recommended_route_id
   ) {
-    return reject(
-      "UNAVAILABLE",
-      `Zone ${zoneId} has negative margin (${zoneTts.safety_margin_minutes.toFixed(1)}m) or status ${zoneTts.evacuation_status}; highway evacuation guidance cannot be issued.`,
-      zoneTts
-    );
+    const reason =
+      zoneTts.safety_margin_minutes < 0
+        ? `Zone ${zoneId} has a negative evacuation margin (${zoneTts.safety_margin_minutes.toFixed(1)}m) under ${zoneTts.evacuation_status}; evacuation cannot complete before hazard arrival.`
+        : !zoneTts.recommended_route_id ||
+            zoneTts.evacuation_status === "SHELTER_IN_PLACE_REQUIRED"
+          ? `Zone ${zoneId} has no viable evacuation route (${zoneTts.evacuation_status}; preparation-only lead gap is ${zoneTts.safety_margin_minutes.toFixed(1)}m with unavailable route transit); highway evacuation guidance is withheld and shelter-in-place applies.`
+          : `Zone ${zoneId} has status ${zoneTts.evacuation_status}; highway evacuation guidance cannot be issued.`;
+    return reject("UNAVAILABLE", reason, zoneTts);
   }
 
   // Exact recommended_route_id match ONLY — never select a route merely by zone_id.

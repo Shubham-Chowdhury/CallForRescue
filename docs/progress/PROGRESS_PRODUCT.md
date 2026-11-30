@@ -33,7 +33,7 @@
   - **Verified Synthetic Benchmarks (Task 8)**: Replaced ungrounded benchmark fixture guesses in `districtMapFixture.ts` & `EventsCommsAnalyticsView.tsx` with actual measured outputs from Developer B's B6 evaluator and integrated `418cc9e` runs (`verifiedBenchmarks.ts`), explicitly showing `N/A (HO-INT-002)` for unavailable livestock metrics and zero real-world claims.
   - **Full-Stack Browser Verification & UI Polish (Tasks 3, 5, 6, 7, 9)**: Created unmocked `frontend/playwright.integrated.config.ts` & `frontend/e2e/integrated.spec.ts` driving live FastAPI `CHIEFCoordinator` + `EngineAdapter` + SQLite (`418cc9e`); verified scenario execution, SSE replay, dynamic road closures, unauthorized `401` + authorized approval, briefing publication gating, world-state invalidation (`409`), offline startup persistence (`localStorage` + IndexedDB), cached-data expiry, and desktop/mobile responsiveness across 10 captured interface screenshots.
 - **Remaining Release Action**:
-  - Merge `dev/product` (this commit) and `dev/engines` (`8d4b4d8`) into `rc/v3.0-integrated` (`HO-PRD-008`) prior to the release PR into `main`.
+  - Merge `dev/product` (Functional Stabilization `C1`–`C9` + `BUG-012` Offline PWA fix) and `origin/dev/engines` (`d1cca17`) into `rc/v3.0-integrated` (`HO-PRD-008` / `HO-PRD-009`) prior to the release PR into `main`.
 
 ---
 
@@ -44,16 +44,25 @@
 | `PRD-101` | Implement FastAPI core, health, and scenario catalog routes | `DONE` | 2026-11-30 | Committed `b448aa2` |
 | `PRD-102` | Implement `ScenarioOrchestrationService` & official approval endpoints | `DONE` | 2026-11-30 | Hardened in `5cd66f9` & `d390e17` (`26/26` pytest) |
 | `PRD-103` | Build Frontend shell, simulation banner, and fixture-backed launcher | `DONE` | 2026-11-30 | Committed `5e4aa4d` |
-| `PRD-201` | Wire FastAPI service to live `CHIEFCoordinator` + `SafetyVerifier` | `DONE` (on `rc/v3.0-integrated`) | 2026-11-30 | Verified live on `origin/rc/v3.0-integrated` (`418cc9e`); PR merge into `main` pending (`HO-PRD-008`) |
-| `PRD-301` | Build Frontend Evacuation Dashboard (zones, routes, shelters, map, `calculation_ref`) | `DONE` | 2026-11-30 | Scenario-consistent topologies, MapLibre GL JS + SVG fallback (`ADR-008`), verified B6 benchmarks |
-| `PRD-302` | Build Frontend Division Inspector, Safety Gate & Official Approval UI | `DONE` | 2026-11-30 | Full `rc/v3.0-integrated` SSE (`task.completed`, `safety.started`, etc.), `briefing`, world-state invalidation & digest alignment |
-| `PRD-401` | Full-stack integration & UI safety-block regression tests | `DONE` | 2026-11-30 | Mock/route E2E (`2/2`) + unmocked live RC E2E (`1/1`) + Vitest (`23/23`) + `rc` backend/engines (`101/101`) passing |
+| `PRD-201` | Wire FastAPI service to live `CHIEFCoordinator` + `SafetyVerifier` | `DONE` (on `rc/v3.0-integrated`) | 2026-11-30 | Verified live on `origin/rc/v3.0-integrated` (`f221c42`); PR merge into `main` pending (`HO-PRD-008`) |
+| `PRD-301` | Build Frontend Evacuation Dashboard (zones, routes, shelters, map, `calculation_ref`) | `DONE` | 2026-11-30 | Fixed MapLibre bundled worker (`canvas` WebGL active), dynamic hazard slider (`>= 180m`), and `C1` infeasible timing clarity |
+| `PRD-302` | Build Frontend Division Inspector, Safety Gate & Official Approval UI | `DONE` | 2026-11-30 | Fixed canonical `CHIEF` division/agent taxonomy, `DIV-03` unavailable status, autofill prevention (`C4`), and live plan freshness refresh |
+| `PRD-401` | Full-stack integration & UI safety-block regression tests | `DONE` | 2026-11-30 | `26/26` Vitest + `2/2` `app.spec.ts` + `1/1` unmocked `integrated.spec.ts` (vs `f221c42`) + `26/26` `dev/product` pytest + `110/110` `rc` pytest passing |
+| `BUG-012` | Fix production offline PWA caching (`Vary: Origin`), dev SW guard, and first-session offline reload | `DONE` | 2026-11-30 | Bumped `tts-v3-shell-v3`, precached `/assets/*` with CORS/strict same-origin `ignoreVary` allowlist, guarded `registerPwaServiceWorker()` behind `import.meta.env.PROD`, verified session-1 offline reload without 2nd reload |
 
 ---
 
 ## Session Updates
 
-### 2026-11-30 — Prompt 06 Final Product Acceptance & Release Integration (Developer C)
+### 2026-11-30 — Functional Stabilization (`C1`–`C9`) & `BUG-012` Offline PWA Correction (Developer C)
+- **Root-Cause Verification (`BUG-012`)**:
+  - Confirmed Vite dev server (`5173`) cannot serve offline PWA reloads (no `/precache-manifest.json`, unbundled `/@vite/client` and `/src/main.tsx` fail offline), AND confirmed production `vite preview` (`4173`) failed Session-1 offline reload (`tts-v3-shell-v2`) because `<script crossorigin>`/`<link crossorigin>` sent `Origin` while `vite preview` returned `Vary: Origin` and `sw.js` called `caches.match(request)` without `{ ignoreVary: true }`.
+  - Updated `sw.js` + `vite.config.ts` to `tts-v3-shell-v3`, enforced strict allowlist (`/` / `/index.html` / `/manifest.webmanifest` / `/assets/*`) for both precaching (`cors`/`same-origin`) and offline `{ ignoreVary: true }` matching, failed SW install if essential bundles fail to precache, preserved unrelated origin caches, guarded SW registration behind `import.meta.env.PROD`, added dev SW/shell cleanup without deleting IndexedDB, and verified SW + Cache Storage + valid plan/packs in `HouseholdPortal.tsx` before confirming offline readiness.
+- **Functional Stabilization (`C1`–`C9`)**:
+  - **C1**: Added `frontend/src/utils/timingSemantics.ts`; fixed `PlanPreviewPanel`, `EvacuationView`, `OperationalMap`, `HouseholdPortal`, and `indexedDbStore.ts` so infeasible `SHELTER_IN_PLACE_REQUIRED` zones never display `0` transit or misleading positive margins (`+85.0m` mislabeled as negative margin) and clearly separate preparation baseline vs full evacuation duration.
+  - **C2**: Synchronized `ChiefConsole.tsx` `CORE_AGENTS` (`AGT-01`..`AGT-08`) with canonical backend definitions (`contracts/python/tts_contracts/common.py` + `pipeline.py`), removed fabricated `AGT-02`/`AGT-04` inference, mapped `DIV-03` `LIVESTOCK_DATA_UNAVAILABLE` to `UNAVAILABLE (DEFERRED)`, fixed `task.completed` vs `RUNNING` status resolution, and added `DETERMINISTIC` / `LLM-ASSISTED` / `COMPLETED-EXECUTION REPLAY` tags.
+  - **C3**: Fixed `MapLibreVectorCanvas.tsx` Web Worker 404 by bundling `maplibre-gl/dist/maplibre-gl-worker.mjs?url` via `setWorkerUrl(...)` (verified `canvas` WebGL active with 0 SVG fallback), wired `zoomScale`, feature click selection, search highlighting, and dynamic timeline max (`>= 180` min) in `OperationalMap.tsx`.
+  - **C4–C9**: Prevented browser autofill on `SafetyAndApprovalCentre.tsx`, refreshed authoritative backend plan metadata on reconnection/focus/tab activation in `App.tsx`, clarified non-integrated assistance/field-report queue status, updated `verifiedBenchmarks.ts` with `data/benchmark_results.json` (`d1cca17`) numbers + population conservation/shelter utilization KPIs, and verified full first-session offline reload (NO 2nd online reload) against live `origin/rc/v3.0-integrated` (`f221c42`).
 - Pushed `ebb98a0` & `eca18e8` cleanly to `origin/dev/product`; synced with `origin/rc/v3.0-integrated` (`418cc9e`) and `origin/dev/engines` (`8d4b4d8`).
 - Fixed real SSE `task.completed` / `safety.started` event listeners, `rc/v3.0-integrated` response-body metadata extraction (`world_state_version`, `expires_at`, `invalidated_at`, `execution_id`, `/briefing`), mobile digest/callout wrapping, scenario-aware demo presets, and verified B6 synthetic benchmark tables.
 - Verified end-to-end against unmocked live `418cc9e` FastAPI (`CHIEFCoordinator` + `EngineAdapter` + SQLite + SSE) via Playwright (`test:e2e:integrated`) with 10 clean UI screenshots.

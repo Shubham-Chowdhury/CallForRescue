@@ -7,6 +7,7 @@ import type {
   DistrictMapDataset,
 } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
+import { evaluateZoneTimingSemantics } from "../../utils/timingSemantics";
 
 export interface EvacuationViewProps {
   dataset: DistrictMapDataset | null;
@@ -74,8 +75,14 @@ export function EvacuationView({
           allocation?.shelter_id ?? route?.destination_shelter_id ?? null,
         route_id: route?.route_id ?? tts?.recommended_route_id ?? null,
         route_feasible: route ? route.is_available : null,
-        estimated_travel_minutes: route ? route.estimated_transit_minutes : null,
-        preparation_margin_minutes: tts ? tts.safety_margin_minutes : null,
+        estimated_travel_minutes:
+          route && route.is_available && tts?.recommended_route_id
+            ? route.estimated_transit_minutes
+            : null,
+        preparation_margin_minutes:
+          tts && tts.recommended_route_id && tts.evacuation_status !== "SHELTER_IN_PLACE_REQUIRED"
+            ? tts.safety_margin_minutes
+            : null,
         evacuation_status: tts ? tts.evacuation_status : "UNKNOWN",
         plan_state_label: planState,
         calculation_ref: tts?.calculation_ref ?? null,
@@ -122,6 +129,11 @@ export function EvacuationView({
         ) : (
           <div className="tts-stack">
             {activePlan.zone_tts_results.map((zone) => {
+              const timing = evaluateZoneTimingSemantics(
+                zone,
+                activePlan.route_assessments,
+                activePlan.shelter_allocations
+              );
               const maxMin = Math.max(
                 zone.time_to_impact_minutes,
                 zone.time_to_safety_minutes,
@@ -157,11 +169,8 @@ export function EvacuationView({
                     <span>
                       <strong className="mono">{zone.zone_id}</strong> &middot;{" "}
                       <span className="tabular">
-                        Margin:{" "}
-                        <strong>
-                          {zone.safety_margin_minutes >= 0 ? "+" : ""}
-                          {zone.safety_margin_minutes.toFixed(1)} min
-                        </strong>
+                        {timing.hasViableRoute ? "Margin: " : "Feasibility: "}
+                        <strong>{timing.marginDisplayLabel}</strong>
                       </span>
                     </span>
                     <div
@@ -182,6 +191,18 @@ export function EvacuationView({
                       </button>
                     </div>
                   </div>
+                  {timing.infeasibilityReason ? (
+                    <div
+                      style={{
+                        color: "var(--tts-critical)",
+                        fontSize: "0.78rem",
+                        marginBottom: "0.4rem",
+                      }}
+                    >
+                      <strong>Infeasibility Reason:</strong>{" "}
+                      {timing.infeasibilityReason}
+                    </div>
+                  ) : null}
                   <div
                     style={{
                       display: "grid",
@@ -191,10 +212,20 @@ export function EvacuationView({
                   >
                     <div>
                       <span>
-                        T_safety ({zone.time_to_safety_minutes}m = mob{" "}
-                        {zone.mobilization_minutes} + clr{" "}
-                        {zone.clearance_minutes} + tr {zone.transit_minutes} +
-                        buf {zone.safety_buffer_minutes})
+                        {timing.hasViableRoute ? (
+                          <>
+                            Full Evacuation Duration ({zone.time_to_safety_minutes.toFixed(1)}m = prep{" "}
+                            {timing.preparationMinutes.toFixed(1)}m [mob{" "}
+                            {zone.mobilization_minutes} + clr {zone.clearance_minutes} + buf{" "}
+                            {zone.safety_buffer_minutes}] + transit {zone.transit_minutes.toFixed(1)}m)
+                          </>
+                        ) : (
+                          <>
+                            Preparation Baseline Only ({timing.preparationMinutes.toFixed(1)}m = mob{" "}
+                            {zone.mobilization_minutes} + clr {zone.clearance_minutes} + buf{" "}
+                            {zone.safety_buffer_minutes}; Route Transit: {timing.transitLabel})
+                          </>
+                        )}
                       </span>
                       <div
                         style={{
@@ -208,10 +239,7 @@ export function EvacuationView({
                           style={{
                             width: `${ttsPct}%`,
                             height: "100%",
-                            background:
-                              zone.safety_margin_minutes < 0
-                                ? "#b91c1c"
-                                : "#1d4ed8",
+                            background: timing.isInfeasible ? "#b91c1c" : "#1d4ed8",
                           }}
                         />
                       </div>
@@ -371,8 +399,13 @@ export function EvacuationView({
                             <>
                               <span className="mono">{row.route_id}</span> (
                               {row.route_feasible ? "OPEN" : "BLOCKED"},{" "}
-                              {row.estimated_travel_minutes}m)
+                              {row.estimated_travel_minutes !== null
+                                ? `${row.estimated_travel_minutes}m`
+                                : "Transit Unavailable"}
+                              )
                             </>
+                          ) : row.plan_state_label === "INFEASIBLE" ? (
+                            "Route Transit Unavailable (Shelter-in-Place)"
                           ) : (
                             "UNKNOWN"
                           )}
@@ -380,7 +413,9 @@ export function EvacuationView({
                         <td className="tabular">
                           {row.preparation_margin_minutes !== null
                             ? `${row.preparation_margin_minutes.toFixed(1)} min`
-                            : "UNKNOWN"}
+                            : row.plan_state_label === "INFEASIBLE"
+                              ? "Infeasible"
+                              : "UNKNOWN"}
                         </td>
                         <td>
                           <span

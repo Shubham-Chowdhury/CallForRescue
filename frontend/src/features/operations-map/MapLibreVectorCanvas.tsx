@@ -1,9 +1,11 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   Map as MapLibreMap,
+  setWorkerUrl,
   type GeoJSONSource,
   type StyleSpecification,
 } from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useRef, useState } from "react";
 
 export interface GeoJsonFeatureCollection {
@@ -32,6 +34,11 @@ export interface MapLibreVectorCanvasProps {
   sheltersGeoJson: GeoJsonFeatureCollection;
   zoomScale: number;
   onWebGLUnsupported: () => void;
+  onSelectFeature?: (
+    kind: "zone" | "shelter" | "road",
+    id: string,
+    blocked?: boolean
+  ) => void;
   ariaLabel: string;
 }
 
@@ -68,8 +75,10 @@ export function isWebGLSupported(): boolean {
 
 /**
  * Offline-safe MapLibre GL JS vector GeoJSON renderer (`ADR-008`).
- * Uses a local GeoJSON-only `StyleSpecification` (no external tile CDN dependency)
- * and invokes `onWebGLUnsupported` cleanly when WebGL is absent.
+ * - Configures bundled Vite worker URL (`maplibre-gl-worker.mjs?url`) so production
+ *   and offline PWA builds never attempt missing relative worker fetches.
+ * - Uses a local GeoJSON-only `StyleSpecification` (no external tile CDN dependency)
+ *   and invokes `onWebGLUnsupported` cleanly when WebGL is absent.
  */
 export function MapLibreVectorCanvas({
   bounds,
@@ -80,11 +89,18 @@ export function MapLibreVectorCanvas({
   sheltersGeoJson,
   zoomScale,
   onWebGLUnsupported,
+  onSelectFeature,
   ariaLabel,
 }: MapLibreVectorCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const baseZoomRef = useRef<number | null>(null);
+  const selectFeatureRef = useRef(onSelectFeature);
   const [mapReady, setMapReady] = useState(false);
+
+  useEffect(() => {
+    selectFeatureRef.current = onSelectFeature;
+  }, [onSelectFeature]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -95,6 +111,8 @@ export function MapLibreVectorCanvas({
 
     let disposed = false;
     try {
+      setWorkerUrl(maplibreWorkerUrl);
+
       const centerLon = (bounds.minLon + bounds.maxLon) / 2;
       const centerLat = (bounds.minLat + bounds.maxLat) / 2;
 
@@ -226,10 +244,25 @@ export function MapLibreVectorCanvas({
           source: "tts-zones",
           filter: ["==", ["geometry-type"], "Point"],
           paint: {
-            "circle-radius": 8,
+            "circle-radius": [
+              "case",
+              ["==", ["get", "highlighted"], true],
+              11,
+              8,
+            ],
             "circle-color": "#ffffff",
-            "circle-stroke-color": "#0f172a",
-            "circle-stroke-width": 2,
+            "circle-stroke-color": [
+              "case",
+              ["==", ["get", "highlighted"], true],
+              "#1d4ed8",
+              "#0f172a",
+            ],
+            "circle-stroke-width": [
+              "case",
+              ["==", ["get", "highlighted"], true],
+              3,
+              2,
+            ],
           },
         });
         map.addLayer({
@@ -237,7 +270,12 @@ export function MapLibreVectorCanvas({
           type: "circle",
           source: "tts-shelters",
           paint: {
-            "circle-radius": 8,
+            "circle-radius": [
+              "case",
+              ["==", ["get", "highlighted"], true],
+              11,
+              8,
+            ],
             "circle-color": [
               "case",
               ["==", ["get", "shelter_kind"], "HUMAN"],
@@ -249,6 +287,40 @@ export function MapLibreVectorCanvas({
           },
         });
 
+        const interactiveLayers = [
+          "tts-zones-point",
+          "tts-shelters-point",
+          "tts-roads-line",
+        ];
+        for (const layerId of interactiveLayers) {
+          map.on("mouseenter", layerId, () => {
+            map.getCanvas().style.cursor = "pointer";
+          });
+          map.on("mouseleave", layerId, () => {
+            map.getCanvas().style.cursor = "";
+          });
+        }
+
+        map.on("click", "tts-zones-point", (ev) => {
+          const id = ev.features?.[0]?.properties?.id;
+          if (typeof id === "string") {
+            selectFeatureRef.current?.("zone", id);
+          }
+        });
+        map.on("click", "tts-shelters-point", (ev) => {
+          const id = ev.features?.[0]?.properties?.id;
+          if (typeof id === "string") {
+            selectFeatureRef.current?.("shelter", id);
+          }
+        });
+        map.on("click", "tts-roads-line", (ev) => {
+          const props = ev.features?.[0]?.properties;
+          if (typeof props?.id === "string") {
+            selectFeatureRef.current?.("road", props.id, Boolean(props.blocked));
+          }
+        });
+
+        map.resize();
         map.fitBounds(
           [
             [bounds.minLon, bounds.minLat],
@@ -256,6 +328,7 @@ export function MapLibreVectorCanvas({
           ],
           { padding: 36, animate: false }
         );
+        baseZoomRef.current = map.getZoom();
         setMapReady(true);
       });
 
@@ -268,6 +341,7 @@ export function MapLibreVectorCanvas({
       return () => {
         disposed = true;
         setMapReady(false);
+        baseZoomRef.current = null;
         map.remove();
         mapRef.current = null;
       };
@@ -307,13 +381,19 @@ export function MapLibreVectorCanvas({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    map.fitBounds(
-      [
-        [bounds.minLon, bounds.minLat],
-        [bounds.maxLon, bounds.maxLat],
-      ],
-      { padding: Math.max(12, Math.round(36 / zoomScale)), animate: false }
-    );
+    if (zoomScale === 1) {
+      map.fitBounds(
+        [
+          [bounds.minLon, bounds.minLat],
+          [bounds.maxLon, bounds.maxLat],
+        ],
+        { padding: 36, animate: false }
+      );
+      baseZoomRef.current = map.getZoom();
+      return;
+    }
+    const baseZoom = baseZoomRef.current ?? map.getZoom();
+    map.setZoom(Math.max(1, baseZoom + Math.log2(zoomScale)));
   }, [bounds, zoomScale, mapReady]);
 
   return (

@@ -29,6 +29,7 @@ import type {
   ShelterDirectoryEntry,
 } from "../../types/commandCenter";
 import type { EvacuationPlanResponse } from "../../types/contracts";
+import { evaluateZoneTimingSemantics } from "../../utils/timingSemantics";
 
 const LAYER_LABELS: { id: MapLayerId; label: string }[] = [
   { id: "district_boundary", label: "Geographic Boundaries" },
@@ -148,15 +149,35 @@ export function OperationalMap({
     [activePlan]
   );
 
-  const recommendedRouteIds = useMemo(
-    () =>
-      new Set(
-        (activePlan?.zone_tts_results ?? [])
-          .map((z) => z.recommended_route_id)
-          .filter((id): id is string => Boolean(id))
-      ),
-    [activePlan]
-  );
+  const recommendedRouteIds = useMemo(() => {
+    const validRoutes = new Set(
+      (activePlan?.route_assessments ?? [])
+        .filter((r) => r.is_available && r.blocked_segments.length === 0)
+        .map((r) => r.route_id)
+    );
+    return new Set(
+      (activePlan?.zone_tts_results ?? [])
+        .filter(
+          (z) =>
+            z.evacuation_status !== "SHELTER_IN_PLACE_REQUIRED" &&
+            z.safety_margin_minutes >= 0 &&
+            z.recommended_route_id !== null &&
+            validRoutes.has(z.recommended_route_id)
+        )
+        .map((z) => z.recommended_route_id)
+        .filter((id): id is string => Boolean(id))
+    );
+  }, [activePlan]);
+
+  const maxTimelineMinute = useMemo(() => {
+    const horizons = [
+      ...(activePlan?.hazard_impacts.map((h) => h.time_to_impact_minutes) ?? []),
+      ...dataset.flood_risks.map((f) => f.onset_minute),
+      120,
+    ];
+    const maxVal = Math.max(...horizons);
+    return Math.max(120, Math.ceil(maxVal / 30) * 30);
+  }, [activePlan, dataset.flood_risks]);
 
   const activeFloods = useMemo(
     () =>
@@ -189,7 +210,14 @@ export function OperationalMap({
         ? scenarioTopology.zones.map((z) => ({
             type: "Feature",
             geometry: { type: "Point", coordinates: z.centroid },
-            properties: { id: z.zone_id, name: z.name },
+            properties: {
+              id: z.zone_id,
+              name: z.name,
+              highlighted:
+                normalizedQuery.length > 0 &&
+                (z.zone_id.toLowerCase().includes(normalizedQuery) ||
+                  z.name.toLowerCase().includes(normalizedQuery)),
+            },
           }))
         : [],
     };
@@ -266,7 +294,14 @@ export function OperationalMap({
         ? scenarioTopology.shelters.map((s) => ({
             type: "Feature",
             geometry: { type: "Point", coordinates: s.coordinates },
-            properties: { id: s.shelter_id, shelter_kind: "HUMAN" },
+            properties: {
+              id: s.shelter_id,
+              shelter_kind: "HUMAN",
+              highlighted:
+                normalizedQuery.length > 0 &&
+                (s.shelter_id.toLowerCase().includes(normalizedQuery) ||
+                  s.name.toLowerCase().includes(normalizedQuery)),
+            },
           }))
         : [],
     };
@@ -285,6 +320,7 @@ export function OperationalMap({
     activePlan,
     recommendedRouteIds,
     timelineMinute,
+    normalizedQuery,
   ]);
 
   const syntheticGeoJson = useMemo(() => {
@@ -304,14 +340,30 @@ export function OperationalMap({
             ]
           : []),
         ...(visibleLayers.village_boundaries
-          ? dataset.zones.map((z) => ({
-              type: "Feature" as const,
-              geometry: {
-                type: "Polygon" as const,
-                coordinates: [[...z.polygon, z.polygon[0]]],
-              },
-              properties: { id: z.zone_id, name: z.village_name },
-            }))
+          ? dataset.zones.flatMap((z) => {
+              const highlighted =
+                normalizedQuery.length > 0 &&
+                (z.zone_id.toLowerCase().includes(normalizedQuery) ||
+                  z.village_name.toLowerCase().includes(normalizedQuery));
+              return [
+                {
+                  type: "Feature" as const,
+                  geometry: {
+                    type: "Polygon" as const,
+                    coordinates: [[...z.polygon, z.polygon[0]]],
+                  },
+                  properties: { id: z.zone_id, name: z.village_name, highlighted },
+                },
+                {
+                  type: "Feature" as const,
+                  geometry: {
+                    type: "Point" as const,
+                    coordinates: z.centroid,
+                  },
+                  properties: { id: z.zone_id, name: z.village_name, highlighted },
+                },
+              ];
+            })
           : []),
       ],
     };
@@ -382,7 +434,47 @@ export function OperationalMap({
       hazardsGeoJson,
       sheltersGeoJson,
     };
-  }, [dataset, visibleLayers, activeFloods, matchingRoutes]);
+  }, [dataset, visibleLayers, activeFloods, matchingRoutes, normalizedQuery]);
+
+  const handleMapLibreSelectFeature = useCallback(
+    (kind: "zone" | "shelter" | "road", id: string, blocked?: boolean) => {
+      if (kind === "zone") {
+        setSelected({ kind: "zone", zoneId: id });
+        return;
+      }
+      if (kind === "shelter") {
+        if (scenarioTopology) {
+          const match = scenarioTopology.shelters.find((s) => s.shelter_id === id);
+          if (match) {
+            setSelected({ kind: "scenario_shelter", shelter: match });
+            return;
+          }
+        }
+        const mockShelter = dataset.shelters.find((s) => s.shelter_id === id);
+        if (mockShelter) {
+          setSelected({ kind: "shelter", shelter: mockShelter });
+        }
+        return;
+      }
+      if (kind === "road") {
+        if (scenarioTopology) {
+          const seg = scenarioTopology.road_segments.find(
+            (s) => s.segment_id === id
+          );
+          if (seg) {
+            setSelected({
+              kind: "scenario_segment",
+              segment: seg,
+              isBlocked: Boolean(blocked),
+            });
+            return;
+          }
+        }
+        setSelected({ kind: "segment", segmentId: id });
+      }
+    },
+    [scenarioTopology, dataset.shelters]
+  );
 
   const toggleLayer = (layerId: MapLayerId) => {
     setVisibleLayers((prev) => ({ ...prev, [layerId]: !prev[layerId] }));
@@ -545,7 +637,7 @@ export function OperationalMap({
                   id="map-timeline-slider"
                   type="range"
                   min={0}
-                  max={120}
+                  max={maxTimelineMinute}
                   step={15}
                   value={timelineMinute}
                   onChange={(event) =>
@@ -600,6 +692,7 @@ export function OperationalMap({
                   sheltersGeoJson={scenarioGeoJson.sheltersGeoJson}
                   zoomScale={zoom}
                   onWebGLUnsupported={handleWebGLUnsupported}
+                  onSelectFeature={handleMapLibreSelectFeature}
                   ariaLabel={`Scenario-consistent MapLibre vector map for ${scenarioTopology.scenario_id}`}
                 />
               ) : (
@@ -953,14 +1046,34 @@ export function OperationalMap({
                         </div>
                       );
                     }
+                    const timing = evaluateZoneTimingSemantics(
+                      tts,
+                      activePlan?.route_assessments ?? [],
+                      activePlan?.shelter_allocations ?? []
+                    );
                     return (
                       <div className="tts-stack" style={{ fontSize: "0.84rem" }}>
                         <ZoneStatusBadge status={tts.evacuation_status} />
                         <div className="tabular">
-                          T_safety: {tts.time_to_safety_minutes}m &middot;
-                          T_impact: {tts.time_to_impact_minutes}m &middot; Margin:{" "}
-                          <strong>{tts.safety_margin_minutes}m</strong>
+                          {timing.hasViableRoute ? (
+                            <>
+                              Full T_safety: {tts.time_to_safety_minutes}m (Prep{" "}
+                              {timing.preparationMinutes}m + Transit {timing.transitLabel})
+                            </>
+                          ) : (
+                            <>
+                              Prep Baseline: {timing.preparationMinutes}m &middot; Transit:{" "}
+                              {timing.transitLabel}
+                            </>
+                          )}{" "}
+                          &middot; T_impact: {tts.time_to_impact_minutes}m &middot;{" "}
+                          <strong>{timing.marginDisplayLabel}</strong>
                         </div>
+                        {timing.infeasibilityReason ? (
+                          <div style={{ color: "var(--tts-critical)", fontSize: "0.8rem" }}>
+                            {timing.infeasibilityReason}
+                          </div>
+                        ) : null}
                         <div className="mono">ref: {tts.calculation_ref}</div>
                       </div>
                     );
@@ -1025,7 +1138,7 @@ export function OperationalMap({
                 id="map-timeline-slider"
                 type="range"
                 min={0}
-                max={120}
+                max={maxTimelineMinute}
                 step={15}
                 value={timelineMinute}
                 onChange={(event) =>
@@ -1091,6 +1204,7 @@ export function OperationalMap({
                 sheltersGeoJson={syntheticGeoJson.sheltersGeoJson}
                 zoomScale={zoom}
                 onWebGLUnsupported={handleWebGLUnsupported}
+                onSelectFeature={handleMapLibreSelectFeature}
                 ariaLabel="Interactive Bay Harbor District MapLibre GL evacuation map"
               />
             ) : (
@@ -1548,14 +1662,34 @@ export function OperationalMap({
                       </div>
                     );
                   }
+                  const timing = evaluateZoneTimingSemantics(
+                    tts,
+                    activePlan?.route_assessments ?? [],
+                    activePlan?.shelter_allocations ?? []
+                  );
                   return (
                     <div className="tts-stack" style={{ fontSize: "0.84rem" }}>
                       <ZoneStatusBadge status={tts.evacuation_status} />
                       <div className="tabular">
-                        T_safety: {tts.time_to_safety_minutes}m &middot;
-                        T_impact: {tts.time_to_impact_minutes}m &middot; Margin:{" "}
-                        <strong>{tts.safety_margin_minutes}m</strong>
+                        {timing.hasViableRoute ? (
+                          <>
+                            Full T_safety: {tts.time_to_safety_minutes}m (Prep{" "}
+                            {timing.preparationMinutes}m + Transit {timing.transitLabel})
+                          </>
+                        ) : (
+                          <>
+                            Prep Baseline: {timing.preparationMinutes}m &middot; Transit:{" "}
+                            {timing.transitLabel}
+                          </>
+                        )}{" "}
+                        &middot; T_impact: {tts.time_to_impact_minutes}m &middot;{" "}
+                        <strong>{timing.marginDisplayLabel}</strong>
                       </div>
+                      {timing.infeasibilityReason ? (
+                        <div style={{ color: "var(--tts-critical)", fontSize: "0.8rem" }}>
+                          {timing.infeasibilityReason}
+                        </div>
+                      ) : null}
                       <div className="mono">ref: {tts.calculation_ref}</div>
                     </div>
                   );

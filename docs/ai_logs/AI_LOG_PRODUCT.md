@@ -6,6 +6,27 @@
 
 ## Log Entries
 
+### 2026-11-30 — Functional Stabilization (`C1`–`C9`) & `BUG-012` Offline PWA Correction (Developer C)
+- **Task IDs**: `C1`–`C9`, `BUG-012` (`PRD-301`, `PRD-302`, `PRD-401`)
+- **Scope**:
+  - `frontend/public/sw.js`, `frontend/vite.config.ts`, `frontend/src/offline/serviceWorkerRegistration.ts`, `frontend/src/main.tsx`, `frontend/README.md`: Resolved Session-1 offline blank-screen defect (`Vary: Origin` mismatch on `crossorigin` bundles), bumped cache version to `tts-v3-shell-v3`, restricted `ignoreVary: true` fallback & cache writes to explicitly allowlisted same-origin shell/asset URLs (`/` / `/index.html` / `/manifest.webmanifest` / `/assets/*`), failed SW installation when essential assets fail to precache, preserved unrelated origin caches, guarded SW registration behind `import.meta.env.PROD`, cleaned up unsupported dev SWs/caches without clearing IndexedDB, and enforced active SW + Cache Storage + plan/pack verification in `HouseholdPortal.tsx` & `App.tsx`.
+  - `frontend/src/utils/timingSemantics.ts`, `frontend/src/offline/indexedDbStore.ts`, `frontend/src/features/command-center/{PlanPreviewPanel,OperationsOverview}.tsx`, `frontend/src/features/evacuation/EvacuationView.tsx`, `frontend/src/features/household/HouseholdPortal.tsx`: Corrected infeasible timing math representation (`C1`), distinguishing preparation baseline from full evacuation duration, displaying `"Unavailable (no viable route)"` instead of `0` transit, replacing misleading `+85.0m` positive margins/negative-margin wording with explicit infeasibility reasons, and deduplicating shelter capacity across multi-zone assignments.
+  - `frontend/src/features/chief-console/ChiefConsole.tsx`: Synchronized `AGT-01`..`AGT-08` and `DIV-01`..`DIV-05` with canonical contracts (`common.py`, `pipeline.py`), removed fabricated `AGT-02`/`AGT-04` inferences, classified `DIV-03` (`LIVESTOCK_DATA_UNAVAILABLE`) as `UNAVAILABLE (DEFERRED)`, fixed `task.completed` vs `RUNNING` status resolution, and surfaced `DETERMINISTIC` / `LLM-ASSISTED` / `COMPLETED-EXECUTION REPLAY` tags.
+  - `frontend/src/features/operations-map/{MapLibreVectorCanvas,OperationalMap}.tsx`: Resolved missing `maplibre-gl-worker.mjs` 404 by passing bundled `maplibre-gl/dist/maplibre-gl-worker.mjs?url` to `setWorkerUrl(...)` (MapLibre WebGL `<canvas>` active without SVG fallback), wired zoomScale, interactive feature clicks, search highlighting, and dynamic hazard slider horizon (`>= 180` min).
+  - `frontend/src/features/approvals/SafetyAndApprovalCentre.tsx`, `frontend/src/features/volunteer/FieldOpsPortal.tsx`, `frontend/src/fixtures/verifiedBenchmarks.ts`, `frontend/src/features/events/EventsCommsAnalyticsView.tsx`, `frontend/src/App.tsx`: Added credential autofill suppression (`autoComplete="new-password"` / `"off"`), authoritative plan refresh on focus/reconnect/tab switch, honest non-synced queue policy copy, updated benchmarks from `origin/dev/engines:data/benchmark_results.json` (`d1cca17`) with population conservation KPIs, and unit + unmocked first-session offline reload Playwright tests against `origin/rc/v3.0-integrated` (`f221c42`).
+- **Verification (Post-Final Edit)**:
+  - `scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `pytest backend/tests -q` (with `dev/product` `PYTHONPATH`) -> `26 passed, 1 warning in 1.01s`
+  - `ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `mypy contracts/python/tts_contracts backend/app` -> `Success: no issues found in 35 source files`
+  - `..\CallForRescue-rc` (`f221c42`): `pytest engines/tests backend/tests -q` -> `110 passed, 1 warning in 4.14s`
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` test files, `26 passed (26)` tests
+  - `npm run build` -> Built cleanly (`dist/assets/index-Bq4a7bNZ.js`, `dist/assets/index-Dw_QxLAJ.css`, `dist/assets/maplibre-gl-worker-B9FtPRkf.mjs`, `dist/precache-manifest.json` `tts-v3-shell-v3`)
+  - `npm run test:e2e` -> `2 passed` (`app.spec.ts`)
+  - `npm run test:e2e:integrated` -> `1 passed` (`integrated.spec.ts` unmocked vs `origin/rc/v3.0-integrated` `f221c42`, including mandatory first-session offline reload without 2nd online reload)
+
 ### 2026-11-30 — Prompt 06: Release Candidate Alignment, Verified Benchmarks & Unmocked Integrated E2E (Developer C)
 - **Task IDs**: Prompt 06 Tasks 1–10 (`PRD-301`, `PRD-302`, `PRD-401`)
 - **Scope**:

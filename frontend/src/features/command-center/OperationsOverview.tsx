@@ -62,20 +62,27 @@ export function OperationsOverview({
 
   const shelterSummary = activePlan
     ? (() => {
-        const uniqueShelters = new Set(
-          activePlan.shelter_allocations.map((a) => a.shelter_id)
-        ).size;
-        const totalCap = activePlan.shelter_allocations.reduce(
-          (sum, a) => sum + a.shelter_available_capacity,
+        const reachableAllocs = activePlan.shelter_allocations.filter(
+          (a) => a.shelter_id !== "NONE"
+        );
+        const capByShelter = new Map<string, number>();
+        for (const a of reachableAllocs) {
+          capByShelter.set(
+            a.shelter_id,
+            Math.max(capByShelter.get(a.shelter_id) ?? 0, a.shelter_available_capacity)
+          );
+        }
+        const totalCap = Array.from(capByShelter.values()).reduce(
+          (sum, c) => sum + c,
           0
         );
-        const totalAssigned = activePlan.shelter_allocations.reduce(
+        const totalAssigned = reachableAllocs.reduce(
           (sum, a) => sum + a.assigned_population,
           0
         );
         const pct =
           totalCap > 0 ? Math.round((totalAssigned / totalCap) * 100) : 0;
-        return `${uniqueShelters} allocated (${pct}% assigned)`;
+        return `${capByShelter.size} allocated (${pct}% utilized)`;
       })()
     : isMockMode && dataset
     ? (() => {
@@ -105,7 +112,16 @@ export function OperationsOverview({
       : "N/A (API contract)";
 
   const activeAgents = activePlan
-    ? new Set(activePlan.agent_trace.map((entry) => entry.agent_id)).size
+    ? new Set([
+        ...activePlan.agent_trace.map((entry) => entry.agent_id),
+        ...activePlan.division_assessments
+          .filter(
+            (d) =>
+              !d.warnings.some((w) => w.toUpperCase().includes("UNAVAILABLE")) &&
+              !d.summary.toLowerCase().includes("unavailable")
+          )
+          .map((d) => d.lead_agent),
+      ]).size
     : 0;
 
   const pendingApprovals =

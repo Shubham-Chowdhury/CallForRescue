@@ -16,7 +16,7 @@ function ttsPrecacheManifestPlugin(): Plugin {
         fileName: "precache-manifest.json",
         source: JSON.stringify(
           {
-            cache_version: "tts-v3-shell-v2",
+            cache_version: "tts-v3-shell-v3",
             generated_at: new Date().toISOString(),
             assets: Array.from(assets).sort(),
           },

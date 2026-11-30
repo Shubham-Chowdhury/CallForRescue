@@ -196,5 +196,83 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
     expect(livePendingHtml).not.toContain("Fill Isolated Local Mock Official");
     expect(livePendingHtml).toContain("digest-abc-123");
     expect(livePendingHtml).toContain("ws-server-42");
+    expect(livePendingHtml).toContain('autoComplete="off"');
+    expect(livePendingHtml).toContain('autoComplete="new-password"');
+  });
+
+  it("enforces C1 infeasible timing clarity and C2 canonical CHIEF unavailable/non-fabricated status", () => {
+    const infeasiblePlan: EvacuationPlanResponse = {
+      ...verified,
+      zone_tts_results: [
+        {
+          zone_id: "ZONE-COASTAL-01",
+          mobilization_minutes: 25,
+          clearance_minutes: 35,
+          transit_minutes: 0,
+          safety_buffer_minutes: 5,
+          time_to_safety_minutes: 65,
+          time_to_impact_minutes: 150,
+          safety_margin_minutes: 85,
+          evacuation_status: "SHELTER_IN_PLACE_REQUIRED",
+          recommended_route_id: null,
+          calculation_ref: "eng-03-run-coastal",
+        },
+      ],
+      route_assessments: [
+        {
+          route_id: "RTE-COASTAL-01",
+          zone_id: "ZONE-COASTAL-01",
+          destination_shelter_id: "SHLT-HIGH-GROUND-01",
+          segment_ids: ["SEG-DIRECT-ESCAPE-4"],
+          total_distance_km: 18.2,
+          estimated_transit_minutes: 170,
+          congestion_factor: 1.4,
+          is_available: false,
+          blocked_segments: ["SEG-DIRECT-ESCAPE-4"],
+          calculation_ref: "eng-02-run-coastal",
+        },
+      ],
+      agent_trace: verified.agent_trace.filter(
+        (t) => t.agent_id !== "AGT-02" && t.agent_id !== "AGT-04"
+      ),
+      division_assessments: [
+        ...verified.division_assessments.filter((d) => d.division_id !== "DIV-03"),
+        {
+          division_id: "DIV-03",
+          lead_agent: "AGT-06",
+          summary:
+            "Livestock and fodder sub-model unavailable for scenario; shared corridor constraints deferred.",
+          referenced_calculation_ids: ["eng-01-run-001"],
+          warnings: [
+            "LIVESTOCK_DATA_UNAVAILABLE: Dedicated livestock shelter/fodder dataset not supplied.",
+          ],
+          completed_at: "2026-11-30T07:01:00Z",
+        },
+      ],
+    };
+
+    const evacHtml = renderToStaticMarkup(
+      <EvacuationView
+        dataset={null}
+        activePlan={infeasiblePlan}
+        isPlanExpired={false}
+        isMockMode={false}
+      />
+    );
+    expect(evacHtml).toContain("INFEASIBLE (Transit N/A; Prep diff +85.0 min)");
+    expect(evacHtml).toContain("Route Transit: Unavailable (no viable route)");
+    expect(evacHtml).toContain("SEG-DIRECT-ESCAPE-4");
+
+    const chiefHtml = renderToStaticMarkup(
+      <ChiefConsole
+        activePlan={infeasiblePlan}
+        activeExecutionId="EXEC-REAL-01"
+        liveEvents={[]}
+        streamIntegrity="REPLAY_OF_COMPLETED_EXECUTION"
+        isMockMode={false}
+      />
+    );
+    expect(chiefHtml).toContain("UNAVAILABLE (DEFERRED)");
+    expect(chiefHtml).toContain("SKIPPED / NOT INVOKED");
   });
 });

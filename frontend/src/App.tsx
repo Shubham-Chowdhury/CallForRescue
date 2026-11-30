@@ -22,6 +22,10 @@ import {
   type OfflineVillagePack,
   type QueuedFieldReport,
 } from "./offline/indexedDbStore";
+import {
+  verifyOfflineShellReadiness,
+  type OfflineShellReadiness,
+} from "./offline/serviceWorkerRegistration";
 import type { TimeToSafetyApiClient } from "./services/apiClient";
 import {
   FetchTimeToSafetyApiClient,
@@ -178,6 +182,8 @@ export function App({
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
   const [isSyncingReports, setIsSyncingReports] = useState<boolean>(false);
+  const [offlineShellStatus, setOfflineShellStatus] =
+    useState<OfflineShellReadiness | null>(null);
 
   const defaultMockClient = useMemo(
     () => mockClient ?? new FixtureMockApiClient(),
@@ -354,17 +360,92 @@ export function App({
     }
   }, [isOnline, scenarios.length, isLoadingCatalog, loadCatalogAndHealth]);
 
+  const refreshOfflineShellStatus = useCallback(async () => {
+    const status = await verifyOfflineShellReadiness();
+    setOfflineShellStatus(status);
+    return status;
+  }, []);
+
+  useEffect(() => {
+    void refreshOfflineShellStatus();
+    if (
+      typeof navigator === "undefined" ||
+      !("serviceWorker" in navigator)
+    ) {
+      return;
+    }
+    const handleControllerChange = () => {
+      void refreshOfflineShellStatus();
+    };
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      handleControllerChange
+    );
+    return () => {
+      navigator.serviceWorker.removeEventListener(
+        "controllerchange",
+        handleControllerChange
+      );
+    };
+  }, [refreshOfflineShellStatus]);
+
+  useEffect(() => {
+    if (activeTab === "household") {
+      void refreshOfflineShellStatus();
+    }
+  }, [activeTab, refreshOfflineShellStatus]);
+
+  const refreshActivePlanAuthoritative = useCallback(async () => {
+    const planId = activePlanIdRef.current;
+    if (isMockMode || !isOnline || !planId) return;
+    try {
+      const fresh = await defaultLiveClient.getPlan(planId);
+      setActivePlan(fresh);
+      syncMetadataForPlan(fresh.plan_id);
+      if (fresh.invalidated_at) {
+        setApprovedBriefings([]);
+        await offlineStorage.markPlanInvalidated(
+          fresh.plan_id,
+          `Invalidated by server at ${fresh.invalidated_at}.`
+        );
+        const list = await offlineStorage.listInvalidatedPlans();
+        setInvalidatedPlanIds(list.map((item) => item.plan_id));
+      }
+    } catch {
+      // Preserve existing state if backend is momentarily unreachable.
+    }
+  }, [isMockMode, isOnline, defaultLiveClient, syncMetadataForPlan, offlineStorage]);
+
+  useEffect(() => {
+    if (
+      activeTab === "household" ||
+      (activeTab === "command" &&
+        (commandSubTab === "approvals" || commandSubTab === "events"))
+    ) {
+      void refreshActivePlanAuthoritative();
+    }
+  }, [activeTab, commandSubTab, refreshActivePlanAuthoritative]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleOnline = () => setIsOnline(true);
+    const handleOnline = () => {
+      setIsOnline(true);
+      void refreshActivePlanAuthoritative();
+      void refreshOfflineShellStatus();
+    };
     const handleOffline = () => setIsOnline(false);
+    const handleFocus = () => {
+      void refreshActivePlanAuthoritative();
+    };
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("focus", handleFocus);
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("focus", handleFocus);
     };
-  }, []);
+  }, [refreshActivePlanAuthoritative, refreshOfflineShellStatus]);
 
   const handleToggleBlockedSegment = (segmentId: string) => {
     setBlockedSegments((prev) =>
@@ -533,35 +614,36 @@ export function App({
         public_route_summaries:
           zoneAllocatedShelters.length > 1
             ? activePlan.route_assessments
-                .filter(
-                  (r) =>
-                    r.zone_id === zone.zone_id &&
-                    r.is_available &&
-                    r.blocked_segments.length === 0 &&
-                    zoneAllocatedShelterIds.has(r.destination_shelter_id)
-                )
-                .map(
-                  (r) =>
-                    `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
-                )
+              .filter(
+                (r) =>
+                  r.zone_id === zone.zone_id &&
+                  r.is_available &&
+                  r.blocked_segments.length === 0 &&
+                  zoneAllocatedShelterIds.has(r.destination_shelter_id)
+              )
+              .map(
+                (r) =>
+                  `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
+              )
             : activePlan.route_assessments
-                .filter(
-                  (r) =>
-                    r.zone_id === zone.zone_id &&
-                    r.route_id === zone.recommended_route_id &&
-                    r.is_available &&
-                    r.blocked_segments.length === 0
-                )
-                .map(
-                  (r) =>
-                    `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
-                ),
+              .filter(
+                (r) =>
+                  r.zone_id === zone.zone_id &&
+                  r.route_id === zone.recommended_route_id &&
+                  r.is_available &&
+                  r.blocked_segments.length === 0
+              )
+              .map(
+                (r) =>
+                  `${r.route_id} -> ${r.destination_shelter_id} (${r.estimated_transit_minutes}m)`
+              ),
       });
     }
 
     const packs = await offlineStorage.listVillagePacks();
     setCachedPlan(sealedPlan);
     setVillagePacks(packs);
+    await refreshOfflineShellStatus();
   };
 
   const handleClearOfflineData = async () => {
@@ -801,6 +883,7 @@ export function App({
           approvedCommunications={approvedBriefings}
           invalidatedPlanIds={invalidatedPlanIds}
           latestWorldStateVersion={activeWorldStateVersion}
+          offlineShellStatus={offlineShellStatus}
           dataset={activeDataset}
           isMockMode={isMockMode}
           isOnline={isOnline}
