@@ -8,13 +8,14 @@
 
 | Handoff ID | Target Track | Summary | Contract / Interface Affected | Priority | Status |
 |---|---|---|---|---|---|
-| `HO-PRD-001` | Intelligence (`dev/intelligence`) | Deliver Phase 02 `ScenarioOrchestrationPort` implementation (`CHIEFCoordinator` + `SafetyVerifier`) for live `POST /api/v1/scenarios/run` integration (`PRD-201`). | `backend/app/services/orchestration_port.py` | `P1-High` | `OPEN` |
+| `HO-PRD-001` | Intelligence (`dev/intelligence`) | Deliver Phase 02 `ScenarioOrchestrationPort` implementation (`CHIEFCoordinator` + `SafetyVerifier`) for live `POST /api/v1/scenarios/run` integration (`PRD-201`). Product `ScenarioOrchestrationService` (`PRD-102`) already accepts an injected `delegate: ScenarioOrchestrationPort`. | `backend/app/services/orchestration_port.py` | `P1-High` | `OPEN` |
+| `HO-PRD-002` | Shared Contracts / Architect | Request cross-track approval in Phase 03 to add `maplibre-gl`, `jsdom`, `@playwright/test`, and PWA tooling (`vite-plugin-pwa` / IndexedDB helper if needed) to `frontend/package.json` for interactive geospatial map (`PRD-301`), DOM interaction tests, and offline PWA (`PRD-401`). | `frontend/package.json` (`docs/DECISION_LOG.md`) | `P2-Normal` | `OPEN` |
 
 ---
 
 ## Incoming Requests (Other Tracks -> Product)
 
-- *None pending during Phase 00.*
+- *None pending during Phase 01.*
 
 ---
 

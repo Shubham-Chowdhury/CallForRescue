@@ -19,8 +19,11 @@
 ## Current Status Summary
 
 - **Phase 00**: Minimal FastAPI shell, `ScenarioOrchestrationPort`, React + TypeScript + Vite shell, typed `apiClient.ts`, and `contracts.ts` initialized on `chore/phase-00-foundation` and merged to `main`.
-- **Phase 01 (`PRD-101`, `PRD-102`)**: Completed FastAPI core, canonical `ErrorResponse` handlers, `GET /api/v1/health`, `GET /api/v1/scenarios`, `ScenarioOrchestrationService` (port injection + Phase 01 fixture-backed mode), `POST /api/v1/scenarios/run`, `GET /api/v1/plans/{plan_id}`, `GET /api/v1/plans/{plan_id}/safety`, and `POST /api/v1/plans/{plan_id}/approval` with `409 Conflict` enforcement.
-- **Active Next**: **`PRD-103`** — Frontend shell, design system, simulation disclaimer banner, scenario launcher, and fixture-backed API client in `frontend/`.
+- **Phase 01 Complete (`PRD-101`, `PRD-102`, `PRD-103`)**:
+  - `PRD-101`: FastAPI core (`AppSettings`, `ErrorResponse` handlers, contract middleware headers, `/api/v1/health`, `/api/v1/scenarios`).
+  - `PRD-102`: `ScenarioOrchestrationService` with port injection + official approval state machine (`/api/v1/scenarios/run`, `/api/v1/plans/{plan_id}`, `/api/v1/plans/{plan_id}/safety`, `/api/v1/plans/{plan_id}/approval` enforcing `409 Conflict` on blocked/finalized plans).
+  - `PRD-103`: Unified Product UI shell (`AppShell`), Design System (`docs/design/DESIGN_SYSTEM.md`, CSS tokens), persistent `SimulationDisclaimerBanner`, `FetchTimeToSafetyApiClient`, isolated `FixtureMockApiClient`, `ScenarioLauncher`, `PlanPreviewPanel`, and Phase 01 Household & Field Operations previews.
+- **Blocked / Waiting on Upstream (`PRD-201`)**: Waiting on `INT-202` (`CHIEFCoordinator` + `SafetyVerifier` implementing `ScenarioOrchestrationPort`) from Intelligence (`dev/intelligence`).
 
 ---
 
@@ -29,10 +32,10 @@
 | Task ID | Title | Status | Last Test Run | Notes |
 |---|---|---|---|---|
 | `PRD-101` | Implement FastAPI core, health, and scenario catalog routes | `DONE` | 2026-11-30 | Committed `b448aa2`; contract & schema tests passing |
-| `PRD-102` | Implement `ScenarioOrchestrationService` & official approval endpoints | `DONE` | 2026-11-30 | 22/22 `pytest backend/tests`, `ruff check`, `validate_foundation.py` passed; enforces `409 Conflict` |
-| `PRD-103` | Build Frontend shell, simulation banner, and fixture-backed launcher | `TODO` | — | Next unblocked task; prototype disclaimer must be persistent |
-| `PRD-201` | Wire FastAPI service to live `CHIEFCoordinator` + `SafetyVerifier` | `TODO` | — | Depends on `INT-202` |
-| `PRD-301` | Build Frontend Evacuation Dashboard (zones, routes, shelters, `calculation_ref`) | `TODO` | — | Phase 03 |
+| `PRD-102` | Implement `ScenarioOrchestrationService` & official approval endpoints | `DONE` | 2026-11-30 | Committed `aca518a`; 22/22 `pytest backend/tests` passing |
+| `PRD-103` | Build Frontend shell, simulation banner, and fixture-backed launcher | `DONE` | 2026-11-30 | `typecheck`, `lint`, `vitest run` (4 files / 10 tests), and `vite build` passed |
+| `PRD-201` | Wire FastAPI service to live `CHIEFCoordinator` + `SafetyVerifier` | `BLOCKED` | — | Waiting on `INT-103`, `INT-201`, `INT-202` (`dev/intelligence`) and `ENG-105` (`dev/engines`) |
+| `PRD-301` | Build Frontend Evacuation Dashboard (zones, routes, shelters, `calculation_ref`) | `TODO` | — | Depends on `PRD-103` and `PRD-201` (or can prepare fixture-backed views) |
 | `PRD-302` | Build Frontend Division Inspector, Safety Gate & Official Approval UI | `TODO` | — | Phase 03 |
 | `PRD-401` | Full-stack integration & UI safety-block regression tests | `TODO` | — | Phase 04 |
 
@@ -40,14 +43,17 @@
 
 ## Session Updates
 
+### 2026-11-30 — Phase 01: PRD-103 Frontend Shell, Design System & Scenario Launcher (Developer C)
+- Authored UI/UX Design System specification in `docs/design/DESIGN_SYSTEM.md` and CSS custom properties in `frontend/src/styles/{tokens,global}.css`.
+- Implemented `FetchTimeToSafetyApiClient` (`frontend/src/services/httpApiClient.ts`) and isolated `FixtureMockApiClient` (`frontend/src/services/mockApiClient.ts`) both implementing `TimeToSafetyApiClient`.
+- Built `SimulationDisclaimerBanner` (persistent `role="alert"`), `LifecycleStatusBadge` / `ZoneStatusBadge` (icon + text, never color alone), `LoadingState` / `EmptyState` / `ErrorState`, `AppShell` (Command Centre + Household Preview + Field Ops Preview + Mock/Live switcher), `ScenarioLauncher`, and `PlanPreviewPanel`.
+- Verified `npm run typecheck`, `npm run lint`, `npm test` (4 files, 10 tests passed), and `npm run build` cleanly.
+
 ### 2026-11-30 — Phase 01: PRD-102 ScenarioOrchestrationService & Approval Endpoints (Developer C)
-- Implemented `ScenarioOrchestrationService` (`backend/app/services/orchestration_service.py`) supporting `ScenarioOrchestrationPort` delegate injection and Phase 01 fixture-backed execution/persistence.
-- Implemented `POST /api/v1/scenarios/run`, `GET /api/v1/plans/{plan_id}`, `GET /api/v1/plans/{plan_id}/safety`, and `POST /api/v1/plans/{plan_id}/approval` in `backend/app/api/routes.py`.
-- Enforced `409 Conflict` (`SAFETY_GATE_BLOCKED`) for blocked plans, `409 Conflict` (`PLAN_ALREADY_FINALIZED`) for finalized plans, `plan_digest` hashing, and `422` validation/override rejection.
-- Added 7 contract & state-machine tests in `backend/tests/api/test_orchestration_and_approval.py` (22/22 total backend tests passing).
+- Implemented `ScenarioOrchestrationService` and approval state machine endpoints (`22/22` backend tests passing).
 
 ### 2026-11-30 — Phase 01: PRD-101 FastAPI Core, Health & Catalog Routes (Developer C)
-- Implemented `AppSettings`, `TTSApplicationError` hierarchy + `ErrorResponse` handlers, contract middleware headers, `FixtureCatalogRepository`, and `GET /api/v1/health` + `GET /api/v1/scenarios`.
+- Implemented FastAPI core, `AppSettings`, error handlers, and health/catalog endpoints.
 
 ### 2026-11-30 — Phase 00 Initialization (Architect)
 - Established FastAPI skeleton (`backend/app/main.py`), `ScenarioOrchestrationPort`, and typed frontend scaffold (`frontend/src/`).

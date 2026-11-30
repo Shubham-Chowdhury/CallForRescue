@@ -6,6 +6,21 @@
 
 ## Log Entries
 
+### 2026-11-30 — Phase 01: PRD-103 Frontend Shell, Design System & Scenario Launcher (Developer C)
+- **Task IDs**: `PRD-103`
+- **Scope**:
+  - `docs/design/DESIGN_SYSTEM.md`, `frontend/src/styles/{tokens,global}.css`: Operational color tokens (teal for verified, amber for warnings/prototype, red for critical/blocked; zero green route safety claims), tabular numeric precision, reduced-motion, and Assamese/Bodo Unicode font support.
+  - `frontend/src/services/httpApiClient.ts`: `FetchTimeToSafetyApiClient` implementing `TimeToSafetyApiClient` with timeout/AbortSignal and `ErrorResponse` normalization.
+  - `frontend/src/services/mockApiClient.ts`: Isolated `FixtureMockApiClient` backed by `fixtures/api/*.sample.json`, preserving `409 SAFETY_GATE_BLOCKED` / `409 PLAN_ALREADY_FINALIZED` rules.
+  - `frontend/src/components/{SimulationDisclaimerBanner,StatusBadge,StatePanels}.tsx`, `frontend/src/layouts/AppShell.tsx`, `frontend/src/features/{command-center,household,volunteer}/*.tsx`, `frontend/src/{App,main,vite-env.d}.tsx`.
+  - `frontend/src/test/{mockApiClient.test.ts,httpApiClient.test.ts,App.test.tsx}`: Unit, API normalization, and SSR markup tests.
+- **API / Mock Status**: UI defaults to `FixtureMockApiClient` (`FIXTURE MOCK ADAPTER` visibly indicated in the persistent banner) and supports switching to live `/api/v1` via `FetchTimeToSafetyApiClient`.
+- **Verification**:
+  - `npm run typecheck` (`tsc --noEmit`) -> Passed (`0` errors)
+  - `npm run lint` (`eslint src`) -> Passed (`0` errors)
+  - `npm test` (`vitest run`) -> `4 passed (4)` test files, `10 passed (10)` tests
+  - `npm run build` (`tsc -b && vite build`) -> Built cleanly (`dist/assets/index-CEkyBDc4.js`, `dist/assets/index-BHyJSojl.css`)
+
 ### 2026-11-30 — Phase 01: PRD-102 ScenarioOrchestrationService & Official Approval Endpoints (Developer C)
 - **Task IDs**: `PRD-102`
 - **Scope**:
