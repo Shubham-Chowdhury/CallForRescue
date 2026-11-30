@@ -21,6 +21,7 @@ import copy
 from datetime import UTC, datetime
 
 import pytest
+from app.engine_adapters.adapter import EngineAdapter
 from tts_contracts import (
     DataProvenance,
     GeoPoint,
@@ -40,8 +41,7 @@ from tts_engines.hazard_engine import DeterministicHazardEngine
 from tts_engines.routing_engine import DeterministicRoutingEngine
 from tts_engines.shelter_engine import DeterministicShelterEngine
 
-from backend.app.engine_adapters.adapter import EngineAdapter
-from engines.tests.test_benchmarks import (
+from .test_benchmarks import (
     evaluate_allocation_plan,
     run_conventional_baseline,
     run_time_to_safety_v3,
