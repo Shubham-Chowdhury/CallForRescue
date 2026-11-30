@@ -40,7 +40,35 @@
 
 ## 4. Final Release Candidate Readiness (`rc/v3.0-integrated`)
 
-- Integrated `dev/intelligence` (`97545fc` + Phase A4..A6 + Closeout `5c82ea8`), `dev/engines` (`4d33dbd`), and `dev/product` (`eca18e8`).
-- Verified all checks green on integrated tree: `validate_foundation.py` (33 files, 9 schemas, 8 fixtures), `engines/tests` (52 passed), `backend/tests` (58 passed), `ruff` (0 errors across all tracks), `mypy` (58 files, 0 errors), `frontend` (`typecheck`, `eslint`, `vitest` 22/22, `vite build`, `playwright` 2/2).
-- `.github/workflows/ci.yml` updated to trigger on `main`, `dev/*`, `chore/*`, `rc/*`, `integrate/*`, `pull_request -> main`, and `workflow_dispatch`.
-- Ready for final push to `origin/rc/v3.0-integrated` and reviewed PR merge into `main`.
+**Current State**: ✅ READY FOR PR — Awaiting project-lead review and approval.
+
+| Track | Final Commit | Status |
+|---|---|---|
+| Intelligence | `97545fc` (Phase A1–A6 + Closeout) | ✅ Integrated |
+| Engines | `d1cca17` (CI fix — noncanonical imports, benchmark metadata) | ✅ Integrated |
+| Product | `eca18e8` (MapLibre, Playwright E2E, ADR-008) | ✅ Integrated |
+| **RC HEAD** | **`8ddfa97`** (merge of `d1cca17`) | **✅ Local — push pending** |
+
+**All CI checks pass on `8ddfa97`**:
+
+| Check | Result |
+|---|---|
+| `validate_foundation.py` | PASSED (33 files, 9 schemas, 8 fixtures) |
+| `pytest engines/tests -q` | 52 passed in 0.73s |
+| `pytest backend/tests/ -q` | 58 passed, 1 warning (non-blocking) |
+| `ruff check` | All checks passed |
+| `mypy` | Success: no issues in 58 source files |
+| `npm run typecheck` | Exit 0 |
+| `npm run lint` | Exit 0 |
+| `npm test` | 22 passed (6 test files) |
+| `npm run build` | Built in 2.52s (chunk-size warning only) |
+| `npx playwright test` | 2 passed (3.3s) |
+
+**Known Limitations (documented in PR)**:
+- `GEMINI_API_KEY` not configured; backend runs `chief_deterministic_fallback`.
+- `DIV-03` returns `LIVESTOCK_DATA_UNAVAILABLE` by design (no livestock data source in prototype).
+- Playwright E2E test 2 uses mocked backend (`page.route()`); live FastAPI E2E not automated.
+
+**CI Workflow**: `.github/workflows/ci.yml` triggers on `main`, `dev/*`, `chore/*`, `rc/*`, `integrate/*`, `pull_request -> main`, and `workflow_dispatch`.
+
+**Next Action**: Push `8ddfa97` to `origin/rc/v3.0-integrated` → open final PR → project-lead approval → merge into `main`.

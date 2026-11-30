@@ -73,3 +73,29 @@
   - Merged `origin/dev/engines` (`4d33dbd`) and `origin/dev/product` (`eca18e8`, keeping both `ADR-007` and `ADR-008` in `docs/DECISION_LOG.md`).
   - Updated `.github/workflows/ci.yml` to trigger on `main`, `dev/*`, `chore/*`, `rc/*`, `integrate/*`, `pull_request -> main`, and `workflow_dispatch`, including `mypy` and Playwright E2E checks.
   - Verified full suite: `validate_foundation.py` (PASSED), `engines/tests` (52 passed), `backend/tests` (58 passed), `ruff` (0 errors), `mypy` (58 files, 0 errors), `frontend` (`typecheck`, `eslint`, `vitest` 22/22, `vite build`, `playwright` 2/2).
+
+### 2026-11-30 — Release Candidate Finalisation (`rc/v3.0-integrated` @ `8ddfa97`) (Lead Integration Engineer)
+- **Task IDs**: Final closeout — no new feature tasks.
+- **Branch**: `rc/v3.0-integrated`; local HEAD = `8ddfa97` (merge of `origin/dev/engines` `d1cca17`).
+- **Peer Commits Incorporated**:
+  - `dev/engines` `d1cca17` — removes noncanonical `backend.app` and `engines.tests` imports from `test_regression_prompt03.py` and `test_regression_prompt04.py`; corrects `data/benchmark_results.json` metadata.
+  - `dev/product` `eca18e8` — MapLibre vector canvas, Playwright E2E config, `scenarioTopologies.ts`, ADR-008.
+  - `dev/intelligence` `97545fc` — all Phase A1–A6 + closeout work in `rc/v3.0-integrated`.
+- **Playwright Config**: `channel: "chrome"` in `playwright.config.ts` confirmed consistent with CI (`npx playwright install --with-deps chrome`). No changes required.
+- **Final Observed Test Results** (commit `8ddfa97`):
+  - `python scripts/validate_foundation.py`: **PASSED** (33 files, 9 JSON schemas, 8 API fixtures).
+  - `pytest engines/tests -q`: **52 passed in 0.73s**.
+  - `pytest backend/tests/ -q`: **58 passed, 1 warning in 1.45s** (deprecation warning only, non-blocking).
+  - `ruff check contracts scripts engines backend`: **All checks passed**.
+  - `mypy contracts/python/tts_contracts engines/tts_engines backend/app`: **Success: no issues found in 58 source files**.
+  - `npm run typecheck`: **Exit 0**.
+  - `npm run lint`: **Exit 0**.
+  - `npm test`: **22 passed (6 test files)**.
+  - `npm run build`: **Built in 2.52s** (chunk-size warning only, non-blocking, build succeeded).
+  - `npx playwright test`: **2 passed (3.3s)** — test 1: mock command centre launch/MapLibre/approval; test 2: integrated backend X-TTS-Execution-Id + SSE replay.
+- **Known Limitations** (documented in PR):
+  - `GEMINI_API_KEY` not configured; backend runs `chief_deterministic_fallback` mode.
+  - `DIV-03` returns `LIVESTOCK_DATA_UNAVAILABLE` explicitly (by design; no livestock data source in prototype).
+  - Playwright E2E test 2 uses mocked backend via `page.route()`; full end-to-end with live FastAPI not automated.
+- **Safety Rules Verified**: LLMs never produce risk scores or TTS values; `AGT-07` / `backend/app/safety/` non-bypassable; publication requires explicit `AuthenticatedPrincipal` approval; `APPROVED_FOR_PUBLICATION` plans are invalidated on world-state advance.
+- **Status**: READY FOR FINAL PR. Awaiting project-lead review and approval before merge into `main`.
