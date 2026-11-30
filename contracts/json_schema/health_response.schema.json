@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "GET /api/v1/health response payload.",
+  "properties": {
+    "contract_version": {
+      "default": "3.0.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "prototype_mode": {
+      "default": true,
+      "title": "Prototype Mode",
+      "type": "boolean"
+    },
+    "service": {
+      "default": "time-to-safety-api",
+      "title": "Service",
+      "type": "string"
+    },
+    "simulation_notice": {
+      "minLength": 20,
+      "title": "Simulation Notice",
+      "type": "string"
+    },
+    "status": {
+      "pattern": "^(ok|degraded)$",
+      "title": "Status",
+      "type": "string"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "version": {
+      "default": "3.0.0",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "simulation_notice",
+    "timestamp"
+  ],
+  "title": "HealthResponse",
+  "type": "object"
+}

@@ -1,0 +1,93 @@
+{
+  "$defs": {
+    "ZoneEvacuationStatus": {
+      "description": "Deterministic Time-to-Safety evacuation feasibility status.",
+      "enum": [
+        "SAFE_MARGIN",
+        "TIGHT_MARGIN",
+        "CRITICAL_DEFICIT",
+        "SHELTER_IN_PLACE_REQUIRED"
+      ],
+      "title": "ZoneEvacuationStatus",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Output from ENG-03 (Time-to-Safety Margin Engine).",
+  "properties": {
+    "calculation_ref": {
+      "minLength": 6,
+      "title": "Calculation Ref",
+      "type": "string"
+    },
+    "clearance_minutes": {
+      "minimum": 0.0,
+      "title": "Clearance Minutes",
+      "type": "number"
+    },
+    "evacuation_status": {
+      "$ref": "#/$defs/ZoneEvacuationStatus"
+    },
+    "mobilization_minutes": {
+      "minimum": 0.0,
+      "title": "Mobilization Minutes",
+      "type": "number"
+    },
+    "recommended_route_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recommended Route Id"
+    },
+    "safety_buffer_minutes": {
+      "minimum": 0.0,
+      "title": "Safety Buffer Minutes",
+      "type": "number"
+    },
+    "safety_margin_minutes": {
+      "title": "Safety Margin Minutes",
+      "type": "number"
+    },
+    "time_to_impact_minutes": {
+      "minimum": 0.0,
+      "title": "Time To Impact Minutes",
+      "type": "number"
+    },
+    "time_to_safety_minutes": {
+      "minimum": 0.0,
+      "title": "Time To Safety Minutes",
+      "type": "number"
+    },
+    "transit_minutes": {
+      "minimum": 0.0,
+      "title": "Transit Minutes",
+      "type": "number"
+    },
+    "zone_id": {
+      "minLength": 2,
+      "title": "Zone Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "zone_id",
+    "mobilization_minutes",
+    "clearance_minutes",
+    "transit_minutes",
+    "safety_buffer_minutes",
+    "time_to_safety_minutes",
+    "time_to_impact_minutes",
+    "safety_margin_minutes",
+    "evacuation_status",
+    "calculation_ref"
+  ],
+  "title": "ZoneTimeToSafetyResult",
+  "type": "object"
+}

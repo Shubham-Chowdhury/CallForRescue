@@ -1,0 +1,107 @@
+"""Top-level REST API request and response contracts."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import Field
+
+from .agents import AgentExecutionTraceEntry, DivisionAssessment, EvacuationWave
+from .common import (
+    CONTRACT_VERSION,
+    DataProvenance,
+    EngineCalculationReceipt,
+    PlanLifecycleStatus,
+    ProviderType,
+    StrictContractModel,
+)
+from .engines import (
+    HazardImpactResult,
+    RouteAssessment,
+    ShelterAllocation,
+    ZoneTimeToSafetyResult,
+)
+from .safety import OfficialApprovalRecord, SafetyVerificationReport
+from .scenarios import ScenarioMetadata
+
+
+class HealthResponse(StrictContractModel):
+    """GET /api/v1/health response payload."""
+
+    status: str = Field(..., pattern=r"^(ok|degraded)$")
+    service: str = "time-to-safety-api"
+    version: str = CONTRACT_VERSION
+    contract_version: str = CONTRACT_VERSION
+    prototype_mode: bool = True
+    simulation_notice: str = Field(..., min_length=20)
+    timestamp: datetime
+
+
+class ScenarioCatalogResponse(StrictContractModel):
+    """GET /api/v1/scenarios response payload."""
+
+    scenarios: list[ScenarioMetadata]
+    total: int = Field(..., ge=0)
+    simulation_notice: str = Field(..., min_length=20)
+
+
+class ScenarioRunRequest(StrictContractModel):
+    """POST /api/v1/scenarios/run request payload."""
+
+    scenario_id: str = Field(..., min_length=3)
+    provider_type: ProviderType
+    requested_by: str = Field(..., min_length=2)
+    severity_multiplier: float = Field(default=1.0, ge=0.5, le=2.5)
+    blocked_road_segment_ids: list[str] = Field(default_factory=list)
+    safety_buffer_minutes: float = Field(default=10.0, ge=0.0, le=60.0)
+
+
+class EvacuationPlanResponse(StrictContractModel):
+    """Canonical decision-support evacuation plan response."""
+
+    plan_id: str = Field(..., min_length=4)
+    scenario_id: str = Field(..., min_length=3)
+    contract_version: str = CONTRACT_VERSION
+    lifecycle_status: PlanLifecycleStatus
+    data_provenance: DataProvenance
+    is_simulated: bool
+    simulation_notice: str = Field(..., min_length=20)
+    created_at: datetime
+    engine_receipts: list[EngineCalculationReceipt] = Field(..., min_length=1)
+    hazard_impacts: list[HazardImpactResult] = Field(..., min_length=1)
+    route_assessments: list[RouteAssessment] = Field(..., min_length=1)
+    zone_tts_results: list[ZoneTimeToSafetyResult] = Field(..., min_length=1)
+    shelter_allocations: list[ShelterAllocation] = Field(..., min_length=1)
+    evacuation_waves: list[EvacuationWave] = Field(..., min_length=1)
+    division_assessments: list[DivisionAssessment] = Field(..., min_length=5, max_length=5)
+    agent_trace: list[AgentExecutionTraceEntry] = Field(..., min_length=1)
+    executive_briefing: str = Field(..., min_length=20)
+    safety_verification: SafetyVerificationReport
+    official_approval: OfficialApprovalRecord | None = None
+
+
+class OfficialApprovalResponse(StrictContractModel):
+    """POST /api/v1/plans/{plan_id}/approval response payload."""
+
+    plan_id: str = Field(..., min_length=4)
+    lifecycle_status: PlanLifecycleStatus
+    is_simulated: bool
+    simulation_notice: str = Field(..., min_length=20)
+    approval_record: OfficialApprovalRecord
+
+
+class ErrorDetail(StrictContractModel):
+    """Structured error information inside ErrorResponse."""
+
+    code: str = Field(..., min_length=3)
+    message: str = Field(..., min_length=5)
+    details: dict[str, str] = Field(default_factory=dict)
+
+
+class ErrorResponse(StrictContractModel):
+    """Standard error envelope returned on all 4xx/5xx responses."""
+
+    error: ErrorDetail
+    request_id: str = Field(..., min_length=4)
+    contract_version: str = CONTRACT_VERSION
+    timestamp: datetime

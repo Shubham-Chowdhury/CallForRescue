@@ -1,0 +1,56 @@
+{
+  "$defs": {
+    "ApprovalDecision": {
+      "description": "Authorized human official sign-off decision.",
+      "enum": [
+        "APPROVE",
+        "REJECT"
+      ],
+      "title": "ApprovalDecision",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Human official sign-off payload submitted to POST /api/v1/plans/{plan_id}/approval.",
+  "properties": {
+    "acknowledges_simulation_prototype": {
+      "const": true,
+      "default": true,
+      "title": "Acknowledges Simulation Prototype",
+      "type": "boolean"
+    },
+    "decision": {
+      "$ref": "#/$defs/ApprovalDecision"
+    },
+    "official_id": {
+      "minLength": 3,
+      "title": "Official Id",
+      "type": "string"
+    },
+    "official_name": {
+      "minLength": 2,
+      "title": "Official Name",
+      "type": "string"
+    },
+    "official_role": {
+      "minLength": 2,
+      "title": "Official Role",
+      "type": "string"
+    },
+    "rationale": {
+      "minLength": 10,
+      "title": "Rationale",
+      "type": "string"
+    }
+  },
+  "required": [
+    "official_id",
+    "official_name",
+    "official_role",
+    "decision",
+    "rationale"
+  ],
+  "title": "OfficialApprovalRequest",
+  "type": "object"
+}

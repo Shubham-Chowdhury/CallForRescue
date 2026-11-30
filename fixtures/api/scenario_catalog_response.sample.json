@@ -1,0 +1,28 @@
+{
+  "scenarios": [
+    {
+      "scenario_id": "coastal-cyclone-sim-01",
+      "title": "Coastal Cyclone Storm Surge Drill 01",
+      "hazard_type": "storm_surge",
+      "region_name": "Bay Harbor Sector (Simulated)",
+      "provider_type": "synthetic_simulation",
+      "data_provenance": "simulated",
+      "is_simulated": true,
+      "provenance_label": "Synthetic Category-3 Storm Surge Simulation (Prototype)",
+      "summary": "Multi-zone coastal evacuation scenario with bridge inundation and shelter capacity constraints."
+    },
+    {
+      "scenario_id": "riverine-flood-hist-2023",
+      "title": "2023 River Basin Flash Flood Replay",
+      "hazard_type": "flash_flood",
+      "region_name": "Lower Delta Corridor (Historical Replay)",
+      "provider_type": "historical_replay",
+      "data_provenance": "historical_replay",
+      "is_simulated": true,
+      "provenance_label": "Curated Historical Replay Dataset (Not Live Forecast)",
+      "summary": "Historical hydrograph replay testing rapid evacuation mobilization and medical shelter allocation."
+    }
+  ],
+  "total": 2,
+  "simulation_notice": "PROTOTYPE DECISION-SUPPORT OUTPUT: Generated from historical or simulated scenario data. Not a verified real-world emergency forecast. Requires independent safety verification and authorized human official approval before publication."
+}

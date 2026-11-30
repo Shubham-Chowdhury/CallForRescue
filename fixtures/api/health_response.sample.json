@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "service": "time-to-safety-api",
+  "version": "3.0.0",
+  "contract_version": "3.0.0",
+  "prototype_mode": true,
+  "simulation_notice": "PROTOTYPE DECISION-SUPPORT OUTPUT: Generated from historical or simulated scenario data. Not a verified real-world emergency forecast. Requires independent safety verification and authorized human official approval before publication.",
+  "timestamp": "2026-11-30T06:50:00Z"
+}

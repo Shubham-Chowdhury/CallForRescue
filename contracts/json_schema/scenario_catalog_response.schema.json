@@ -1,0 +1,112 @@
+{
+  "$defs": {
+    "DataProvenance": {
+      "description": "Origin classification for hazard, scenario, and infrastructure datasets.",
+      "enum": [
+        "simulated",
+        "historical_replay",
+        "verified_external_sandbox"
+      ],
+      "title": "DataProvenance",
+      "type": "string"
+    },
+    "ProviderType": {
+      "description": "Pluggable prediction provider plugin categories.",
+      "enum": [
+        "historical_replay",
+        "synthetic_simulation",
+        "external_adapter"
+      ],
+      "title": "ProviderType",
+      "type": "string"
+    },
+    "ScenarioMetadata": {
+      "additionalProperties": false,
+      "description": "Catalog summary describing an available simulation or historical scenario.",
+      "properties": {
+        "data_provenance": {
+          "$ref": "#/$defs/DataProvenance"
+        },
+        "hazard_type": {
+          "minLength": 2,
+          "title": "Hazard Type",
+          "type": "string"
+        },
+        "is_simulated": {
+          "title": "Is Simulated",
+          "type": "boolean"
+        },
+        "provenance_label": {
+          "minLength": 5,
+          "title": "Provenance Label",
+          "type": "string"
+        },
+        "provider_type": {
+          "$ref": "#/$defs/ProviderType"
+        },
+        "region_name": {
+          "minLength": 2,
+          "title": "Region Name",
+          "type": "string"
+        },
+        "scenario_id": {
+          "minLength": 3,
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "summary": {
+          "minLength": 10,
+          "title": "Summary",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 3,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "title",
+        "hazard_type",
+        "region_name",
+        "provider_type",
+        "data_provenance",
+        "is_simulated",
+        "provenance_label",
+        "summary"
+      ],
+      "title": "ScenarioMetadata",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "GET /api/v1/scenarios response payload.",
+  "properties": {
+    "scenarios": {
+      "items": {
+        "$ref": "#/$defs/ScenarioMetadata"
+      },
+      "title": "Scenarios",
+      "type": "array"
+    },
+    "simulation_notice": {
+      "minLength": 20,
+      "title": "Simulation Notice",
+      "type": "string"
+    },
+    "total": {
+      "minimum": 0,
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "scenarios",
+    "total",
+    "simulation_notice"
+  ],
+  "title": "ScenarioCatalogResponse",
+  "type": "object"
+}

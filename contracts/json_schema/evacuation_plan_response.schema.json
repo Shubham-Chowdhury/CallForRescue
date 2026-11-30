@@ -1,0 +1,847 @@
+{
+  "$defs": {
+    "AgentExecutionTraceEntry": {
+      "additionalProperties": false,
+      "description": "Audit entry recording an individual agent step within CHIEF orchestration.",
+      "properties": {
+        "action": {
+          "minLength": 5,
+          "title": "Action",
+          "type": "string"
+        },
+        "agent_id": {
+          "$ref": "#/$defs/AgentRoleId"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DivisionId"
+            },
+            {
+              "enum": [
+                "CHIEF",
+                "INDEPENDENT_GATE",
+                "BRIEFING_APPROVAL"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Scope"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "tool_invocations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tool Invocations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "agent_id",
+        "scope",
+        "action",
+        "timestamp"
+      ],
+      "title": "AgentExecutionTraceEntry",
+      "type": "object"
+    },
+    "AgentRoleId": {
+      "description": "Eight Core Agent Roles in Time-to-Safety V3.0.",
+      "enum": [
+        "AGT-01",
+        "AGT-02",
+        "AGT-03",
+        "AGT-04",
+        "AGT-05",
+        "AGT-06",
+        "AGT-07",
+        "AGT-08"
+      ],
+      "title": "AgentRoleId",
+      "type": "string"
+    },
+    "ApprovalDecision": {
+      "description": "Authorized human official sign-off decision.",
+      "enum": [
+        "APPROVE",
+        "REJECT"
+      ],
+      "title": "ApprovalDecision",
+      "type": "string"
+    },
+    "DataProvenance": {
+      "description": "Origin classification for hazard, scenario, and infrastructure datasets.",
+      "enum": [
+        "simulated",
+        "historical_replay",
+        "verified_external_sandbox"
+      ],
+      "title": "DataProvenance",
+      "type": "string"
+    },
+    "DivisionAssessment": {
+      "additionalProperties": false,
+      "description": "Structured intelligence synthesis emitted by one of DIV-01..DIV-05.",
+      "properties": {
+        "completed_at": {
+          "format": "date-time",
+          "title": "Completed At",
+          "type": "string"
+        },
+        "division_id": {
+          "$ref": "#/$defs/DivisionId"
+        },
+        "lead_agent": {
+          "$ref": "#/$defs/AgentRoleId"
+        },
+        "referenced_calculation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Referenced Calculation Ids",
+          "type": "array"
+        },
+        "summary": {
+          "minLength": 10,
+          "title": "Summary",
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "division_id",
+        "lead_agent",
+        "summary",
+        "referenced_calculation_ids",
+        "completed_at"
+      ],
+      "title": "DivisionAssessment",
+      "type": "object"
+    },
+    "DivisionId": {
+      "description": "Five Intelligence Divisions under CHIEF.",
+      "enum": [
+        "DIV-01",
+        "DIV-02",
+        "DIV-03",
+        "DIV-04",
+        "DIV-05"
+      ],
+      "title": "DivisionId",
+      "type": "string"
+    },
+    "EngineCalculationReceipt": {
+      "additionalProperties": false,
+      "description": "Immutable audit receipt produced by each deterministic engine run.",
+      "properties": {
+        "computed_at": {
+          "format": "date-time",
+          "title": "Computed At",
+          "type": "string"
+        },
+        "deterministic": {
+          "const": true,
+          "default": true,
+          "title": "Deterministic",
+          "type": "boolean"
+        },
+        "engine_id": {
+          "$ref": "#/$defs/EngineId"
+        },
+        "engine_run_id": {
+          "minLength": 6,
+          "title": "Engine Run Id",
+          "type": "string"
+        },
+        "engine_version": {
+          "minLength": 1,
+          "title": "Engine Version",
+          "type": "string"
+        },
+        "input_digest": {
+          "minLength": 16,
+          "title": "Input Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "engine_run_id",
+        "engine_id",
+        "engine_version",
+        "input_digest",
+        "computed_at"
+      ],
+      "title": "EngineCalculationReceipt",
+      "type": "object"
+    },
+    "EngineId": {
+      "description": "Four Deterministic Computational Engines.",
+      "enum": [
+        "ENG-01",
+        "ENG-02",
+        "ENG-03",
+        "ENG-04"
+      ],
+      "title": "EngineId",
+      "type": "string"
+    },
+    "EvacuationWave": {
+      "additionalProperties": false,
+      "description": "Ordered evacuation phase synthesized by DIV-05 from deterministic outputs.",
+      "properties": {
+        "calculation_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Calculation Refs",
+          "type": "array"
+        },
+        "instruction_summary": {
+          "minLength": 10,
+          "title": "Instruction Summary",
+          "type": "string"
+        },
+        "staging_start_offset_minutes": {
+          "minimum": 0.0,
+          "title": "Staging Start Offset Minutes",
+          "type": "number"
+        },
+        "target_shelter_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Target Shelter Ids",
+          "type": "array"
+        },
+        "wave_number": {
+          "minimum": 1,
+          "title": "Wave Number",
+          "type": "integer"
+        },
+        "zone_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Zone Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "wave_number",
+        "zone_ids",
+        "staging_start_offset_minutes",
+        "target_shelter_ids",
+        "instruction_summary",
+        "calculation_refs"
+      ],
+      "title": "EvacuationWave",
+      "type": "object"
+    },
+    "HazardImpactResult": {
+      "additionalProperties": false,
+      "description": "Output from ENG-01 (Hazard Impact & Lead-Time Engine).",
+      "properties": {
+        "calculation_ref": {
+          "minLength": 6,
+          "title": "Calculation Ref",
+          "type": "string"
+        },
+        "hazard_severity_index": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Hazard Severity Index",
+          "type": "number"
+        },
+        "impact_level": {
+          "minLength": 2,
+          "title": "Impact Level",
+          "type": "string"
+        },
+        "time_to_impact_minutes": {
+          "minimum": 0.0,
+          "title": "Time To Impact Minutes",
+          "type": "number"
+        },
+        "zone_id": {
+          "minLength": 2,
+          "title": "Zone Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zone_id",
+        "time_to_impact_minutes",
+        "hazard_severity_index",
+        "impact_level",
+        "calculation_ref"
+      ],
+      "title": "HazardImpactResult",
+      "type": "object"
+    },
+    "OfficialApprovalRecord": {
+      "additionalProperties": false,
+      "description": "Immutable audit record of the authorized human official decision.",
+      "properties": {
+        "acknowledges_simulation_prototype": {
+          "const": true,
+          "default": true,
+          "title": "Acknowledges Simulation Prototype",
+          "type": "boolean"
+        },
+        "approval_id": {
+          "minLength": 4,
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "decided_at": {
+          "format": "date-time",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision"
+        },
+        "official_id": {
+          "minLength": 3,
+          "title": "Official Id",
+          "type": "string"
+        },
+        "official_name": {
+          "minLength": 2,
+          "title": "Official Name",
+          "type": "string"
+        },
+        "official_role": {
+          "minLength": 2,
+          "title": "Official Role",
+          "type": "string"
+        },
+        "plan_digest": {
+          "minLength": 16,
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "plan_id": {
+          "minLength": 4,
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 10,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "plan_id",
+        "official_id",
+        "official_name",
+        "official_role",
+        "decision",
+        "rationale",
+        "decided_at",
+        "plan_digest"
+      ],
+      "title": "OfficialApprovalRecord",
+      "type": "object"
+    },
+    "PlanLifecycleStatus": {
+      "description": "Mandatory safety and human-approval lifecycle state machine.",
+      "enum": [
+        "DRAFT",
+        "ENGINE_COMPUTED",
+        "SAFETY_CHECK_PASSED",
+        "SAFETY_CHECK_BLOCKED",
+        "PENDING_OFFICIAL_APPROVAL",
+        "APPROVED_FOR_PUBLICATION",
+        "REJECTED_BY_OFFICIAL"
+      ],
+      "title": "PlanLifecycleStatus",
+      "type": "string"
+    },
+    "RouteAssessment": {
+      "additionalProperties": false,
+      "description": "Output from ENG-02 (Evacuation Graph & Routing Engine).",
+      "properties": {
+        "blocked_segments": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocked Segments",
+          "type": "array"
+        },
+        "calculation_ref": {
+          "minLength": 6,
+          "title": "Calculation Ref",
+          "type": "string"
+        },
+        "congestion_factor": {
+          "minimum": 1.0,
+          "title": "Congestion Factor",
+          "type": "number"
+        },
+        "destination_shelter_id": {
+          "minLength": 2,
+          "title": "Destination Shelter Id",
+          "type": "string"
+        },
+        "estimated_transit_minutes": {
+          "minimum": 0.0,
+          "title": "Estimated Transit Minutes",
+          "type": "number"
+        },
+        "is_available": {
+          "title": "Is Available",
+          "type": "boolean"
+        },
+        "route_id": {
+          "minLength": 2,
+          "title": "Route Id",
+          "type": "string"
+        },
+        "segment_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Segment Ids",
+          "type": "array"
+        },
+        "total_distance_km": {
+          "minimum": 0.0,
+          "title": "Total Distance Km",
+          "type": "number"
+        },
+        "zone_id": {
+          "minLength": 2,
+          "title": "Zone Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "route_id",
+        "zone_id",
+        "destination_shelter_id",
+        "segment_ids",
+        "total_distance_km",
+        "estimated_transit_minutes",
+        "congestion_factor",
+        "is_available",
+        "calculation_ref"
+      ],
+      "title": "RouteAssessment",
+      "type": "object"
+    },
+    "SafetyInvariantResult": {
+      "additionalProperties": false,
+      "description": "Outcome of evaluating a single policy invariant (SAFE-01..SAFE-06).",
+      "properties": {
+        "details": {
+          "minLength": 5,
+          "title": "Details",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "rule_id": {
+          "pattern": "^SAFE-\\d{2}$",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "rule_name": {
+          "minLength": 3,
+          "title": "Rule Name",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/SafetyRuleSeverity"
+        }
+      },
+      "required": [
+        "rule_id",
+        "rule_name",
+        "passed",
+        "severity",
+        "details"
+      ],
+      "title": "SafetyInvariantResult",
+      "type": "object"
+    },
+    "SafetyRuleSeverity": {
+      "description": "Severity level for an independent safety check invariant.",
+      "enum": [
+        "INFO",
+        "WARNING",
+        "CRITICAL"
+      ],
+      "title": "SafetyRuleSeverity",
+      "type": "string"
+    },
+    "SafetyVerificationReport": {
+      "additionalProperties": false,
+      "description": "Non-overridable gate verdict emitted by AGT-07 (safety_verifier).",
+      "properties": {
+        "blocking_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocking Reasons",
+          "type": "array"
+        },
+        "invariant_results": {
+          "items": {
+            "$ref": "#/$defs/SafetyInvariantResult"
+          },
+          "minItems": 6,
+          "title": "Invariant Results",
+          "type": "array"
+        },
+        "override_permitted": {
+          "const": false,
+          "default": false,
+          "title": "Override Permitted",
+          "type": "boolean"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "plan_id": {
+          "minLength": 4,
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "report_id": {
+          "minLength": 4,
+          "title": "Report Id",
+          "type": "string"
+        },
+        "verified_at": {
+          "format": "date-time",
+          "title": "Verified At",
+          "type": "string"
+        },
+        "verified_by": {
+          "const": "AGT-07",
+          "default": "AGT-07",
+          "title": "Verified By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "report_id",
+        "plan_id",
+        "passed",
+        "invariant_results",
+        "verified_at"
+      ],
+      "title": "SafetyVerificationReport",
+      "type": "object"
+    },
+    "ShelterAllocation": {
+      "additionalProperties": false,
+      "description": "Output from ENG-04 (Shelter & Resource Allocation Engine).",
+      "properties": {
+        "assigned_population": {
+          "minimum": 0,
+          "title": "Assigned Population",
+          "type": "integer"
+        },
+        "calculation_ref": {
+          "minLength": 6,
+          "title": "Calculation Ref",
+          "type": "string"
+        },
+        "shelter_available_capacity": {
+          "minimum": 0,
+          "title": "Shelter Available Capacity",
+          "type": "integer"
+        },
+        "shelter_id": {
+          "minLength": 2,
+          "title": "Shelter Id",
+          "type": "string"
+        },
+        "unassigned_overflow": {
+          "minimum": 0,
+          "title": "Unassigned Overflow",
+          "type": "integer"
+        },
+        "utilization_ratio": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Utilization Ratio",
+          "type": "number"
+        },
+        "zone_id": {
+          "minLength": 2,
+          "title": "Zone Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shelter_id",
+        "zone_id",
+        "assigned_population",
+        "shelter_available_capacity",
+        "utilization_ratio",
+        "unassigned_overflow",
+        "calculation_ref"
+      ],
+      "title": "ShelterAllocation",
+      "type": "object"
+    },
+    "ZoneEvacuationStatus": {
+      "description": "Deterministic Time-to-Safety evacuation feasibility status.",
+      "enum": [
+        "SAFE_MARGIN",
+        "TIGHT_MARGIN",
+        "CRITICAL_DEFICIT",
+        "SHELTER_IN_PLACE_REQUIRED"
+      ],
+      "title": "ZoneEvacuationStatus",
+      "type": "string"
+    },
+    "ZoneTimeToSafetyResult": {
+      "additionalProperties": false,
+      "description": "Output from ENG-03 (Time-to-Safety Margin Engine).",
+      "properties": {
+        "calculation_ref": {
+          "minLength": 6,
+          "title": "Calculation Ref",
+          "type": "string"
+        },
+        "clearance_minutes": {
+          "minimum": 0.0,
+          "title": "Clearance Minutes",
+          "type": "number"
+        },
+        "evacuation_status": {
+          "$ref": "#/$defs/ZoneEvacuationStatus"
+        },
+        "mobilization_minutes": {
+          "minimum": 0.0,
+          "title": "Mobilization Minutes",
+          "type": "number"
+        },
+        "recommended_route_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recommended Route Id"
+        },
+        "safety_buffer_minutes": {
+          "minimum": 0.0,
+          "title": "Safety Buffer Minutes",
+          "type": "number"
+        },
+        "safety_margin_minutes": {
+          "title": "Safety Margin Minutes",
+          "type": "number"
+        },
+        "time_to_impact_minutes": {
+          "minimum": 0.0,
+          "title": "Time To Impact Minutes",
+          "type": "number"
+        },
+        "time_to_safety_minutes": {
+          "minimum": 0.0,
+          "title": "Time To Safety Minutes",
+          "type": "number"
+        },
+        "transit_minutes": {
+          "minimum": 0.0,
+          "title": "Transit Minutes",
+          "type": "number"
+        },
+        "zone_id": {
+          "minLength": 2,
+          "title": "Zone Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zone_id",
+        "mobilization_minutes",
+        "clearance_minutes",
+        "transit_minutes",
+        "safety_buffer_minutes",
+        "time_to_safety_minutes",
+        "time_to_impact_minutes",
+        "safety_margin_minutes",
+        "evacuation_status",
+        "calculation_ref"
+      ],
+      "title": "ZoneTimeToSafetyResult",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Canonical decision-support evacuation plan response.",
+  "properties": {
+    "agent_trace": {
+      "items": {
+        "$ref": "#/$defs/AgentExecutionTraceEntry"
+      },
+      "minItems": 1,
+      "title": "Agent Trace",
+      "type": "array"
+    },
+    "contract_version": {
+      "default": "3.0.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "data_provenance": {
+      "$ref": "#/$defs/DataProvenance"
+    },
+    "division_assessments": {
+      "items": {
+        "$ref": "#/$defs/DivisionAssessment"
+      },
+      "maxItems": 5,
+      "minItems": 5,
+      "title": "Division Assessments",
+      "type": "array"
+    },
+    "engine_receipts": {
+      "items": {
+        "$ref": "#/$defs/EngineCalculationReceipt"
+      },
+      "minItems": 1,
+      "title": "Engine Receipts",
+      "type": "array"
+    },
+    "evacuation_waves": {
+      "items": {
+        "$ref": "#/$defs/EvacuationWave"
+      },
+      "minItems": 1,
+      "title": "Evacuation Waves",
+      "type": "array"
+    },
+    "executive_briefing": {
+      "minLength": 20,
+      "title": "Executive Briefing",
+      "type": "string"
+    },
+    "hazard_impacts": {
+      "items": {
+        "$ref": "#/$defs/HazardImpactResult"
+      },
+      "minItems": 1,
+      "title": "Hazard Impacts",
+      "type": "array"
+    },
+    "is_simulated": {
+      "title": "Is Simulated",
+      "type": "boolean"
+    },
+    "lifecycle_status": {
+      "$ref": "#/$defs/PlanLifecycleStatus"
+    },
+    "official_approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OfficialApprovalRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_id": {
+      "minLength": 4,
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "route_assessments": {
+      "items": {
+        "$ref": "#/$defs/RouteAssessment"
+      },
+      "minItems": 1,
+      "title": "Route Assessments",
+      "type": "array"
+    },
+    "safety_verification": {
+      "$ref": "#/$defs/SafetyVerificationReport"
+    },
+    "scenario_id": {
+      "minLength": 3,
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "shelter_allocations": {
+      "items": {
+        "$ref": "#/$defs/ShelterAllocation"
+      },
+      "minItems": 1,
+      "title": "Shelter Allocations",
+      "type": "array"
+    },
+    "simulation_notice": {
+      "minLength": 20,
+      "title": "Simulation Notice",
+      "type": "string"
+    },
+    "zone_tts_results": {
+      "items": {
+        "$ref": "#/$defs/ZoneTimeToSafetyResult"
+      },
+      "minItems": 1,
+      "title": "Zone Tts Results",
+      "type": "array"
+    }
+  },
+  "required": [
+    "plan_id",
+    "scenario_id",
+    "lifecycle_status",
+    "data_provenance",
+    "is_simulated",
+    "simulation_notice",
+    "created_at",
+    "engine_receipts",
+    "hazard_impacts",
+    "route_assessments",
+    "zone_tts_results",
+    "shelter_allocations",
+    "evacuation_waves",
+    "division_assessments",
+    "agent_trace",
+    "executive_briefing",
+    "safety_verification"
+  ],
+  "title": "EvacuationPlanResponse",
+  "type": "object"
+}
