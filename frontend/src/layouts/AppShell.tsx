@@ -101,9 +101,18 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [railExpanded, setRailExpanded] = useState(false);
+  const roleTheme =
+    activeTab === "household"
+      ? "citizen"
+      : activeTab === "field"
+        ? "field"
+        : "command";
 
   return (
-    <div className="tts-app-shell">
+    <div
+      className={`tts-app-shell tts-app-shell--${roleTheme}`}
+      data-role-theme={roleTheme}
+    >
       <a className="skip-link" href="#main-workspace">
         Skip to operational workspace
       </a>
@@ -134,6 +143,9 @@ export function AppShell({
                 </span>
               </h1>
             </div>
+            <span className={`tts-role-pill tts-role-pill--${roleTheme}`}>
+              {roleTheme.toUpperCase()}
+            </span>
           </div>
         </div>
 

@@ -33,7 +33,7 @@
   - **Verified Synthetic Benchmarks (Task 8)**: Replaced ungrounded benchmark fixture guesses in `districtMapFixture.ts` & `EventsCommsAnalyticsView.tsx` with actual measured outputs from Developer B's B6 evaluator and integrated `418cc9e` runs (`verifiedBenchmarks.ts`), explicitly showing `N/A (HO-INT-002)` for unavailable livestock metrics and zero real-world claims.
   - **Full-Stack Browser Verification & UI Polish (Tasks 3, 5, 6, 7, 9)**: Created unmocked `frontend/playwright.integrated.config.ts` & `frontend/e2e/integrated.spec.ts` driving live FastAPI `CHIEFCoordinator` + `EngineAdapter` + SQLite (`418cc9e`); verified scenario execution, SSE replay, dynamic road closures, unauthorized `401` + authorized approval, briefing publication gating, world-state invalidation (`409`), offline startup persistence (`localStorage` + IndexedDB), cached-data expiry, and desktop/mobile responsiveness across 10 captured interface screenshots.
 - **Remaining Release Action**:
-  - Visual approval of **Sprint UI-00 + UI-01** (`District Command Centre` Swiss editorial Carbon redesign on `dev/product`) prior to redesigning remaining pages (`UI-02+`) and merging into `rc/v3.0-integrated` (`HO-PRD-010`).
+  - Coordinate `HO-PRD-011` with Developer B (`dev/engines`) to integrate authoritative GeoJSON territorial polygons & higher-resolution road polylines once available, and merge finalized `dev/product` into `rc/v3.0-integrated` (`HO-PRD-010`).
 
 ---
 
@@ -42,7 +42,8 @@
 | Task ID | Title | Status | Last Test Run | Notes |
 |---|---|---|---|---|
 | `UI-00` | Shared Swiss Editorial Carbon design tokens, self-hosted offline fonts, collapsible left rail, accessible Drawer/Tooltip | `DONE` | 2026-11-30 | Carbon `#111211`, Graphite `#20221F`, Warm White `#F2F1EB`, Signal Orange `#FF6038`, Safe Green `#86C99B`, Muted Grey `#93968E`; self-hosted `Space Grotesk`, `Geist`, `IBM Plex Mono` precached in `tts-v3-shell-v3`; `frontend/package.json` untouched |
-| `UI-01` | Full-bleed Map-First District Command Centre, Carbon MapLibre cartography, editorial metrics, CHIEF rail & contextual drawers | `DONE` | 2026-11-30 | Visual rework completed & verified at `1920x1080` and `1440x900` against unmocked `202d8f0` (graticule, hatched schematic envelopes, directional chevrons, scheduled vs blocked distinction, architectural shelter rings, projected labels, oversized Space Grotesk metrics, decluttered CHIEF rail); `HO-PRD-011` logged for Developer B polygons |
+| `UI-01` | Full-bleed Map-First District Command Centre, Carbon MapLibre cartography, editorial metrics, CHIEF rail & contextual drawers | `DONE` | 2026-11-30 | Conditionally approved (`15cd58d`); verified at `1920x1080` and `1440x900` against unmocked `202d8f0`; `HO-PRD-011` open for Developer B GIS polygons |
+| `UI-02` | Complete role-specific frontend redesign (`COMMAND` Carbon suite, `CITIZEN` Warm-White mobile route & timeline, `FIELD` rugged touch-first workspace) | `DONE` | 2026-11-30 | All 3 role themes (`data-role-theme`) unified in one React codebase; Citizen Google Maps-style zone-to-shelter corridor & 4-step timeline (no GPS/household claims); Field 54px touch-first controls; all 6 remaining Command pages upgraded; `28/28` Vitest, `2/2` mock E2E, `3/3` unmocked integrated E2E passing |
 | `PRD-101` | Implement FastAPI core, health, and scenario catalog routes | `DONE` | 2026-11-30 | Committed `b448aa2` |
 | `PRD-102` | Implement `ScenarioOrchestrationService` & official approval endpoints | `DONE` | 2026-11-30 | Hardened in `5cd66f9` & `d390e17` (`26/26` pytest) |
 | `PRD-103` | Build Frontend shell, simulation banner, and fixture-backed launcher | `DONE` | 2026-11-30 | Committed `5e4aa4d` |

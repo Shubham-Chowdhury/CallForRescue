@@ -18,26 +18,62 @@ export function SheltersLivestockView({
   activePlan,
   isMockMode,
 }: SheltersLivestockViewProps) {
+  const totalAssigned =
+    activePlan?.shelter_allocations.reduce(
+      (sum, a) => sum + a.assigned_population,
+      0
+    ) ?? 0;
+  const totalOverflow =
+    activePlan?.shelter_allocations.reduce(
+      (sum, a) => sum + a.unassigned_overflow,
+      0
+    ) ?? 0;
+
   return (
     <div className="tts-stack">
-      <section className="tts-panel tts-stack" aria-label="Shelter capacity directory">
-        <div className="tts-panel__header">
-          <h2 className="tts-panel__title">
-            <Building2 size={18} aria-hidden="true" />
+      <div className="tts-page-hero">
+        <div>
+          <div className="tts-page-hero__eyebrow">
+            COMMAND · CAPACITY ALLOCATIONS &amp; DEFERRED DIV-03
+          </div>
+          <h2 className="tts-page-hero__title">
+            <Building2 size={22} aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: "0.45rem" }} />
             Shelter Management (ENG-04 Capacity Allocations)
           </h2>
-          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
-            {activePlan ? (
-              <LifecycleStatusBadge
-                status={activePlan.lifecycle_status}
-                invalidated={Boolean(activePlan.invalidated_at)}
-              />
-            ) : null}
-            <span className="tts-badge tts-badge--info">
-              {isMockMode ? "MOCK DIRECTORY + ENG-04" : "API ALLOCATIONS ONLY"}
+        </div>
+        <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
+          {activePlan ? (
+            <LifecycleStatusBadge
+              status={activePlan.lifecycle_status}
+              invalidated={Boolean(activePlan.invalidated_at)}
+            />
+          ) : null}
+          <span className="tts-badge tts-badge--info">
+            {isMockMode ? "MOCK DIRECTORY + ENG-04" : "API ALLOCATIONS ONLY"}
+          </span>
+        </div>
+      </div>
+
+      {activePlan ? (
+        <div className="tts-kpi-strip">
+          <div className="tts-kpi-tile tts-kpi-tile--green">
+            <span className="tts-kpi-tile__val">{totalAssigned.toLocaleString()}</span>
+            <span className="tts-kpi-tile__lbl">Assigned Residents</span>
+          </div>
+          <div className={`tts-kpi-tile ${totalOverflow > 0 ? "tts-kpi-tile--orange" : ""}`}>
+            <span className="tts-kpi-tile__val">{totalOverflow.toLocaleString()}</span>
+            <span className="tts-kpi-tile__lbl">Unassigned Overflow</span>
+          </div>
+          <div className="tts-kpi-tile">
+            <span className="tts-kpi-tile__val">
+              {(totalAssigned + totalOverflow).toLocaleString()}
             </span>
+            <span className="tts-kpi-tile__lbl">Conserved Population</span>
           </div>
         </div>
+      ) : null}
+
+      <section className="tts-panel tts-stack" aria-label="Shelter capacity directory">
 
         {activePlan?.invalidated_at ? (
           <div className="tts-callout tts-callout--critical" role="alert">

@@ -135,19 +135,43 @@ export function FieldOpsPortal({
 
   return (
     <section
-      className="tts-panel tts-stack"
-      style={{ maxWidth: "920px", margin: "0 auto" }}
+      className="tts-field-shell"
       aria-label="Field operations and volunteer portal"
     >
-      <div className="tts-panel__header">
+      <div className="tts-field-header">
         <div>
-          <h2 className="tts-panel__title">
-            <HardHat size={18} aria-hidden="true" />
+          <div
+            className="mono"
+            style={{
+              fontSize: "0.72rem",
+              letterSpacing: "0.14em",
+              color: "var(--tts-signal-orange)",
+              fontWeight: 600,
+            }}
+          >
+            FIELD OPERATIONS · TOUCH-FIRST REPORTING
+          </div>
+          <h2
+            className="tts-field-header__title"
+            style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.2rem" }}
+          >
+            <HardHat size={22} aria-hidden="true" />
             Field Operations &amp; Shelter Staff Portal
           </h2>
-          <div style={{ fontSize: "0.8rem", color: "var(--tts-text-muted)" }}>
+          <div
+            className="mono"
+            style={{ fontSize: "0.78rem", color: "var(--tts-text-secondary)", marginTop: "0.3rem" }}
+          >
             Connectivity:{" "}
-            <strong>{isOnline ? "ONLINE" : "OFFLINE (QUEUING LOCALLY)"}</strong>{" "}
+            <strong
+              style={{
+                color: isOnline
+                  ? "var(--tts-safe-green)"
+                  : "var(--tts-signal-orange)",
+              }}
+            >
+              {isOnline ? "ONLINE" : "OFFLINE (QUEUING LOCALLY)"}
+            </strong>{" "}
             &middot; Local Queue: {reports.length} &middot; Server Reports:{" "}
             {serverReports.length}
           </div>
@@ -159,8 +183,9 @@ export function FieldOpsPortal({
               className="tts-btn-secondary"
               disabled={!isOnline}
               onClick={onRefreshServerReports}
+              style={{ minHeight: "48px" }}
             >
-              <RefreshCw size={14} aria-hidden="true" />
+              <RefreshCw size={15} aria-hidden="true" />
               Refresh Server Reports
             </button>
           ) : null}
@@ -169,8 +194,9 @@ export function FieldOpsPortal({
             className="tts-btn-secondary"
             disabled={!isOnline || isSyncing || reports.length === 0}
             onClick={onSyncReports}
+            style={{ minHeight: "48px", borderColor: "var(--tts-signal-orange)" }}
           >
-            <RefreshCw size={14} aria-hidden="true" />
+            <RefreshCw size={15} aria-hidden="true" />
             {isSyncing ? "Syncing Queue..." : "Sync Pending Reports"}
           </button>
         </div>
@@ -187,7 +213,34 @@ export function FieldOpsPortal({
         <span className="mono">client_submission_id</span> keys.
       </div>
 
-      <form className="tts-stack" onSubmit={handleSubmit}>
+      <form className="tts-card tts-stack" onSubmit={handleSubmit}>
+        {/* Rugged Touch-First Category Quick-Select */}
+        <div>
+          <div className="tts-label" style={{ marginBottom: "0.45rem" }}>
+            Quick Report Category (Touch-First)
+          </div>
+          <div className="tts-field-cat-grid" role="group" aria-label="Quick report category">
+            {(
+              [
+                ["ROAD_CLOSURE", "Road Closure"],
+                ["SHELTER_OCCUPANCY", "Shelter Check-In"],
+                ["HOUSEHOLD_ASSISTANCE", "Assistance"],
+                ["INFRASTRUCTURE_DAMAGE", "Infra Damage"],
+              ] as const
+            ).map(([catKey, label]) => (
+              <button
+                key={catKey}
+                type="button"
+                className="tts-field-cat-btn"
+                aria-pressed={category === catKey}
+                onClick={() => setCategory(catKey)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="tts-form-row">
           <div className="tts-form-group">
             <label className="tts-label" htmlFor="field-category-select">
@@ -200,6 +253,7 @@ export function FieldOpsPortal({
               onChange={(event) =>
                 setCategory(event.target.value as FieldReportCategory)
               }
+              style={{ minHeight: "50px" }}
             >
               <option value="ROAD_CLOSURE">
                 Road Closure Report (ROAD_CLOSURE)
@@ -230,6 +284,7 @@ export function FieldOpsPortal({
               placeholder="e.g. SEG-DIRECT-ESCAPE-4 or SHLT-HIGH-GROUND-01"
               value={targetId}
               onChange={(event) => setTargetId(event.target.value)}
+              style={{ minHeight: "50px", fontSize: "0.95rem" }}
               required
             />
           </div>
@@ -323,8 +378,8 @@ export function FieldOpsPortal({
           />
         </div>
 
-        <button type="submit" className="tts-btn-primary">
-          <UploadCloud size={16} aria-hidden="true" />
+        <button type="submit" className="tts-btn-primary tts-field-cta">
+          <UploadCloud size={18} aria-hidden="true" />
           Queue Offline Field Report
         </button>
       </form>

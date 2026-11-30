@@ -116,21 +116,58 @@ export function EvacuationView({
     (r) => r.engine_run_id === selectedReceiptId
   );
 
+  const totalZones = activePlan?.zone_tts_results.length ?? 0;
+  const feasibleZones =
+    activePlan?.zone_tts_results.filter((z) => z.evacuation_feasible !== false)
+      .length ?? 0;
+  const receiptsCount = activePlan?.engine_receipts.length ?? 0;
+
   return (
     <div className="tts-stack">
-      <section className="tts-panel tts-stack" aria-label="Time-to-Safety comparison">
-        <div className="tts-panel__header">
-          <h2 className="tts-panel__title">
-            <Clock size={18} aria-hidden="true" />
+      <div className="tts-page-hero">
+        <div>
+          <div className="tts-page-hero__eyebrow">
+            COMMAND · DETERMINISTIC ENGINE RECEIPTS (ENG-01 .. ENG-04)
+          </div>
+          <h2 className="tts-page-hero__title">
+            <Clock size={22} aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: "0.45rem" }} />
             Time-to-Safety vs Time-to-Impact (`ENG-03`)
           </h2>
-          {activePlan ? (
-            <LifecycleStatusBadge
-              status={activePlan.lifecycle_status}
-              invalidated={Boolean(activePlan.invalidated_at)}
-            />
-          ) : null}
         </div>
+        {activePlan ? (
+          <LifecycleStatusBadge
+            status={activePlan.lifecycle_status}
+            invalidated={Boolean(activePlan.invalidated_at)}
+          />
+        ) : null}
+      </div>
+
+      {activePlan ? (
+        <div className="tts-kpi-strip">
+          <div className="tts-kpi-tile">
+            <span className="tts-kpi-tile__val">{totalZones}</span>
+            <span className="tts-kpi-tile__lbl">Assessed Zones</span>
+          </div>
+          <div className="tts-kpi-tile tts-kpi-tile--green">
+            <span className="tts-kpi-tile__val">{feasibleZones}</span>
+            <span className="tts-kpi-tile__lbl">Feasible Corridors</span>
+          </div>
+          <div
+            className={`tts-kpi-tile ${
+              totalZones - feasibleZones > 0 ? "tts-kpi-tile--orange" : ""
+            }`}
+          >
+            <span className="tts-kpi-tile__val">{totalZones - feasibleZones}</span>
+            <span className="tts-kpi-tile__lbl">Shelter-in-Place / SIP</span>
+          </div>
+          <div className="tts-kpi-tile">
+            <span className="tts-kpi-tile__val">{receiptsCount}</span>
+            <span className="tts-kpi-tile__lbl">Engine Receipts</span>
+          </div>
+        </div>
+      ) : null}
+
+      <section className="tts-panel tts-stack" aria-label="Time-to-Safety comparison">
 
         {!activePlan ? (
           <EmptyState

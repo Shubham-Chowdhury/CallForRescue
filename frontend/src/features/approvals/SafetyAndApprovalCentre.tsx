@@ -137,21 +137,44 @@ export function SafetyAndApprovalCentre({
   };
 
   return (
-    <div className="tts-grid-2col">
+    <div className="tts-stack">
+      <div className="tts-page-hero">
+        <div>
+          <div className="tts-page-hero__eyebrow">
+            COMMAND · NON-OVERRIDABLE SAFETY GATE &amp; HUMAN PUBLICATION AUTHORITY
+          </div>
+          <h2 className="tts-page-hero__title">
+            {safety.passed ? (
+              <ShieldCheck size={22} aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: "0.45rem", color: "var(--tts-safe-green)" }} />
+            ) : (
+              <ShieldAlert size={22} aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: "0.45rem", color: "var(--tts-signal-orange)" }} />
+            )}
+            Safety Verification &amp; Official Approval Centre
+          </h2>
+        </div>
+        <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
+          <LifecycleStatusBadge
+            status={activePlan.lifecycle_status}
+            invalidated={isInvalidated}
+          />
+          <span className="tts-badge tts-badge--neutral mono">
+            <Lock size={12} aria-hidden="true" />
+            override_permitted: false
+          </span>
+        </div>
+      </div>
+
+      <div className="tts-grid-2col">
       <section className="tts-panel tts-stack" aria-label="Independent safety gate panel">
         <div className="tts-panel__header">
-          <h2 className="tts-panel__title">
+          <h3 className="tts-panel__title">
             {safety.passed ? (
               <ShieldCheck size={18} aria-hidden="true" />
             ) : (
               <ShieldAlert size={18} aria-hidden="true" />
             )}
             Independent Safety Gate (`AGT-07`)
-          </h2>
-          <span className="tts-badge tts-badge--neutral mono">
-            <Lock size={12} aria-hidden="true" />
-            override_permitted: false
-          </span>
+          </h3>
         </div>
 
         <div
@@ -523,6 +546,7 @@ export function SafetyAndApprovalCentre({
           </button>
         </form>
       </section>
+      </div>
     </div>
   );
 }

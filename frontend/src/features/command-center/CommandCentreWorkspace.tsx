@@ -279,28 +279,28 @@ export function CommandCentreWorkspace({
       type: "FeatureCollection",
       features: layers.zones
         ? scenarioTopology.zones.map((z) => {
-            const zTts = activePlan?.zone_tts_results.find(
-              (item) => item.zone_id === z.zone_id
-            );
-            const infeasible = zTts
-              ? evaluateZoneTimingSemantics(
-                  zTts,
-                  activePlan?.route_assessments ?? [],
-                  activePlan?.shelter_allocations ?? [],
-                  activePlan?.division_assessments ?? []
-                ).isInfeasible
-              : false;
-            return {
-              type: "Feature",
-              geometry: { type: "Point", coordinates: z.centroid },
-              properties: {
-                id: z.zone_id,
-                name: z.name,
-                infeasible,
-                highlighted: false,
-              },
-            };
-          })
+          const zTts = activePlan?.zone_tts_results.find(
+            (item) => item.zone_id === z.zone_id
+          );
+          const infeasible = zTts
+            ? evaluateZoneTimingSemantics(
+              zTts,
+              activePlan?.route_assessments ?? [],
+              activePlan?.shelter_allocations ?? [],
+              activePlan?.division_assessments ?? []
+            ).isInfeasible
+            : false;
+          return {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: z.centroid },
+            properties: {
+              id: z.zone_id,
+              name: z.name,
+              infeasible,
+              highlighted: false,
+            },
+          };
+        })
         : [],
     };
 
@@ -308,15 +308,15 @@ export function CommandCentreWorkspace({
       type: "FeatureCollection",
       features: layers.roads
         ? scenarioTopology.nodes
-            .filter((n) => n.node_type === "junction")
-            .map((j) => ({
-              type: "Feature",
-              geometry: {
-                type: "Point",
-                coordinates: [j.location.lon, j.location.lat],
-              },
-              properties: { id: j.node_id, highlighted: false },
-            }))
+          .filter((n) => n.node_type === "junction")
+          .map((j) => ({
+            type: "Feature",
+            geometry: {
+              type: "Point",
+              coordinates: [j.location.lon, j.location.lat],
+            },
+            properties: { id: j.node_id, highlighted: false },
+          }))
         : [],
     };
 
@@ -353,28 +353,28 @@ export function CommandCentreWorkspace({
       features:
         layers.routes && activePlan
           ? activePlan.route_assessments
-              .map((r) => {
-                const coords = resolveRoutePolyline(
-                  scenarioTopology,
-                  r.segment_ids,
-                  r.zone_id,
-                  r.destination_shelter_id
-                );
-                if (coords.length < 2) return null;
-                return {
-                  type: "Feature" as const,
-                  geometry: {
-                    type: "LineString" as const,
-                    coordinates: coords,
-                  },
-                  properties: {
-                    id: r.route_id,
-                    primary: recommendedIds.has(r.route_id),
-                    available: r.is_available,
-                  },
-                };
-              })
-              .filter((f): f is NonNullable<typeof f> => Boolean(f))
+            .map((r) => {
+              const coords = resolveRoutePolyline(
+                scenarioTopology,
+                r.segment_ids,
+                r.zone_id,
+                r.destination_shelter_id
+              );
+              if (coords.length < 2) return null;
+              return {
+                type: "Feature" as const,
+                geometry: {
+                  type: "LineString" as const,
+                  coordinates: coords,
+                },
+                properties: {
+                  id: r.route_id,
+                  primary: recommendedIds.has(r.route_id),
+                  available: r.is_available,
+                },
+              };
+            })
+            .filter((f): f is NonNullable<typeof f> => Boolean(f))
           : [],
     };
 
@@ -382,33 +382,33 @@ export function CommandCentreWorkspace({
       type: "FeatureCollection",
       features: layers.hazards
         ? scenarioTopology.hazard_timeline.map((spec) => {
-            const zTts = activePlan?.zone_tts_results.find(
-              (item) => item.zone_id === spec.zone_id
-            );
-            const infeasible = zTts
-              ? evaluateZoneTimingSemantics(
-                  zTts,
-                  activePlan?.route_assessments ?? [],
-                  activePlan?.shelter_allocations ?? [],
-                  activePlan?.division_assessments ?? []
-                ).isInfeasible
-              : false;
-            const ring = buildGeodesicCirclePolygon(
-              spec.center.lon,
-              spec.center.lat,
-              spec.impact_radius_km
-            );
-            return {
-              type: "Feature" as const,
-              geometry: { type: "Polygon" as const, coordinates: [ring] },
-              properties: {
-                id: spec.zone_id,
-                highRisk: infeasible || spec.severity_index >= 0.8,
-                infeasible,
-                severity: spec.severity_index,
-              },
-            };
-          })
+          const zTts = activePlan?.zone_tts_results.find(
+            (item) => item.zone_id === spec.zone_id
+          );
+          const infeasible = zTts
+            ? evaluateZoneTimingSemantics(
+              zTts,
+              activePlan?.route_assessments ?? [],
+              activePlan?.shelter_allocations ?? [],
+              activePlan?.division_assessments ?? []
+            ).isInfeasible
+            : false;
+          const ring = buildGeodesicCirclePolygon(
+            spec.center.lon,
+            spec.center.lat,
+            spec.impact_radius_km
+          );
+          return {
+            type: "Feature" as const,
+            geometry: { type: "Polygon" as const, coordinates: [ring] },
+            properties: {
+              id: spec.zone_id,
+              highRisk: infeasible || spec.severity_index >= 0.8,
+              infeasible,
+              severity: spec.severity_index,
+            },
+          };
+        })
         : [],
     };
 
@@ -427,11 +427,11 @@ export function CommandCentreWorkspace({
         const sem =
           zTts && activePlan
             ? evaluateZoneTimingSemantics(
-                zTts,
-                activePlan.route_assessments,
-                activePlan.shelter_allocations,
-                activePlan.division_assessments
-              )
+              zTts,
+              activePlan.route_assessments,
+              activePlan.shelter_allocations,
+              activePlan.division_assessments
+            )
             : null;
         const isEast = z.centroid[0] >= centerLon;
         const isNorth = z.centroid[1] >= centerLat;
@@ -482,7 +482,7 @@ export function CommandCentreWorkspace({
             ? `AVAIL. ${remaining.toLocaleString()} (${util}%)`
             : "READY",
           tone: util >= 98 ? "orange" : "safe",
-          offsetX: isEast ? 32 : -232,
+          offsetX: isEast ? 30 : -172,
           offsetY: -22,
         });
       }
@@ -549,15 +549,15 @@ export function CommandCentreWorkspace({
       type: "FeatureCollection",
       features: layers.shelters
         ? scenarioTopology.shelters.map((s) => ({
-            type: "Feature",
-            geometry: { type: "Point", coordinates: s.coordinates },
-            properties: {
-              id: s.shelter_id,
-              shelter_kind: "HUMAN",
-              utilization_pct: shelterUtilMap.get(s.shelter_id) ?? 0,
-              highlighted: false,
-            },
-          }))
+          type: "Feature",
+          geometry: { type: "Point", coordinates: s.coordinates },
+          properties: {
+            id: s.shelter_id,
+            shelter_kind: "HUMAN",
+            utilization_pct: shelterUtilMap.get(s.shelter_id) ?? 0,
+            highlighted: false,
+          },
+        }))
         : [],
     };
 
@@ -654,12 +654,11 @@ export function CommandCentreWorkspace({
       if (kind === "road") {
         const sched = segmentClosureTimes[id];
         setSelectedFeatureInfo(
-          `${id}: ${
-            blocked
-              ? "BLOCKED (CLOSED)"
-              : typeof sched === "number"
-                ? `SCHEDULED CLOSURE @ T+${sched}m`
-                : "OPEN / SYNTHETIC CORRIDOR"
+          `${id}: ${blocked
+            ? "BLOCKED (CLOSED)"
+            : typeof sched === "number"
+              ? `SCHEDULED CLOSURE @ T+${sched}m`
+              : "OPEN / SYNTHETIC CORRIDOR"
           }`
         );
         return;
@@ -675,9 +674,8 @@ export function CommandCentreWorkspace({
 
   return (
     <div
-      className={`tts-cmd-stage ${
-        chiefCollapsed ? "tts-cmd-stage--chief-collapsed" : ""
-      }`}
+      className={`tts-cmd-stage ${chiefCollapsed ? "tts-cmd-stage--chief-collapsed" : ""
+        }`}
       aria-label="District Command Centre map-first workspace"
     >
       {/* Full-Bleed Map Viewport */}
@@ -810,11 +808,10 @@ export function CommandCentreWorkspace({
               {selectedFeatureInfo
                 ? selectedFeatureInfo
                 : scenarioTopology
-                  ? `${scenarioTopology.scenario_id} · SCHEMATIC ENVELOPE · ${
-                      activePlan
-                        ? `${activePlan.zone_tts_results.length} zones · ${activePlan.route_assessments.length} routes`
-                        : "awaiting run"
-                    }`
+                  ? `${scenarioTopology.scenario_id} · SCHEMATIC ENVELOPE · ${activePlan
+                    ? `${activePlan.zone_tts_results.length} zones · ${activePlan.route_assessments.length} routes`
+                    : "awaiting run"
+                  }`
                   : "UNMAPPED SCENARIO"}
             </span>
           </div>
@@ -1118,11 +1115,10 @@ export function CommandCentreWorkspace({
             <div className="tts-editorial-stat">
               <span className="tts-editorial-stat__index">03</span>
               <span
-                className={`tts-editorial-stat__value ${
-                  (metrics.unresolved ?? 0) > 0
+                className={`tts-editorial-stat__value ${(metrics.unresolved ?? 0) > 0
                     ? "tts-editorial-stat__value--orange"
                     : ""
-                }`}
+                  }`}
               >
                 {metrics.unresolved !== null
                   ? metrics.unresolved.toLocaleString()
@@ -1139,13 +1135,12 @@ export function CommandCentreWorkspace({
             <div className="tts-editorial-stat">
               <span className="tts-editorial-stat__index">04</span>
               <span
-                className={`tts-editorial-stat__value ${
-                  metrics.safetyPassed === true
+                className={`tts-editorial-stat__value ${metrics.safetyPassed === true
                     ? "tts-editorial-stat__value--green"
                     : metrics.safetyPassed === false
                       ? "tts-editorial-stat__value--orange"
                       : ""
-                }`}
+                  }`}
               >
                 {metrics.safetyPassed === true
                   ? "PASSED"

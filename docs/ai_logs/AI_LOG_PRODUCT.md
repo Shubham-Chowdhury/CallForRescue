@@ -6,6 +6,21 @@
 
 ## Log Entries
 
+### 2026-11-30 — Complete Role-Specific Frontend Redesign (`UI-02`: COMMAND · CITIZEN · FIELD) (Developer C)
+- **Task IDs**: `UI-02` (Complete Remaining Pages & Three Distinct Role-Specific Experiences in One React Codebase)
+- **Scope**:
+  - Added role-specific theme switching (`data-role-theme="command" | "citizen" | "field"`) and role pill in `frontend/src/layouts/AppShell.tsx` and `frontend/src/styles/global.css`.
+  - **CITIZEN** (`frontend/src/features/household/HouseholdPortal.tsx`): Warm-White (`#F2F1EB`) high-contrast mobile guidance theme with WCAG AA/AAA ink contrast, Google Maps-style zone-to-shelter corridor preview card derived exclusively from approved plan data (explicitly labeled `NOT HOUSEHOLD GPS NAVIGATION`), and 4-step Evacuation Timeline (Preparation Window, Approved Zone Corridor, Assigned Shelter, Safety Margin), while preserving all offline village pack, expiry, split-zone, and withdrawal safeguards.
+  - **FIELD** (`frontend/src/features/volunteer/FieldOpsPortal.tsx`): Rugged Carbon-and-Orange touch-first reporting workspace with `54px` quick-select category buttons, `50px+` high-contrast inputs, bold `54px` primary CTA, offline queue/auto-sync, and official PII-redacted verification queue.
+  - **COMMAND** (`OperationalMap.tsx`, `ChiefConsole.tsx`, `EvacuationView.tsx`, `SheltersLivestockView.tsx`, `SafetyAndApprovalCentre.tsx`, `EventsCommsAnalyticsView.tsx`): Unified Swiss editorial Carbon page hero headers (`tts-page-hero`), high-contrast KPI strips (`tts-kpi-strip`), and scheduled-closure map layer alignment across all remaining Command views.
+- **Verification (Post-Final Edit)**:
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 4.60s (`dist/assets/index-C6dMDzmk.js`, `dist/assets/index-Sksiwe0m.css`, `dist/precache-manifest.json`)
+  - `npm run test:e2e` -> `2 passed (5.7s)` (`app.spec.ts`)
+  - `npm run test:e2e:integrated` -> `3 passed (14.0s)` (`integrated.spec.ts` unmocked vs `origin/rc/v3.0-integrated` `202d8f0`, visually verified across COMMAND, CITIZEN warm-white mobile, and FIELD rugged mobile screenshots).
+
 ### 2026-11-30 — UI-01 Visual & Cartographic Rework (Developer C)
 - **Task IDs**: `UI-01` Visual Rework (Cartography, Typography, CHIEF Panel Declutter, Shell Composition)
 - **Scope**:

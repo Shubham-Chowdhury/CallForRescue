@@ -283,6 +283,7 @@ export function OperationalMap({
               s.status === "CLOSED" ||
               s.status === "FLOODED" ||
               blockedSegmentsInPlan.has(s.segment_id),
+            scheduled: typeof scheduledClosures[s.segment_id] === "number",
           },
         })),
     };

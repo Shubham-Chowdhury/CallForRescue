@@ -64,49 +64,55 @@ export function EventsCommsAnalyticsView({
 
   return (
     <div className="tts-stack">
+      <div className="tts-page-hero">
+        <div>
+          <div className="tts-page-hero__eyebrow">
+            COMMAND · AUDIT REPLAY, APPROVED BRIEFINGS &amp; VERIFIED BENCHMARKS
+          </div>
+          <h2 className="tts-page-hero__title">
+            <BellRing size={22} aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: "0.45rem" }} />
+            Operational Event Centre
+          </h2>
+        </div>
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+          <span
+            className={`tts-badge ${
+              isMockMode
+                ? "tts-badge--warning"
+                : operationalEvents.length > 0
+                  ? "tts-badge--info"
+                  : "tts-badge--neutral"
+            }`}
+          >
+            {isMockMode
+              ? "SIMULATION DEMO EVENTS ONLY"
+              : operationalEvents.length > 0
+                ? `PERSISTED EVENT REPLAY (${operationalEvents.length})`
+                : "NO PERSISTED EVENTS RECORDED YET"}
+          </span>
+          {!isMockMode && onRefreshOperationalEvents ? (
+            <button
+              type="button"
+              className="tts-btn-secondary"
+              onClick={onRefreshOperationalEvents}
+            >
+              <RefreshCw size={13} aria-hidden="true" />
+              Refresh Events
+            </button>
+          ) : null}
+        </div>
+      </div>
+
       <section className="tts-panel tts-stack" aria-label="Emergency event centre">
         <div className="tts-panel__header">
-          <div>
-            <h2 className="tts-panel__title">
-              <BellRing size={18} aria-hidden="true" />
-              Operational Event Centre
-            </h2>
-            <div style={{ fontSize: "0.78rem", color: "var(--tts-text-muted)" }}>
-              {isMockMode
-                ? "Fixture Demo Mode — Synthetic event samples"
-                : operationalStreamMode === "persisted_replay"
-                  ? "Connected to /api/v1/events & /api/v1/events/stream (Persisted Event Replay)"
-                  : operationalStreamMode === "live_stream"
-                    ? "Live Event Stream Active"
-                    : "Operational Event Stream Disconnected / Idle"}
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-            <span
-              className={`tts-badge ${
-                isMockMode
-                  ? "tts-badge--warning"
-                  : operationalEvents.length > 0
-                    ? "tts-badge--info"
-                    : "tts-badge--neutral"
-              }`}
-            >
-              {isMockMode
-                ? "SIMULATION DEMO EVENTS ONLY"
-                : operationalEvents.length > 0
-                  ? `PERSISTED EVENT REPLAY (${operationalEvents.length})`
-                  : "NO PERSISTED EVENTS RECORDED YET"}
-            </span>
-            {!isMockMode && onRefreshOperationalEvents ? (
-              <button
-                type="button"
-                className="tts-btn-secondary"
-                onClick={onRefreshOperationalEvents}
-              >
-                <RefreshCw size={13} aria-hidden="true" />
-                Refresh Events
-              </button>
-            ) : null}
+          <div style={{ fontSize: "0.8rem", color: "var(--tts-text-secondary)" }}>
+            {isMockMode
+              ? "Fixture Demo Mode — Synthetic event samples"
+              : operationalStreamMode === "persisted_replay"
+                ? "Connected to /api/v1/events & /api/v1/events/stream (Persisted Event Replay)"
+                : operationalStreamMode === "live_stream"
+                  ? "Live Event Stream Active"
+                  : "Operational Event Stream Disconnected / Idle"}
           </div>
         </div>
 

@@ -202,45 +202,51 @@ export function ChiefConsole({
 
   return (
     <div className="tts-stack">
+      <div className="tts-page-hero">
+        <div>
+          <div className="tts-page-hero__eyebrow">
+            COMMAND · HIERARCHICAL ORCHESTRATION TRACE
+          </div>
+          <h2 className="tts-page-hero__title">
+            <Bot size={22} aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: "0.45rem" }} />
+            CHIEF Hierarchical Multi-Agent Console
+          </h2>
+        </div>
+        <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
+          <LifecycleStatusBadge
+            status={activePlan.lifecycle_status}
+            invalidated={Boolean(activePlan.invalidated_at)}
+          />
+          <span className="tts-badge tts-badge--info">
+            <GitBranch size={12} aria-hidden="true" />
+            5 Divisions &middot; 8 Agents
+          </span>
+        </div>
+      </div>
+
       <section
         className="tts-panel tts-stack"
         aria-label="CHIEF hierarchy and divisions"
       >
         <div className="tts-panel__header">
-          <div>
-            <h2 className="tts-panel__title">
-              <Bot size={18} aria-hidden="true" />
-              CHIEF Hierarchical Multi-Agent Console
-            </h2>
-            <div style={{ fontSize: "0.8rem", color: "var(--tts-text-muted)" }}>
-              Plan <span className="mono">{activePlan.plan_id}</span>
-              {activeExecutionId ? (
-                <>
-                  {" "}
-                  &middot; Execution{" "}
-                  <span className="mono">{activeExecutionId}</span>
-                </>
-              ) : null}{" "}
-              &middot;{" "}
-              <span className="tts-badge tts-badge--warning">
-                {isMockMode
-                  ? "FIXTURE EXECUTION TRACE (SIMULATED)"
-                  : streamIntegrity === "REPLAY_OF_COMPLETED_EXECUTION"
-                    ? "COMPLETED EXECUTION REPLAY (SSE)"
-                    : liveEvents.length > 0
-                      ? `LIVE SSE STREAM (${streamIntegrity})`
-                      : `BACKEND SNAPSHOT TRACE (SSE: ${streamIntegrity})`}
-              </span>
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
-            <LifecycleStatusBadge
-              status={activePlan.lifecycle_status}
-              invalidated={Boolean(activePlan.invalidated_at)}
-            />
-            <span className="tts-badge tts-badge--info">
-              <GitBranch size={12} aria-hidden="true" />
-              5 Divisions &middot; 8 Agents
+          <div style={{ fontSize: "0.82rem", color: "var(--tts-text-secondary)" }}>
+            Plan <span className="mono">{activePlan.plan_id}</span>
+            {activeExecutionId ? (
+              <>
+                {" "}
+                &middot; Execution{" "}
+                <span className="mono">{activeExecutionId}</span>
+              </>
+            ) : null}{" "}
+            &middot;{" "}
+            <span className="tts-badge tts-badge--warning">
+              {isMockMode
+                ? "FIXTURE EXECUTION TRACE (SIMULATED)"
+                : streamIntegrity === "REPLAY_OF_COMPLETED_EXECUTION"
+                  ? "COMPLETED EXECUTION REPLAY (SSE)"
+                  : liveEvents.length > 0
+                    ? `LIVE SSE STREAM (${streamIntegrity})`
+                    : `BACKEND SNAPSHOT TRACE (SSE: ${streamIntegrity})`}
             </span>
           </div>
         </div>
