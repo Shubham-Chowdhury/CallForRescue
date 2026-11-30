@@ -1,0 +1,352 @@
+"""CHIEF Hierarchical Orchestrator implementing CHIEFCoordinatorPort & ScenarioOrchestrationPort (INT-202)."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any
+
+from tts_contracts import (
+    CANONICAL_SIMULATION_NOTICE,
+    AgentExecutionTraceEntry,
+    AgentRoleId,
+    DivisionId,
+    EngineCalculationReceipt,
+    EvacuationPlanResponse,
+    EvacuationWave,
+    OfficialApprovalRequest,
+    OfficialApprovalResponse,
+    PlanLifecycleStatus,
+    ProviderType,
+    SafetyInvariantResult,
+    SafetyRuleSeverity,
+    SafetyVerificationReport,
+    ScenarioCatalogResponse,
+    ScenarioRunRequest,
+)
+
+from app.agents import DeterministicToolRegistry, register_engine_adapter_tools
+from app.divisions import (
+    CommunicationAndAccessibilityDivision,
+    EnvironmentalIntelligenceDivision,
+    HumanEvacuationDivision,
+    IndependentSafetyDivision,
+    LivestockAndResourcesDivision,
+)
+from app.engine_adapters.port import EngineAdapterPort
+from app.persistence import (
+    AuthenticatedPrincipal,
+    PersistenceConflictError,
+    SqlAlchemyPersistenceStore,
+)
+from app.providers import (
+    LLMProviderPort,
+    PredictionProviderRegistry,
+    get_default_provider_registry,
+)
+from app.safety import MANDATORY_SAFETY_RULES, SafetyVerifier, SafetyVerifierPort
+from app.services.orchestration_port import ScenarioOrchestrationPort
+
+from .coordinator import (
+    CoordinatorTask,
+    DeterministicCoordinator,
+    ExecutionEvent,
+    ExecutionState,
+)
+from .interfaces import CHIEFCoordinatorPort
+
+
+class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
+    """Master hierarchical supervisor orchestrating DIV-01..DIV-05 via DeterministicCoordinator."""
+
+    def __init__(
+        self,
+        engine_adapter: EngineAdapterPort,
+        provider_registry: PredictionProviderRegistry | None = None,
+        safety_verifier: SafetyVerifierPort | None = None,
+        llm_provider: LLMProviderPort | None = None,
+        persistence_store: SqlAlchemyPersistenceStore | None = None,
+    ) -> None:
+        self._engine_adapter = engine_adapter
+        self._providers = provider_registry or get_default_provider_registry()
+        self._verifier = safety_verifier or SafetyVerifier()
+        self._llm = llm_provider
+        self._store = persistence_store
+        self._coordinator = DeterministicCoordinator(max_workers=3)
+        self._plans_cache: dict[str, EvacuationPlanResponse] = {}
+        self._execution_events: dict[str, list[ExecutionEvent]] = {}
+        self.last_execution_mode: str = "chief_deterministic_fallback"
+
+    def list_scenarios(
+        self, provider_type: ProviderType | None = None
+    ) -> ScenarioCatalogResponse:
+        scenarios = self._providers.list_all_scenarios(provider_type)
+        return ScenarioCatalogResponse(
+            scenarios=scenarios,
+            total=len(scenarios),
+            simulation_notice=CANONICAL_SIMULATION_NOTICE,
+        )
+
+    def get_plan(self, plan_id: str) -> EvacuationPlanResponse:
+        if self._store is not None:
+            persisted = self._store.get_plan(plan_id)
+            if persisted is not None:
+                return persisted
+        if plan_id in self._plans_cache:
+            return self._plans_cache[plan_id]
+        raise KeyError(f"Plan '{plan_id}' not found.")
+
+    def get_safety_report(self, plan_id: str) -> SafetyVerificationReport:
+        return self.get_plan(plan_id).safety_verification
+
+    def get_execution_events(self, execution_id: str) -> list[ExecutionEvent]:
+        return list(self._execution_events.get(execution_id, []))
+
+    def submit_official_approval(
+        self,
+        plan_id: str,
+        approval: OfficialApprovalRequest,
+        principal: AuthenticatedPrincipal | None = None,
+    ) -> OfficialApprovalResponse:
+        if self._store is None:
+            raise PersistenceConflictError(
+                "PERSISTENCE_REQUIRED",
+                "Official approval requires configured SQLAlchemy persistence store.",
+            )
+        if principal is None:
+            raise PersistenceConflictError(
+                "UNAUTHORIZED_OFFICIAL",
+                "Server-verified AuthenticatedPrincipal is required for approval.",
+            )
+        return self._store.approve_plan_atomically(
+            plan_id=plan_id,
+            principal=principal,
+            request=approval,
+        )
+
+    def execute_scenario(self, request: ScenarioRunRequest) -> EvacuationPlanResponse:
+        return self.run_scenario(request)
+
+    def run_scenario(self, request: ScenarioRunRequest) -> EvacuationPlanResponse:
+        tool_registry = DeterministicToolRegistry()
+        register_engine_adapter_tools(tool_registry, self._engine_adapter)
+
+        div1 = EnvironmentalIntelligenceDivision(self._providers, tool_registry)
+        div2 = HumanEvacuationDivision(tool_registry)
+        div3 = LivestockAndResourcesDivision()
+        div4 = CommunicationAndAccessibilityDivision(self._llm)
+        div5 = IndependentSafetyDivision(self._verifier)
+
+        plan_id = f"PLAN-CHIEF-{uuid.uuid4().hex[:10].upper()}"
+        event_key = f"{request.scenario_id}:{uuid.uuid4().hex[:8]}"
+
+        def _run_div1(_ctx: Mapping[str, Any]) -> dict[str, Any]:
+            dataset, snapshot, impacts, receipt, assessment = div1.run(request)
+            return {
+                "dataset": dataset,
+                "snapshot": snapshot,
+                "impacts": impacts,
+                "receipt": receipt,
+                "assessment": assessment,
+            }
+
+        def _run_div2(ctx: Mapping[str, Any]) -> dict[str, Any]:
+            d1 = ctx["div1"]
+            routes, tts, allocs, receipts, assessment = div2.run(
+                d1["dataset"],
+                d1["snapshot"],
+                d1["impacts"],
+                request.safety_buffer_minutes,
+            )
+            return {
+                "routes": routes,
+                "tts": tts,
+                "allocations": allocs,
+                "receipts": receipts,
+                "assessment": assessment,
+            }
+
+        def _run_div3(ctx: Mapping[str, Any]) -> dict[str, Any]:
+            d1 = ctx["div1"]
+            assessment = div3.run(d1["dataset"], [d1["receipt"].engine_run_id])
+            return {"assessment": assessment}
+
+        def _run_div4(ctx: Mapping[str, Any]) -> dict[str, Any]:
+            d1 = ctx["div1"]
+            d2 = ctx["div2"]
+            all_receipts: list[EngineCalculationReceipt] = [d1["receipt"], *d2["receipts"]]
+            ref_ids = [r.engine_run_id for r in all_receipts]
+            waves: list[EvacuationWave] = []
+            for idx, tts in enumerate(d2["tts"], start=1):
+                target_shelters = [
+                    a.shelter_id for a in d2["allocations"] if a.zone_id == tts.zone_id
+                ] or [d1["dataset"].shelters[0].shelter_id]
+                waves.append(
+                    EvacuationWave(
+                        wave_number=idx,
+                        zone_ids=[tts.zone_id],
+                        staging_start_offset_minutes=float((idx - 1) * 10),
+                        target_shelter_ids=target_shelters,
+                        instruction_summary=(
+                            f"Wave {idx}: {tts.zone_id} status={tts.evacuation_status.value}, "
+                            f"T_safety={tts.time_to_safety_minutes}m vs T_impact={tts.time_to_impact_minutes}m "
+                            f"(margin={tts.safety_margin_minutes}m)."
+                        ),
+                        calculation_refs=[tts.calculation_ref],
+                    )
+                )
+            briefing, assessment, mode = div4.run(d1["dataset"], waves, ref_ids)
+            return {
+                "waves": waves,
+                "briefing": briefing,
+                "assessment": assessment,
+                "mode": mode,
+                "receipts": all_receipts,
+            }
+
+        def _run_mandatory_safety(ctx: Mapping[str, Any]) -> bool:
+            d1 = ctx["div1"]
+            d2 = ctx["div2"]
+            d3 = ctx["div3"]
+            d4 = ctx["div4"]
+
+            placeholder_report = SafetyVerificationReport(
+                report_id=f"SAFE-PEND-{plan_id[-8:]}",
+                plan_id=plan_id,
+                verified_by=AgentRoleId.SAFETY_VERIFIER,
+                passed=False,
+                invariant_results=[
+                    SafetyInvariantResult(
+                        rule_id=rule_id,
+                        rule_name=rule_id,
+                        passed=False,
+                        severity=SafetyRuleSeverity.CRITICAL,
+                        details="Pending independent verification.",
+                    )
+                    for rule_id in MANDATORY_SAFETY_RULES
+                ],
+                blocking_reasons=["Pending independent verification."],
+                verified_at=datetime.now(UTC),
+                override_permitted=False,
+            )
+            now = datetime.now(UTC)
+            trace = [
+                AgentExecutionTraceEntry(
+                    agent_id=AgentRoleId.CHIEF_COORDINATOR,
+                    scope="CHIEF",
+                    action=f"Dispatched scenario '{request.scenario_id}' across DIV-01..DIV-05.",
+                    tool_invocations=[a.tool_id for a in tool_registry.get_audit_log()],
+                    timestamp=now,
+                )
+            ]
+            candidate = EvacuationPlanResponse(
+                plan_id=plan_id,
+                scenario_id=request.scenario_id,
+                lifecycle_status=PlanLifecycleStatus.ENGINE_COMPUTED,
+                data_provenance=d1["snapshot"].data_provenance,
+                is_simulated=d1["snapshot"].is_simulated,
+                simulation_notice=CANONICAL_SIMULATION_NOTICE,
+                created_at=now,
+                engine_receipts=d4["receipts"],
+                hazard_impacts=d1["impacts"],
+                route_assessments=d2["routes"],
+                zone_tts_results=d2["tts"],
+                shelter_allocations=d2["allocations"],
+                evacuation_waves=d4["waves"],
+                division_assessments=[
+                    d1["assessment"],
+                    d2["assessment"],
+                    d3["assessment"],
+                    d4["assessment"],
+                    # Temporary placeholder replaced after DIV-05 runs
+                    d4["assessment"].model_copy(
+                        update={
+                            "division_id": DivisionId.DIV_05,
+                            "lead_agent": AgentRoleId.SAFETY_VERIFIER,
+                        }
+                    ),
+                ],
+                agent_trace=trace,
+                executive_briefing=d4["briefing"],
+                safety_verification=placeholder_report,
+                official_approval=None,
+            )
+
+            report, div5_assessment = div5.run(candidate, d1["dataset"])
+            final_status = (
+                PlanLifecycleStatus.PENDING_OFFICIAL_APPROVAL
+                if report.passed
+                else PlanLifecycleStatus.SAFETY_CHECK_BLOCKED
+            )
+            final_plan = candidate.model_copy(
+                update={
+                    "lifecycle_status": final_status,
+                    "safety_verification": report,
+                    "division_assessments": [
+                        d1["assessment"],
+                        d2["assessment"],
+                        d3["assessment"],
+                        d4["assessment"],
+                        div5_assessment,
+                    ],
+                }
+            )
+            self._plans_cache[plan_id] = final_plan
+            self.last_execution_mode = d4["mode"]
+
+            if self._store is not None:
+                ws_version = self._store.get_active_world_state_version(request.scenario_id)
+                if ws_version is None:
+                    ws_version = self._store.create_world_state_snapshot(
+                        request.scenario_id,
+                        {"blocked_segments": request.blocked_road_segment_ids},
+                    )
+                self._store.save_plan(
+                    final_plan,
+                    world_state_version=ws_version,
+                    execution_mode=d4["mode"],
+                    is_fixture_backed=False,
+                )
+            return report.passed
+
+        tasks = [
+            CoordinatorTask(
+                task_id="div1",
+                agent_id=AgentRoleId.EXPOSURE_ASSESSOR,
+                handler=_run_div1,
+            ),
+            CoordinatorTask(
+                task_id="div2",
+                agent_id=AgentRoleId.SHELTER_ALLOCATOR,
+                handler=_run_div2,
+                depends_on=("div1",),
+            ),
+            CoordinatorTask(
+                task_id="div3",
+                agent_id=AgentRoleId.OPERATIONS_PLANNER,
+                handler=_run_div3,
+                depends_on=("div1",),
+            ),
+            CoordinatorTask(
+                task_id="div4",
+                agent_id=AgentRoleId.PUBLIC_BRIEFING_LIAISON,
+                handler=_run_div4,
+                depends_on=("div1", "div2", "div3"),
+            ),
+        ]
+        safety_task = CoordinatorTask(
+            task_id="div5_safety",
+            agent_id=AgentRoleId.SAFETY_VERIFIER,
+            handler=_run_mandatory_safety,
+            is_mandatory_safety=True,
+        )
+
+        record = self._coordinator.execute_plan(event_key, tasks, safety_task)
+        self._execution_events[record.execution_id] = record.events
+        if self._store is not None:
+            self._store.save_execution_record(record, self.last_execution_mode)
+
+        if record.state == ExecutionState.FAILED or plan_id not in self._plans_cache:
+            raise RuntimeError(f"CHIEF execution failed: {record.errors}")
+        return self._plans_cache[plan_id]

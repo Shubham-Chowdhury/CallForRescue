@@ -33,3 +33,9 @@
   - Reconciled `ADR-007` to preserve Developer C's `PRD-101`..`PRD-103` work (`origin/dev/product`).
   - Audited `INT-101` & `INT-102`: hardened `SAFE-02` (wave/division `calculation_ref` checks), `SAFE-04` (tight-margin `SAFE_MARGIN` mislabeling), `SAFE-06` (any pre-populated `official_approval`), and dynamic disk-zone signal mapping in `HistoricalReplayProvider` / `SyntheticScenarioProvider`; added 3 regression tests.
   - Implemented `INT-103` (`backend/app/agents/tool_binding.py`), `INT-104` (`backend/app/chief/coordinator.py`), and `INT-105` (`backend/app/providers/llm.py`) with unit tests.
+
+### 2026-11-30 — Hardening, INT-106 Persistence/Security, INT-201 Divisions, INT-202 CHIEF (Developer A)
+- **Scope**:
+  - Hardened `INT-103`/`INT-104`/`INT-105` (timeout input isolation + abort commit guard, `MappingProxyType` context snapshot, cycle detection test, Gemini unavailable key & malformed JSON tests).
+  - Implemented `INT-106` (`backend/app/persistence/{models,database,security,repository}.py`) with SQLAlchemy 2 + SQLite WAL, versioned world-state snapshots, env-configured `TokenAuthenticator`, atomic approval locking, and expiry/digest/stale-version guards.
+  - Implemented `INT-201` (`backend/app/divisions/pipeline.py`) and `INT-202` (`backend/app/chief/orchestrator.py`) satisfying `CHIEFCoordinatorPort` and `ScenarioOrchestrationPort`.

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys
+import types
+
 import pytest
 from app.chief import (
     CoordinatorError,
@@ -12,6 +15,7 @@ from app.chief import (
 from app.providers import (
     DeterministicMockLLMProvider,
     GeminiLLMProvider,
+    LLMProviderError,
     LLMProviderPort,
 )
 from pydantic import BaseModel
@@ -95,5 +99,54 @@ def test_llm_provider_protocols_and_mock() -> None:
     gemini = GeminiLLMProvider()
     assert isinstance(mock, LLMProviderPort)
     assert isinstance(gemini, LLMProviderPort)
+    assert mock.is_live_provider is False
+    assert gemini.is_live_provider is True
     out = mock.generate_structured("Summarize", _BriefingDraft)
     assert out.summary == "Draft grounded in ENG-03."
+
+
+def test_coordinator_detects_dependency_cycle() -> None:
+    coord = DeterministicCoordinator()
+    tasks = [
+        CoordinatorTask(
+            task_id="a",
+            agent_id=AgentRoleId.EXPOSURE_ASSESSOR,
+            handler=lambda _ctx: "a",
+            depends_on=("b",),
+        ),
+        CoordinatorTask(
+            task_id="b",
+            agent_id=AgentRoleId.ROUTE_STRATEGIST,
+            handler=lambda _ctx: "b",
+            depends_on=("a",),
+        ),
+    ]
+    safety_task = CoordinatorTask(
+        task_id="safety",
+        agent_id=AgentRoleId.SAFETY_VERIFIER,
+        handler=lambda _ctx: True,
+        is_mandatory_safety=True,
+    )
+    record = coord.execute_plan("evt-cycle-001", tasks, safety_task)
+    assert record.state == ExecutionState.FAILED
+    assert "scheduler" in record.errors
+
+
+def test_gemini_provider_unavailable_key_and_malformed_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    gemini_no_key = GeminiLLMProvider(api_key=None)
+    with pytest.raises(LLMProviderError, match="GEMINI_API_KEY"):
+        gemini_no_key.generate_structured("test", _BriefingDraft)
+
+    # Simulate malformed JSON returned by google.genai
+    fake_models = types.SimpleNamespace(
+        generate_content=lambda **_kwargs: types.SimpleNamespace(text="{not-valid-json")
+    )
+    fake_genai_mod = types.SimpleNamespace(Client=lambda **_kwargs: types.SimpleNamespace(models=fake_models))
+    fake_google_pkg = types.ModuleType("google")
+    fake_google_pkg.genai = fake_genai_mod  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "google", fake_google_pkg)
+
+    gemini_bad_json = GeminiLLMProvider(api_key="test-key")
+    with pytest.raises(LLMProviderError, match="Gemini structured generation failed"):
+        gemini_bad_json.generate_structured("test", _BriefingDraft)

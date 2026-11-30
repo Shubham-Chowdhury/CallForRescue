@@ -7,15 +7,17 @@ independent safety-gate enforcement regardless of CHIEF's generated plan.
 
 from __future__ import annotations
 
+import copy
 import json
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 
 from pydantic import Field
@@ -58,7 +60,7 @@ class CoordinatorTask:
 
     task_id: str
     agent_id: AgentRoleId
-    handler: Callable[[dict[str, Any]], Any]
+    handler: Callable[[Mapping[str, Any]], Any]
     depends_on: tuple[str, ...] = ()
     max_retries: int = 1
     timeout_seconds: float = 5.0
@@ -170,12 +172,23 @@ class DeterministicCoordinator:
                     return record
 
                 futures = {
-                    pool.submit(self._run_with_retries, t, dict(record.results)): t for t in ready
+                    pool.submit(
+                        self._run_with_retries,
+                        t,
+                        MappingProxyType(copy.deepcopy(record.results)),
+                    ): t
+                    for t in ready
                 }
                 for future, task in futures.items():
                     pending.remove(task.task_id)
                     try:
                         result = future.result(timeout=task.timeout_seconds * (task.max_retries + 1) + 0.5)
+                        with self._lock:
+                            if execution_id in self._cancelled_executions:
+                                record.state = ExecutionState.CANCELLED
+                                record.completed_at = datetime.now(UTC)
+                                self._emit(record, "execution.cancelled")
+                                return record
                         record.results[task.task_id] = result
                         completed.add(task.task_id)
                         self._emit(
@@ -224,7 +237,7 @@ class DeterministicCoordinator:
         self._emit(record, "execution.completed", payload={"state": record.state.value})
         return record
 
-    def _run_with_retries(self, task: CoordinatorTask, context: dict[str, Any]) -> Any:
+    def _run_with_retries(self, task: CoordinatorTask, context: Mapping[str, Any]) -> Any:
         last_exc: Exception | None = None
         for _attempt in range(task.max_retries + 1):
             executor = ThreadPoolExecutor(max_workers=1)

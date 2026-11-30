@@ -22,8 +22,16 @@ class LLMProviderPort(Protocol):
     def provider_name(self) -> str:
         """Identifier of the backing LLM provider."""
 
+    @property
+    def is_live_provider(self) -> bool:
+        """True if backed by a live external LLM API."""
+
     def generate_structured(self, prompt: str, response_model: type[TModel]) -> TModel:
         """Generate a schema-validated Pydantic output from prompt."""
+
+
+class LLMProviderError(Exception):
+    """Structured error for LLM credential, transport, or schema validation failures."""
 
 
 class GeminiLLMProvider:
@@ -37,22 +45,38 @@ class GeminiLLMProvider:
     def provider_name(self) -> str:
         return f"gemini:{self._model_name}"
 
+    @property
+    def is_live_provider(self) -> bool:
+        return True
+
     def generate_structured(self, prompt: str, response_model: type[TModel]) -> TModel:
         """Invoke Gemini with JSON schema response enforcement."""
         if not self._api_key:
-            raise RuntimeError("GEMINI_API_KEY is not configured for live GeminiLLMProvider calls.")
-        from google import genai  # type: ignore[import-not-found]
+            raise LLMProviderError(
+                "GEMINI_API_KEY is not configured for live GeminiLLMProvider calls."
+            )
+        try:
+            from google import genai  # type: ignore[import-not-found]
 
-        client = genai.Client(api_key=self._api_key)
-        response = client.models.generate_content(
-            model=self._model_name,
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_schema": response_model,
-            },
-        )
-        return response_model.model_validate_json(response.text)
+            client = genai.Client(api_key=self._api_key)
+            response = client.models.generate_content(
+                model=self._model_name,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": response_model,
+                },
+            )
+            raw_text = getattr(response, "text", None)
+            if not raw_text:
+                raise LLMProviderError("Gemini returned an empty structured response.")
+            return response_model.model_validate_json(raw_text)
+        except LLMProviderError:
+            raise
+        except Exception as exc:
+            raise LLMProviderError(
+                f"Gemini structured generation failed ({type(exc).__name__}): {exc}"
+            ) from exc
 
 
 class DeterministicMockLLMProvider:
@@ -64,6 +88,10 @@ class DeterministicMockLLMProvider:
     @property
     def provider_name(self) -> str:
         return "deterministic-mock-llm"
+
+    @property
+    def is_live_provider(self) -> bool:
+        return False
 
     def generate_structured(self, prompt: str, response_model: type[TModel]) -> TModel:
         if response_model not in self._canned:

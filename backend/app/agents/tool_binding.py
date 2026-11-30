@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import uuid
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -273,27 +274,37 @@ class DeterministicToolRegistry:
             _record_failure(ToolCallStatus.VALIDATION_ERROR, "INPUT_VALIDATION_ERROR", msg)
             raise ToolValidationError("INPUT_VALIDATION_ERROR", msg, tool_id=tool_id) from exc
 
+        # Isolate input copy so a timed-out background worker cannot mutate caller objects,
+        # and guard commit with an abort flag so late results never enter CalculationLedger.
+        isolated_input = tool.input_model.model_validate(validated_input.model_dump())
+        aborted = threading.Event()
         executor = ThreadPoolExecutor(max_workers=1)
-        future = executor.submit(tool.handler, validated_input)
+        future = executor.submit(tool.handler, isolated_input)
         try:
             raw_output = future.result(timeout=tool.timeout_seconds)
         except FuturesTimeoutError as exc:
+            aborted.set()
             future.cancel()
             executor.shutdown(wait=False, cancel_futures=True)
             msg = f"Tool '{tool_id}' exceeded timeout of {tool.timeout_seconds}s."
             _record_failure(ToolCallStatus.TIMEOUT, "TOOL_TIMEOUT", msg)
             raise ToolTimeoutError("TOOL_TIMEOUT", msg, tool_id=tool_id) from exc
         except ToolBindingError as exc:
+            aborted.set()
             executor.shutdown(wait=False, cancel_futures=True)
             _record_failure(ToolCallStatus.EXECUTION_ERROR, exc.code, exc.message)
             raise
         except Exception as exc:
+            aborted.set()
             executor.shutdown(wait=False, cancel_futures=True)
             msg = f"Tool '{tool_id}' raised {type(exc).__name__}: {exc}"
             _record_failure(ToolCallStatus.EXECUTION_ERROR, "TOOL_EXECUTION_ERROR", msg)
             raise ToolBindingError("TOOL_EXECUTION_ERROR", msg, tool_id=tool_id) from exc
         else:
             executor.shutdown(wait=True)
+
+        if aborted.is_set():
+            raise ToolTimeoutError("TOOL_TIMEOUT", f"Tool '{tool_id}' aborted.", tool_id=tool_id)
 
         try:
             validated_output = tool.output_model.model_validate(raw_output)

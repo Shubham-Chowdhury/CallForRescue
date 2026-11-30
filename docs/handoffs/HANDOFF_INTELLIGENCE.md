@@ -8,9 +8,9 @@
 
 | Handoff ID | Target Track | Summary | Contract / Interface Affected | Priority | Status |
 |---|---|---|---|---|---|
-| `HO-INT-001` | Engines (`dev/engines`) | Deliver Phase 01 `EngineAdapterPort` implementation backed by `ENG-01`..`ENG-04` and sample datasets in `data/` for Phase 02 integration (`INT-201`). | `backend/app/engine_adapters/port.py` | `P1-High` | `OPEN` |
+| `HO-INT-001` | Engines (`dev/engines`) | Deliver Phase 01 `EngineAdapterPort` implementation backed by `ENG-01`..`ENG-04` and sample datasets in `data/` for Phase 02 integration (`INT-201`). | `backend/app/engine_adapters/port.py` | `P1-High` | `IN_REVIEW` (Pending engine defect fixes & PR merge to `main`) |
 | `HO-INT-002` | Engines (`dev/engines`) | Provide deterministic livestock routing, shelter, and fodder/resource tool hooks when ready for `Livestock Agent` (`AGT-06`, `DIV-03`). | `backend/app/engine_adapters/port.py` | `P2-Normal` | `OPEN` |
-| `HO-INT-003` | Product (`dev/product`) | Per `ADR-007`, Developer A (`dev/intelligence`) owns `backend/` FastAPI/SQLite/SSE (`INT-105`); Product focuses on `frontend/` consuming `API_CONTRACTS.md` + SSE events. | `docs/API_CONTRACTS.md` | `P1-High` | `OPEN` |
+| `HO-INT-003` | Product (`dev/product`) | `CHIEFCoordinator` (`backend/app/chief/orchestrator.py`) now implements `ScenarioOrchestrationPort` (`PRD-201`), SSE events (`get_execution_events`), `SqlAlchemyPersistenceStore`, and `TokenAuthenticator`. Inject `CHIEFCoordinator(engine_adapter=..., persistence_store=...)` into `ScenarioOrchestrationService` once `dev/engines` + `dev/intelligence` merge. | `backend/app/services/orchestration_port.py`, `backend/app/chief/orchestrator.py` | `P1-High` | `READY_FOR_INTEGRATION` |
 
 ---
 
