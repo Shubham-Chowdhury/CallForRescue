@@ -6,13 +6,14 @@ import {
   Volume2,
   WifiOff,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState } from "../../components/StatePanels";
 import { LifecycleStatusBadge, ZoneStatusBadge } from "../../components/StatusBadge";
 import {
   evaluateHouseholdGuidanceEligibility,
   isRecordExpired,
   verifyPackIntegrity,
+  type ApprovedCommunicationArtifact,
   type CachedApprovedPlan,
   type OfflineVillagePack,
   type QueuedFieldReport,
@@ -22,11 +23,16 @@ import type { EvacuationPlanResponse } from "../../types/contracts";
 
 export interface HouseholdPortalProps {
   activePlan: EvacuationPlanResponse | null;
+  livePlanRevision?: string | null;
+  liveWorldStateVersion?: string | null;
+  livePlanExpiresAt?: string | null;
   cachedPlan: CachedApprovedPlan | null;
   villagePacks: OfflineVillagePack[];
+  approvedCommunications?: ApprovedCommunicationArtifact[];
   invalidatedPlanIds?: string[];
   latestWorldStateVersion?: string | null;
-  dataset: DistrictMapDataset;
+  dataset: DistrictMapDataset | null;
+  isMockMode: boolean;
   isOnline: boolean;
   onCacheApprovedPlan: () => void;
   onClearOfflineData: () => void;
@@ -43,83 +49,129 @@ export interface HouseholdPortalProps {
 }
 
 /**
- * Mobile-first, low-bandwidth Household Evacuation Application (`Step 3`).
- * Enforces strict 7-point guidance eligibility, zone-level labeling,
- * non-fallback on invalidated/superseded plans, and version-bound comms.
+ * Mobile-first, low-bandwidth Household Evacuation Application (`Step 3` & `Step 4`).
+ * Enforces authoritative expiry (with live page-open clock updates), plan revision,
+ * server world-state version, positive shelter bounds, split-zone allocations,
+ * negative-margin rejection, and independently approved communication artifacts.
  */
 export function HouseholdPortal({
   activePlan,
+  livePlanRevision = null,
+  liveWorldStateVersion = null,
+  livePlanExpiresAt = null,
   cachedPlan,
   villagePacks,
+  approvedCommunications = [],
   invalidatedPlanIds = [],
   latestWorldStateVersion = null,
   dataset,
+  isMockMode,
   isOnline,
   onCacheApprovedPlan,
   onClearOfflineData,
   onSubmitAssistanceRequest,
 }: HouseholdPortalProps) {
+  const availableZones = activePlan
+    ? activePlan.zone_tts_results.map((z) => z.zone_id)
+    : dataset
+    ? dataset.zones.map((z) => z.zone_id)
+    : cachedPlan
+    ? cachedPlan.payload.zone_tts_results.map((z) => z.zone_id)
+    : [];
+
+  const [selectedZoneId, setSelectedZoneId] = useState<string>(
+    availableZones[0] ?? ""
+  );
   const [selectedHouseholdId, setSelectedHouseholdId] = useState<string>(
-    dataset.households[0]?.household_id ?? "HH-BAY-101"
+    dataset?.households[0]?.household_id ?? ""
   );
   const [language, setLanguage] = useState<"en" | "as" | "brx">("en");
   const [assistanceNote, setAssistanceNote] = useState<string>("");
   const [submittedConfirmation, setSubmittedConfirmation] = useState<string | null>(
     null
   );
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  // Time-based expiry tick while the page remains open.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const selectedHousehold =
-    dataset.households.find((h) => h.household_id === selectedHouseholdId) ??
-    dataset.households[0];
+    isMockMode && dataset
+      ? dataset.households.find((h) => h.household_id === selectedHouseholdId) ??
+        dataset.households[0]
+      : undefined;
+
+  const effectiveZoneId =
+    selectedHousehold?.zone_id ??
+    (availableZones.includes(selectedZoneId)
+      ? selectedZoneId
+      : availableZones[0]);
 
   const eligibility = evaluateHouseholdGuidanceEligibility({
     livePlan: activePlan,
+    livePlanRevision,
+    liveWorldStateVersion,
+    livePlanExpiresAt,
     cachedPlan,
-    zoneId: selectedHousehold?.zone_id,
+    zoneId: effectiveZoneId,
     invalidatedPlanIds,
     latestWorldStateVersion,
+    now,
   });
 
   const liveCanCache =
-    activePlan?.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
+    activePlan !== null &&
+    activePlan.lifecycle_status === "APPROVED_FOR_PUBLICATION" &&
     activePlan.safety_verification.passed &&
     activePlan.official_approval?.decision === "APPROVE" &&
+    Boolean(liveWorldStateVersion) &&
+    Boolean(livePlanExpiresAt) &&
+    !isRecordExpired(livePlanExpiresAt, now) &&
     !invalidatedPlanIds.includes(activePlan.plan_id);
 
-  const livestock = dataset.livestock_groups.find(
-    (g) => g.zone_id === selectedHousehold?.zone_id
-  );
+  // Step 4: Require an independently approved, version-bound communication artifact.
+  const matchingApprovedArtifact =
+    eligibility.status === "ELIGIBLE" && eligibility.plan !== null
+      ? approvedCommunications.find(
+          (art) =>
+            art.plan_id === eligibility.plan!.plan_id &&
+            art.plan_revision === eligibility.planRevision &&
+            art.world_state_version === eligibility.worldStateVersion &&
+            art.language === language &&
+            Boolean(art.approval_id) &&
+            !isRecordExpired(art.expires_at, now)
+        ) ?? null
+      : null;
 
-  // Version-bound communication artifact check: drafts remain labeled DRAFT.
-  const matchingComms = dataset.alert_drafts.find(
-    (d) => d.language === language
-  );
-  const commsApprovedForActivePlan =
-    eligibility.status === "ELIGIBLE" &&
-    eligibility.plan !== null &&
-    matchingComms !== undefined &&
-    !isRecordExpired(matchingComms.expires_at);
+  const mockDraftPreview =
+    isMockMode && dataset
+      ? dataset.alert_drafts.find((d) => d.language === language) ?? null
+      : null;
 
   const validPacks = villagePacks.filter(
     (pack) =>
       verifyPackIntegrity(pack) &&
-      !isRecordExpired(pack.expires_at) &&
+      !isRecordExpired(pack.expires_at, now) &&
       !invalidatedPlanIds.includes(pack.bound_plan_id)
   );
 
   const handleAssistanceSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedHousehold || !assistanceNote.trim()) return;
-    const submissionId = `HH-ASSIST-${selectedHousehold.household_id}-${Date.now()}`;
+    const target = selectedHousehold?.household_id ?? effectiveZoneId;
+    if (!target || !assistanceNote.trim()) return;
+    const submissionId = `HH-ASSIST-${target}-${Date.now()}`;
     onSubmitAssistanceRequest({
       client_submission_id: submissionId,
       category: "HOUSEHOLD_ASSISTANCE",
-      target_id: selectedHousehold.household_id,
+      target_id: target,
       summary: assistanceNote.trim(),
       severity: "WARNING",
     });
     setSubmittedConfirmation(
-      `Queued request ${submissionId} (PENDING_VERIFICATION — requires backend sync).`
+      `Queued request ${submissionId} (PENDING_VERIFICATION — not synced until server confirms receipt).`
     );
     setAssistanceNote("");
   };
@@ -165,35 +217,57 @@ export function HouseholdPortal({
         </div>
       </div>
 
-      {/* Offline Sync & Tile Notice */}
       <div className="tts-callout" style={{ fontSize: "0.84rem" }}>
         <WifiOff size={14} aria-hidden="true" />{" "}
         <strong>Offline &amp; Map Boundary Notice:</strong> Offline guidance
         cannot reflect environmental changes occurring after the last
         synchronization. Public village packs exclude private household
-        identifiers, and offline map tiles are not bundled in this prototype.
+        identifiers, and offline map tiles are not bundled.
       </div>
 
-      {/* Household Selector */}
       <div className="tts-form-row">
-        <div className="tts-form-group">
-          <label className="tts-label" htmlFor="hh-portal-selector">
-            Select Household Profile (Synthetic Directory)
-          </label>
-          <select
-            id="hh-portal-selector"
-            className="tts-select"
-            value={selectedHouseholdId}
-            onChange={(event) => setSelectedHouseholdId(event.target.value)}
-          >
-            {dataset.households.map((hh) => (
-              <option key={hh.household_id} value={hh.household_id}>
-                {hh.household_id} &mdash; {hh.village_name} ({hh.member_count}{" "}
-                members)
-              </option>
-            ))}
-          </select>
-        </div>
+        {isMockMode && dataset ? (
+          <div className="tts-form-group">
+            <label className="tts-label" htmlFor="hh-portal-selector">
+              Select Household Profile (Synthetic Mock Directory)
+            </label>
+            <select
+              id="hh-portal-selector"
+              className="tts-select"
+              value={selectedHousehold?.household_id ?? ""}
+              onChange={(event) => setSelectedHouseholdId(event.target.value)}
+            >
+              {dataset.households.map((hh) => (
+                <option key={hh.household_id} value={hh.household_id}>
+                  {hh.household_id} &mdash; {hh.village_name} ({hh.zone_id})
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="tts-form-group">
+            <label className="tts-label" htmlFor="hh-zone-selector">
+              Select Zone Assignment
+            </label>
+            <select
+              id="hh-zone-selector"
+              className="tts-select"
+              value={effectiveZoneId ?? ""}
+              onChange={(event) => setSelectedZoneId(event.target.value)}
+              disabled={availableZones.length === 0}
+            >
+              {availableZones.length === 0 ? (
+                <option value="">No zones available</option>
+              ) : (
+                availableZones.map((zId) => (
+                  <option key={zId} value={zId}>
+                    {zId}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        )}
 
         <div className="tts-form-group" style={{ justifyContent: "flex-end" }}>
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -218,7 +292,7 @@ export function HouseholdPortal({
         </div>
       </div>
 
-      {/* Explicit Status Guards: EXPIRED / INVALIDATED / BLOCKED / UNAVAILABLE / UNKNOWN */}
+      {/* Explicit Status Guards */}
       {eligibility.status !== "ELIGIBLE" ? (
         eligibility.status === "UNKNOWN" ? (
           <EmptyState
@@ -248,17 +322,32 @@ export function HouseholdPortal({
               <LifecycleStatusBadge status={eligibility.plan!.lifecycle_status} />
             </div>
             <div className="mono" style={{ fontSize: "0.76rem", marginTop: "0.25rem" }}>
-              Allocation Scope: ZONE-LEVEL ASSIGNMENT ({selectedHousehold?.zone_id}) &middot;{" "}
-              Plan Version: v{eligibility.plan!.contract_version}
-              {eligibility.expiresAt ? ` · Expires: ${eligibility.expiresAt}` : ""}
+              Allocation Scope: ZONE-LEVEL ASSIGNMENT ({effectiveZoneId}) &middot;{" "}
+              Plan Revision: {eligibility.planRevision} &middot; World State:{" "}
+              {eligibility.worldStateVersion} &middot; Expires:{" "}
+              {eligibility.expiresAt}
             </div>
           </div>
 
+          {eligibility.hasSplitZoneAllocation ? (
+            <div className="tts-callout tts-callout--critical" role="alert">
+              <strong>SPLIT ZONE ALLOCATION:</strong> Zone{" "}
+              <span className="mono">{effectiveZoneId}</span> is split across{" "}
+              {eligibility.assignedShelters.length} shelters (
+              {eligibility.assignedShelters
+                .map((s) => `${s.shelter_id}: ${s.assigned_population} people`)
+                .join(", ")}
+              ). Verify ward shelter assignment before departing.
+            </div>
+          ) : null}
+
           <div className="tts-kpi-strip">
             <div className="tts-kpi">
-              <div className="tts-kpi__label">Zone Shelter Assignment</div>
+              <div className="tts-kpi__label">Zone Shelter Allocation(s)</div>
               <div className="tts-kpi__value mono">
-                {eligibility.assignedShelter!.shelter_id}
+                {eligibility.assignedShelters
+                  .map((s) => `${s.shelter_id} (${s.assigned_population})`)
+                  .join(", ")}
               </div>
             </div>
             <div className="tts-kpi">
@@ -281,80 +370,85 @@ export function HouseholdPortal({
               </div>
             </div>
           </div>
-
-          <div className="tts-callout">
-            <div>
-              <strong>Registered Household Assistance Needs:</strong>{" "}
-              {selectedHousehold && selectedHousehold.assistance_requirements.length > 0
-                ? selectedHousehold.assistance_requirements.join(", ")
-                : "None flagged"}
-            </div>
-            <div style={{ marginTop: "0.25rem" }}>
-              <strong>Zone Livestock Guidance:</strong>{" "}
-              {livestock
-                ? `${livestock.animal_type} (${livestock.quantity} in zone) -> ${livestock.assigned_shelter_id ?? "UNRESOLVED"} (${livestock.transport_required})`
-                : "No livestock group registered in zone."}
-            </div>
-          </div>
         </div>
       )}
 
-      {/* Version-bound Multilingual Communication Artifact */}
-      {matchingComms ? (
-        <div className="tts-panel" style={{ background: "var(--tts-bg-subtle)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-            <span
-              className={`tts-badge ${
-                commsApprovedForActivePlan
-                  ? "tts-badge--verified"
-                  : "tts-badge--warning"
-              }`}
-            >
-              {commsApprovedForActivePlan
-                ? `APPROVED GUIDANCE (${eligibility.plan?.plan_id})`
-                : "DRAFT — NOT APPROVED FOR HOUSEHOLD GUIDANCE"}
-            </span>
-            <button
-              type="button"
-              className="tts-btn-secondary"
-              disabled={!commsApprovedForActivePlan || !matchingComms.voice_available}
-            >
-              <Volume2 size={15} aria-hidden="true" />
-              {commsApprovedForActivePlan && matchingComms.voice_available
-                ? "Play Voice Guidance"
-                : "Audio Disabled Until Approved"}
-            </button>
-          </div>
-          {commsApprovedForActivePlan ? (
-            <>
-              <strong style={{ display: "block", marginTop: "0.45rem" }}>
-                {matchingComms.headline}
-              </strong>
-              <p style={{ margin: "0.35rem 0 0" }}>{matchingComms.body}</p>
-            </>
-          ) : (
-            <p style={{ margin: "0.45rem 0 0", color: "var(--tts-text-muted)" }}>
-              Approved version-bound {matchingComms.language_label} instructions
-              are currently unavailable because no valid approved plan is active.
-            </p>
-          )}
+      {/* Version-bound Communication Artifact (Never auto-authorized from plan approval) */}
+      <div className="tts-panel" style={{ background: "var(--tts-bg-subtle)" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.5rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <span
+            className={`tts-badge ${
+              matchingApprovedArtifact
+                ? "tts-badge--verified"
+                : "tts-badge--warning"
+            }`}
+          >
+            {matchingApprovedArtifact
+              ? `APPROVED ARTIFACT (${matchingApprovedArtifact.artifact_id})`
+              : "APPROVED COMMUNICATION ARTIFACT UNAVAILABLE"}
+          </span>
+          <button
+            type="button"
+            className="tts-btn-secondary"
+            disabled={!matchingApprovedArtifact?.audio_url}
+          >
+            <Volume2 size={15} aria-hidden="true" />
+            {matchingApprovedArtifact?.audio_url
+              ? "Play Approved Audio"
+              : "Voice Playback Disabled"}
+          </button>
         </div>
-      ) : null}
+        {matchingApprovedArtifact ? (
+          <>
+            <strong style={{ display: "block", marginTop: "0.45rem" }}>
+              {matchingApprovedArtifact.headline}
+            </strong>
+            <p style={{ margin: "0.35rem 0 0" }}>
+              {matchingApprovedArtifact.body}
+            </p>
+            <div className="mono" style={{ fontSize: "0.74rem", marginTop: "0.25rem" }}>
+              Approval ID: {matchingApprovedArtifact.approval_id} &middot;
+              World State: {matchingApprovedArtifact.world_state_version}
+            </div>
+          </>
+        ) : mockDraftPreview ? (
+          <div style={{ marginTop: "0.45rem" }}>
+            <span className="tts-badge tts-badge--warning">
+              DRAFT — NOT AUTHORIZED FOR HOUSEHOLD GUIDANCE
+            </span>
+            <p style={{ margin: "0.35rem 0 0", color: "var(--tts-text-muted)" }}>
+              {mockDraftPreview.headline} (Drafts are never treated as approved
+              guidance even after evacuation plan approval.)
+            </p>
+          </div>
+        ) : (
+          <p style={{ margin: "0.45rem 0 0", color: "var(--tts-text-muted)" }}>
+            No independently approved communication artifact bound to this plan
+            revision, world-state version, and language is available.
+          </p>
+        )}
+      </div>
 
-      {/* Offline Village Packs Summary */}
       <div className="tts-callout" style={{ fontSize: "0.82rem" }}>
         <strong>Valid Offline Public Village Packs ({validPacks.length}):</strong>{" "}
         {validPacks.length > 0
           ? validPacks
               .map(
                 (p) =>
-                  `${p.village_name} (${p.pack_version}, plan ${p.bound_plan_id})`
+                  `${p.village_name} (${p.pack_version}, rev ${p.bound_plan_revision})`
               )
               .join(", ")
-          : "None cached/valid (expired packs excluded; private household data excluded)."}
+          : "None cached/valid (private household data excluded)."}
       </div>
 
-      {/* Report Assistance Need */}
       <form className="tts-stack" onSubmit={handleAssistanceSubmit}>
         <div className="tts-form-group">
           <label className="tts-label" htmlFor="hh-assist-note">

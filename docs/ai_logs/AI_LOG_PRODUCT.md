@@ -6,6 +6,23 @@
 
 ## Log Entries
 
+### 2026-11-30 — Prompt 04: Integrated Release Hardening & Peer Alignment (Developer C)
+- **Task IDs**: Prompt 04 Steps 1, 3, 4, 6, 8, 9 (`PRD-301`, `PRD-302`, Offline PWA)
+- **Scope**:
+  - Synchronized with `origin/dev/intelligence` (`97545fc`, `ADR-007`) and `origin/dev/engines` (`5814b1b`).
+  - `frontend/src/offline/indexedDbStore.ts`, `frontend/src/features/household/HouseholdPortal.tsx`: Removed `contract_version` substitution for `plan_revision` and client-timestamp `world_state_version`; added server-issued `expires_at` + live 15s clock tick, `assigned_population > 0` & split-zone handling, negative-margin rejection, exact route-to-shelter validation, and version-bound `ApprovedCommunicationArtifact` requirement.
+  - `frontend/src/features/events/EventsCommsAnalyticsView.tsx`: Prevented auto-authorizing alert drafts on plan approval; suppressed synthetic events, drafts, and benchmarks in integrated mode; disabled voice playback without approved `audio_url`.
+  - `frontend/src/services/{sseClient,httpApiClient,mockApiClient}.ts`, `frontend/src/features/chief-console/ChiefConsole.tsx`, `frontend/src/App.tsx`: Aligned `ChiefEventStreamProcessor` & `ChiefSseSubscriber` with Developer A's `ExecutionEvent` (`event_type`, `state`, `task_id`, `agent_id`, `payload`), wired live SSE connect/disconnect/resync lifecycle, added `X-World-State-Version` / `X-Plan-Expires-At` / `X-Execution-Id` header parsing, and eliminated `SYNTHETIC_DISTRICT_MAP_FIXTURE` contamination across all integrated views.
+  - `docs/handoffs/HANDOFF_PRODUCT.md`, `docs/progress/PROGRESS_PRODUCT.md`: Acknowledged `HO-INT-003` / `HO-ENG-002`; logged `HO-PRD-002` (`frontend/package.json` approval) and `HO-PRD-006` (`dev/engines` + `dev/intelligence` merge blocker for `PRD-201`).
+- **Verification**:
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `.\.venv\Scripts\pytest backend/tests` -> `26 passed, 1 warning in 1.47s`
+  - `.\.venv\Scripts\ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` test files, `21 passed (21)` tests
+  - `npm run build` -> Built cleanly (`dist/assets/index-BZSJMtQ0.js`, `dist/precache-manifest.json`)
+
 ### 2026-11-30 — Prompt 03: Architect Review Corrections & Integration Readiness (Developer C)
 - **Task IDs**: Prompt 03 Corrections (`PRD-102`, `PRD-301`, `PRD-302`, Offline PWA, `HO-PRD-005`)
 - **Scope**:

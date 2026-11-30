@@ -5,7 +5,7 @@ import verifiedPlanFixture from "../../../fixtures/api/evacuation_plan_response.
 import { FetchTimeToSafetyApiClient } from "../services/httpApiClient";
 
 describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
-  it("targets canonical /api/v1 endpoints and captures execution mode + plan digest headers", async () => {
+  it("captures execution mode, plan digest, world-state, expiry, and execution ID headers", async () => {
     const fetchMock = vi.fn<typeof fetch>(async (url) => {
       if (String(url).endsWith("/health")) {
         return new Response(JSON.stringify(healthFixture), {
@@ -22,6 +22,9 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
           "Content-Type": "application/json",
           "X-TTS-Execution-Mode": "chief_orchestrated",
           "X-Plan-Digest": "digest-server-001",
+          "X-World-State-Version": "ws-server-09",
+          "X-Plan-Expires-At": "2026-11-30T09:00:00Z",
+          "X-Execution-Id": "EXEC-777",
         },
       });
     });
@@ -35,7 +38,15 @@ describe("FetchTimeToSafetyApiClient (HTTP /api/v1 contract)", () => {
     expect(client.getLastExecutionMode()).toBe("chief_orchestrated");
 
     const plan = await client.getPlan("PLAN-SIM-20261130-001");
-    expect(client.getCachedPlanDigest(plan.plan_id)).toBe("digest-server-001");
+    expect(client.getPlanMetadata(plan.plan_id)).toEqual({
+      planDigest: "digest-server-001",
+      worldStateVersion: "ws-server-09",
+      expiresAt: "2026-11-30T09:00:00Z",
+      executionId: "EXEC-777",
+    });
+    expect(client.getExecutionEventsUrl("EXEC-777")).toBe(
+      "http://127.0.0.1:8000/api/v1/executions/EXEC-777/events"
+    );
   });
 
   it("normalizes canonical ErrorResponse payloads into TimeToSafetyApiError", async () => {

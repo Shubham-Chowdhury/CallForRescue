@@ -50,6 +50,7 @@ describe("PRD-103 & Shell Guardrails", () => {
         cachedPlan={null}
         villagePacks={[]}
         dataset={SYNTHETIC_DISTRICT_MAP_FIXTURE}
+        isMockMode={true}
         isOnline={true}
         onCacheApprovedPlan={() => {}}
         onClearOfflineData={() => {}}
@@ -57,7 +58,7 @@ describe("PRD-103 & Shell Guardrails", () => {
       />
     );
     expect(householdHtml).toContain("Guidance Status: UNAVAILABLE");
-    expect(householdHtml).toContain("DRAFT — NOT APPROVED FOR HOUSEHOLD GUIDANCE");
+    expect(householdHtml).toContain("DRAFT — NOT AUTHORIZED FOR HOUSEHOLD GUIDANCE");
     expect(householdHtml).toContain("অসমীয়া");
     expect(householdHtml).toContain("बड़ो");
 
