@@ -608,3 +608,86 @@ def test_cumulative_road_closures_and_field_report_security_redaction(
     for seg in ("SEG-DIRECT-ESCAPE-4", "SEG-COASTAL-LINK-1"):
         matching = [r for r in routes if seg in r["segment_ids"]]
         assert all(not r["is_available"] for r in matching)
+
+
+def test_hackathon_demo_v3_scheduled_and_immediate_closures_e2e(tmp_path: Path) -> None:
+    """P0 Demo: coastal-cyclone-demo-v3 before/after with scheduled T+180m & immediate bridge closure."""
+    client = _integrated_client(tmp_path / "demo_v3_e2e.db")
+
+    # 1. Before: all 12,500 feasible, 0 unresolved
+    before = client.post(
+        "/api/v1/scenarios/run",
+        json={
+            "scenario_id": "coastal-cyclone-demo-v3",
+            "provider_type": "synthetic_simulation",
+            "requested_by": "demo-lead",
+            "severity_multiplier": 1.0,
+            "safety_buffer_minutes": 10.0,
+            "blocked_road_segment_ids": [],
+            "segment_closure_times": {},
+        },
+    )
+    assert before.status_code == 200
+    b_json = before.json()
+    assert sum(a["assigned_population"] for a in b_json["shelter_allocations"]) == 12500
+    assert sum(a["unassigned_overflow"] for a in b_json["shelter_allocations"]) == 0
+
+    # Approve initial plan
+    apr = client.post(
+        f"/api/v1/plans/{b_json['plan_id']}/approval",
+        headers={
+            "Authorization": "Bearer ic-live-token",
+            "If-Match": before.headers["X-Plan-Digest"],
+        },
+        json={
+            "official_id": "OFF-IC-104",
+            "official_name": "Capt. R. Nair",
+            "official_role": "Incident Commander",
+            "decision": "APPROVE",
+            "rationale": "Approve initial coastal-cyclone-demo-v3 plan.",
+            "acknowledges_simulation_prototype": True,
+            "expected_world_state_version": b_json["world_state_version"],
+            "expected_plan_revision": 1,
+        },
+    )
+    assert apr.status_code == 200
+
+    # 2. Advance world state with immediate bridge closure + scheduled T+180m corridor closure
+    ws = client.post(
+        "/api/v1/scenarios/coastal-cyclone-demo-v3/world-state",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={
+            "newly_blocked_segments": ["SEG-ESTUARY-BRIDGE-5"],
+            "segment_closure_times": {"SEG-DIRECT-ESCAPE-4": 180.0},
+        },
+    )
+    assert ws.status_code == 200
+    assert client.get(f"/api/v1/plans/{b_json['plan_id']}/briefing").json()["approved_for_publication"] is False
+
+    # 3. After: 10,700 feasible, 1,800 unresolved, inland rerouted to SEG-LOWER-CAUSEWAY-3 -> SEG-MAIN-HIGHWAY-2
+    after = client.post(
+        "/api/v1/scenarios/run",
+        json={
+            "scenario_id": "coastal-cyclone-demo-v3",
+            "provider_type": "synthetic_simulation",
+            "requested_by": "demo-lead",
+            "severity_multiplier": 1.0,
+            "safety_buffer_minutes": 10.0,
+        },
+    )
+    assert after.status_code == 200
+    a_json = after.json()
+    assert sum(a["assigned_population"] for a in a_json["shelter_allocations"]) == 10700
+    assert sum(a["unassigned_overflow"] for a in a_json["shelter_allocations"]) == 1800
+
+    inland = next(z for z in a_json["zone_tts_results"] if z["zone_id"] == "ZONE-INLAND-02")
+    assert inland["transit_minutes"] == 144.4
+    assert inland["time_to_safety_minutes"] == 229.4
+    assert inland["safety_margin_minutes"] == 30.6
+    rec_route = next(r for r in a_json["route_assessments"] if r["route_id"] == inland["recommended_route_id"])
+    assert rec_route["segment_ids"] == ["SEG-LOWER-CAUSEWAY-3", "SEG-MAIN-HIGHWAY-2"]
+
+    estuary = next(z for z in a_json["zone_tts_results"] if z["zone_id"] == "ZONE-ESTUARY-03")
+    assert estuary["transit_minutes"] is None
+    assert estuary["time_to_safety_minutes"] is None
+    assert estuary["safety_margin_minutes"] is None

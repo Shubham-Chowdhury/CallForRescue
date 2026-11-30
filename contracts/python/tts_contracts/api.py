@@ -53,6 +53,7 @@ class ScenarioRunRequest(StrictContractModel):
     requested_by: str = Field(..., min_length=2)
     severity_multiplier: float = Field(default=1.0, ge=0.5, le=2.5)
     blocked_road_segment_ids: list[str] = Field(default_factory=list)
+    segment_closure_times: dict[str, float] = Field(default_factory=dict)
     safety_buffer_minutes: float = Field(default=10.0, ge=0.0, le=60.0)
 
 

@@ -117,6 +117,7 @@ class HumanEvacuationDivision:
         snapshot: HazardFeedSnapshot,
         hazard_impacts: list[HazardImpactResult],
         safety_buffer_minutes: float,
+        segment_closure_times: dict[str, float] | None = None,
     ) -> tuple[
         list[RouteAssessment],
         list[ZoneTimeToSafetyResult],
@@ -137,6 +138,8 @@ class HumanEvacuationDivision:
             for seg in dataset.road_segments
             if seg.closure_time_minutes is not None
         }
+        if segment_closure_times:
+            closure_times.update(segment_closure_times)
         route_res = self._tools.invoke(
             AgentRoleId.SHELTER_ALLOCATOR,
             "engine.routing.compute",

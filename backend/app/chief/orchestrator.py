@@ -203,8 +203,17 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                 ]
                 if ws_blocked:
                     merged_blocked = sorted(set(request.blocked_road_segment_ids) | set(ws_blocked))
-                    effective_request = request.model_copy(
+                    effective_request = effective_request.model_copy(
                         update={"blocked_road_segment_ids": merged_blocked}
+                    )
+                ws_closures = ws_payload.get("segment_closure_times") or {}
+                if isinstance(ws_closures, dict) and ws_closures:
+                    merged_closures = {
+                        **{str(k): float(v) for k, v in ws_closures.items()},
+                        **effective_request.segment_closure_times,
+                    }
+                    effective_request = effective_request.model_copy(
+                        update={"segment_closure_times": merged_closures}
                     )
 
         tool_registry = DeterministicToolRegistry()
@@ -246,7 +255,8 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                 d1["dataset"],
                 d1["snapshot"],
                 d1["impacts"],
-                request.safety_buffer_minutes,
+                effective_request.safety_buffer_minutes,
+                segment_closure_times=effective_request.segment_closure_times,
             )
             return {
                 "routes": routes,
