@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 
 import pytest
+from app.engine_adapters.adapter import EngineAdapter
 from tts_contracts import (
     DataProvenance,
     GeoPoint,
@@ -32,8 +33,6 @@ from tts_contracts import (
 )
 from tts_engines.routing_engine import DeterministicRoutingEngine
 from tts_engines.shelter_engine import DeterministicShelterEngine
-
-from backend.app.engine_adapters.adapter import EngineAdapter
 
 
 @pytest.fixture
