@@ -1,0 +1,62 @@
+{
+  "generated_at": "2026-11-30T10:47:15.184526+00:00",
+  "data_provenance": "SIMULATED",
+  "scenarios": {
+    "coastal-cyclone-hist-01": {
+      "closure_schedule": {
+        "SEG-DIRECT-ESCAPE-4": 180.0
+      },
+      "conventional_baseline": {
+        "total_population": 10700,
+        "feasible_assigned_population": 4500,
+        "unresolved_population": 6200,
+        "road_closure_violations": 6200,
+        "hazard_deadline_violations": 0,
+        "shelter_capacity_violations": 0,
+        "route_inconsistency_violations": 0,
+        "population_conservation_violations": 0,
+        "calculation_latency_ms": 0.966,
+        "replanning_latency_ms": null
+      },
+      "time_to_safety_v3": {
+        "total_population": 10700,
+        "feasible_assigned_population": 10700,
+        "unresolved_population": 0,
+        "road_closure_violations": 0,
+        "hazard_deadline_violations": 0,
+        "shelter_capacity_violations": 0,
+        "route_inconsistency_violations": 0,
+        "population_conservation_violations": 0,
+        "calculation_latency_ms": 1.957,
+        "replanning_latency_ms": 0.566
+      }
+    },
+    "flash-flood-sim-02": {
+      "closure_schedule": {},
+      "conventional_baseline": {
+        "total_population": 8300,
+        "feasible_assigned_population": 5200,
+        "unresolved_population": 3100,
+        "road_closure_violations": 0,
+        "hazard_deadline_violations": 0,
+        "shelter_capacity_violations": 0,
+        "route_inconsistency_violations": 0,
+        "population_conservation_violations": 0,
+        "calculation_latency_ms": 0.164,
+        "replanning_latency_ms": null
+      },
+      "time_to_safety_v3": {
+        "total_population": 8300,
+        "feasible_assigned_population": 5200,
+        "unresolved_population": 3100,
+        "road_closure_violations": 0,
+        "hazard_deadline_violations": 0,
+        "shelter_capacity_violations": 0,
+        "route_inconsistency_violations": 0,
+        "population_conservation_violations": 0,
+        "calculation_latency_ms": 0.449,
+        "replanning_latency_ms": 0.449
+      }
+    }
+  }
+}

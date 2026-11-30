@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from tts_contracts import (
     GeoPoint,
     PopulationZone,
@@ -12,7 +11,6 @@ from tts_contracts import (
 )
 from tts_engines.livestock_engine import (
     DeterministicLivestockEngine,
-    LivestockAllocation,
     LivestockHerd,
 )
 

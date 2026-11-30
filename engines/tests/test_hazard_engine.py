@@ -1,6 +1,6 @@
 """Unit and benchmark tests for ENG-01 (Hazard Impact Engine)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from tts_contracts import (
     DataProvenance,
@@ -46,7 +46,7 @@ def _make_sample_inputs() -> tuple[list[PopulationZone], HazardFeedSnapshot]:
         data_provenance=DataProvenance.HISTORICAL_REPLAY,
         is_simulated=True,
         provenance_label="Test Provenance",
-        generated_at=datetime.now(timezone.utc),
+        generated_at=datetime.now(UTC),
         zone_signals=[
             ZoneHazardSignal(
                 zone_id="ZONE-ALPHA",

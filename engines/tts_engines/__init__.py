@@ -7,7 +7,11 @@ from .interfaces import (
     ShelterEngineProtocol,
     TimeToSafetyEngineProtocol,
 )
-from .livestock_engine import DeterministicLivestockEngine, LivestockAllocation, LivestockHerd
+from .livestock_engine import (
+    DeterministicLivestockEngine,
+    LivestockAllocation,
+    LivestockHerd,
+)
 from .routing_engine import DeterministicRoutingEngine
 from .shelter_engine import DeterministicShelterEngine
 from .tts_engine import DeterministicTTSEngine

@@ -10,9 +10,9 @@ from __future__ import annotations
 import hashlib
 import heapq
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-import networkx as nx
+import networkx as nx  # type: ignore[import-untyped]
 from tts_contracts import (
     EngineCalculationReceipt,
     EngineId,
@@ -84,47 +84,41 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
         canonical_input = {
             "solver": "time_dependent_earliest_arrival_dijkstra_v3",
             "safety_buffer_minutes": buffer_min,
-            "zones": sorted(
-                [
-                    {
-                        "id": z.zone_id,
-                        "pop": z.total_population,
-                        "mob": z.baseline_mobilization_minutes,
-                        "clr": z.baseline_clearance_minutes,
-                    }
-                    for z in zones
-                ],
-                key=lambda x: x["id"],
-            ),
-            "shelters": sorted(
-                [{"id": s.shelter_id, "node": s.node_id, "cap": s.available_capacity} for s in shelters],
-                key=lambda x: x["id"],
-            ),
-            "blocked": sorted(list(blocked_set)),
-            "closures": sorted(
-                [{"seg": k, "t": float(v)} for k, v in closure_schedule.items()],
-                key=lambda x: x["seg"],
-            ),
-            "segments": sorted(
-                [
-                    {
-                        "id": s.segment_id,
-                        "u": s.from_node,
-                        "v": s.to_node,
-                        "dist": s.distance_km,
-                        "time": s.base_travel_minutes,
-                        "cap": s.capacity_vehicles_per_hour,
-                        "status": s.status.value,
-                    }
-                    for s in road_segments
-                ],
-                key=lambda x: x["id"],
-            ),
+            "zones": [
+                {
+                    "id": z.zone_id,
+                    "pop": z.total_population,
+                    "mob": z.baseline_mobilization_minutes,
+                    "clr": z.baseline_clearance_minutes,
+                }
+                for z in sorted(zones, key=lambda z: z.zone_id)
+            ],
+            "shelters": [
+                {"id": s.shelter_id, "node": s.node_id, "cap": s.available_capacity}
+                for s in sorted(shelters, key=lambda s: s.shelter_id)
+            ],
+            "blocked": sorted(blocked_set),
+            "closures": [
+                {"seg": k, "t": float(v)}
+                for k, v in sorted(closure_schedule.items(), key=lambda kv: kv[0])
+            ],
+            "segments": [
+                {
+                    "id": s.segment_id,
+                    "u": s.from_node,
+                    "v": s.to_node,
+                    "dist": s.distance_km,
+                    "time": s.base_travel_minutes,
+                    "cap": s.capacity_vehicles_per_hour,
+                    "status": s.status.value,
+                }
+                for s in sorted(road_segments, key=lambda s: s.segment_id)
+            ],
         }
         digest = hashlib.sha256(
             json.dumps(canonical_input, sort_keys=True).encode("utf-8")
         ).hexdigest()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         engine_run_id = f"eng-02-run-{digest[:12]}"
 
         route_assessments: list[RouteAssessment] = []
@@ -204,7 +198,7 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                                 estimated_transit_minutes=round(diag_time, 1),
                                 congestion_factor=1.0,
                                 is_available=False,
-                                blocked_segments=sorted(list(set(diag_blocked))),
+                                blocked_segments=sorted(set(diag_blocked)),
                                 calculation_ref=engine_run_id,
                             )
                         )
@@ -231,7 +225,7 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
                             estimated_transit_minutes=round(diag_time, 1),
                             congestion_factor=1.0,
                             is_available=False,
-                            blocked_segments=sorted(list(set(diag_blocked))),
+                            blocked_segments=sorted(set(diag_blocked)),
                             calculation_ref=engine_run_id,
                         )
                     )

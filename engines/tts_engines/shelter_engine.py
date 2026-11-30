@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-import networkx as nx
+import networkx as nx  # type: ignore[import-untyped]
 from tts_contracts import (
     EngineCalculationReceipt,
     EngineId,
@@ -58,6 +58,7 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
                 for h in hazard_impacts
                 if getattr(h, "time_to_impact_minutes", None) is not None
                 and h.time_to_impact_minutes >= 0
+                and getattr(h, "impact_level", "") not in {"UNKNOWN_HAZARD", "UNKNOWN"}
             }
 
         # Step 4: Filter candidate routes before allocation
@@ -101,47 +102,40 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
         canonical_input = {
             "solver": "networkx_min_cost_flow_v3.2",
             "safety_buffer_minutes": buffer_min,
-            "zones": sorted(
-                [
-                    {
-                        "id": z.zone_id,
-                        "pop": z.total_population,
-                        "vuln": z.vulnerable_population,
-                        "mob": z.baseline_mobilization_minutes,
-                        "clr": z.baseline_clearance_minutes,
-                    }
-                    for z in zones
-                ],
-                key=lambda x: x["id"],
-            ),
-            "shelters": sorted(
-                [{"id": s.shelter_id, "cap": s.available_capacity} for s in shelters],
-                key=lambda x: x["id"],
-            ),
-            "hazard_deadlines": sorted(
-                [{"zone_id": k, "t_impact": v} for k, v in impact_map.items()],
-                key=lambda x: x["zone_id"],
-            ),
-            "time_feasible_corridors": sorted(
-                [
-                    {
-                        "z": z_id,
-                        "dest": shlt_id,
-                        "time": transit_time_by_zone_shelter[(z_id, shlt_id)],
-                    }
-                    for z_id, shlts in available_destinations_by_zone.items()
-                    for shlt_id in shlts
-                ],
-                key=lambda x: (x["z"], x["dest"]),
-            ),
+            "zones": [
+                {
+                    "id": z.zone_id,
+                    "pop": z.total_population,
+                    "vuln": z.vulnerable_population,
+                    "mob": z.baseline_mobilization_minutes,
+                    "clr": z.baseline_clearance_minutes,
+                }
+                for z in sorted(zones, key=lambda z: z.zone_id)
+            ],
+            "shelters": [
+                {"id": s.shelter_id, "cap": s.available_capacity}
+                for s in sorted(shelters, key=lambda s: s.shelter_id)
+            ],
+            "hazard_deadlines": [
+                {"zone_id": k, "t_impact": v}
+                for k, v in sorted(impact_map.items(), key=lambda kv: kv[0])
+            ],
+            "time_feasible_corridors": [
+                {
+                    "z": z_id,
+                    "dest": shlt_id,
+                    "time": transit_time_by_zone_shelter[(z_id, shlt_id)],
+                }
+                for z_id, shlt_id in sorted(transit_time_by_zone_shelter.keys())
+            ],
         }
         digest = hashlib.sha256(
             json.dumps(canonical_input, sort_keys=True).encode("utf-8")
         ).hexdigest()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         engine_run_id = f"eng-04-run-{digest[:12]}"
 
-        if not shelters or not zones:
+        if not zones:
             receipt = EngineCalculationReceipt(
                 engine_run_id=engine_run_id,
                 engine_id=EngineId.SHELTER_ENGINE,
@@ -246,11 +240,11 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
                         )
                     )
             else:
-                # Zone has ZERO assigned population (isolated, blocked, or timing violation)
+                # Zone has ZERO assigned population (isolated, blocked, no shelters, or timing violation)
                 # MUST NOT BE HIDDEN! Create explicit record with 0 assigned and full overflow
-                target_shlt = shelters[0].shelter_id
+                target_shlt = shelters[0].shelter_id if shelters else "NONE"
                 used_cap = assigned_totals_by_shelter.get(target_shlt, 0)
-                avail_cap = initial_capacity.get(target_shlt, 1)
+                avail_cap = initial_capacity.get(target_shlt, 0)
                 util_ratio = round(min(1.0, used_cap / max(1, avail_cap)), 4)
 
                 allocations.append(
@@ -258,7 +252,7 @@ class DeterministicShelterEngine(ShelterEngineProtocol):
                         shelter_id=target_shlt,
                         zone_id=zone.zone_id,
                         assigned_population=0,
-                        shelter_available_capacity=initial_capacity[target_shlt],
+                        shelter_available_capacity=avail_cap,
                         utilization_ratio=util_ratio,
                         unassigned_overflow=zone.total_population,
                         calculation_ref=engine_run_id,

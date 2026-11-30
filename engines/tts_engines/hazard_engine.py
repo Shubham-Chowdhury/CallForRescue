@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from tts_contracts import (
     EngineCalculationReceipt,
@@ -40,23 +40,20 @@ class DeterministicHazardEngine(HazardEngineProtocol):
             "scenario_id": snapshot.scenario_id,
             "multiplier": multiplier,
             "zones": sorted([z.zone_id for z in zones]),
-            "signals": sorted(
-                [
-                    {
-                        "zone_id": s.zone_id,
-                        "arrival": s.projected_arrival_minutes,
-                        "intensity": s.raw_intensity_score,
-                    }
-                    for s in snapshot.zone_signals
-                ],
-                key=lambda x: x["zone_id"],
-            ),
+            "signals": [
+                {
+                    "zone_id": s.zone_id,
+                    "arrival": s.projected_arrival_minutes,
+                    "intensity": s.raw_intensity_score,
+                }
+                for s in sorted(snapshot.zone_signals, key=lambda s: s.zone_id)
+            ],
         }
         digest_bytes = hashlib.sha256(
             json.dumps(canonical_input_repr, sort_keys=True).encode("utf-8")
         ).hexdigest()
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         engine_run_id = f"eng-01-run-{digest_bytes[:12]}"
 
         results: list[HazardImpactResult] = []

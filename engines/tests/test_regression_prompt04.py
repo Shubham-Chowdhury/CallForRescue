@@ -14,13 +14,11 @@ Covers:
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
-import pytest
 
+import pytest
 from tts_contracts import (
     DataProvenance,
     GeoPoint,
-    HazardFeedSnapshot,
     HazardImpactResult,
     PopulationZone,
     ProviderType,
@@ -31,13 +29,11 @@ from tts_contracts import (
     ScenarioMetadata,
     ShelterAllocation,
     ShelterFacility,
-    ZoneHazardSignal,
 )
-from tts_engines.hazard_engine import DeterministicHazardEngine
 from tts_engines.routing_engine import DeterministicRoutingEngine
 from tts_engines.shelter_engine import DeterministicShelterEngine
+
 from backend.app.engine_adapters.adapter import EngineAdapter
-from engines.tests.test_benchmarks import evaluate_allocation_plan, run_conventional_baseline, run_time_to_safety_v3
 
 
 @pytest.fixture
@@ -89,7 +85,7 @@ def test_exact_congestion_adjusted_duration(precision_zone, precision_shelter):
         status=RoadSegmentStatus.OPEN,
     )
 
-    routes, receipt = engine.compute_routes([precision_zone], [road], [precision_shelter], [])
+    routes, _receipt = engine.compute_routes([precision_zone], [road], [precision_shelter], [])
     assert len(routes) == 1
     r = routes[0]
     assert r.is_available is True
@@ -532,4 +528,129 @@ def test_split_zone_allocation_conservative_transit_selection(precision_zone):
     assert res.transit_minutes == 35.0
     # Time to safety = mobilization (10) + clearance (15) + transit (35) + safety_buffer (10) = 70.0 min
     assert res.time_to_safety_minutes == 70.0
+
+
+def test_unknown_hazard_impact_cannot_produce_positive_allocation(precision_zone, precision_shelter):
+    """TASK 5: Unknown hazard conditions cannot be treated as verified even with non-zero arrival."""
+    shelter_engine = DeterministicShelterEngine()
+    routes = [
+        RouteAssessment(
+            route_id="RTE-P-S",
+            zone_id="Z_PRECISION",
+            destination_shelter_id="S_PRECISION",
+            segment_ids=["R1"],
+            total_distance_km=5.0,
+            estimated_transit_minutes=10.0,
+            congestion_factor=1.0,
+            is_available=True,
+            blocked_segments=[],
+            calculation_ref="calc_ref_p",
+        )
+    ]
+    unknown_impact = [
+        HazardImpactResult(
+            zone_id="Z_PRECISION",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=1.0,
+            impact_level="UNKNOWN_HAZARD",
+            calculation_ref="calc_ref_unk",
+        )
+    ]
+    allocs, _ = shelter_engine.allocate_shelters(
+        zones=[precision_zone],
+        shelters=[precision_shelter],
+        routes=routes,
+        hazard_impacts=unknown_impact,
+    )
+    assert len(allocs) == 1
+    assert allocs[0].assigned_population == 0
+    assert allocs[0].unassigned_overflow == precision_zone.total_population
+
+
+def test_no_available_shelters_preserves_unresolved_population(precision_zone):
+    """TASK 5: Empty shelter list must preserve full unresolved population without crashing."""
+    shelter_engine = DeterministicShelterEngine()
+    hazard_impacts = [
+        HazardImpactResult(
+            zone_id="Z_PRECISION",
+            time_to_impact_minutes=120.0,
+            hazard_severity_index=0.5,
+            impact_level="MODERATE",
+            calculation_ref="calc_ref_h",
+        )
+    ]
+    allocs, _ = shelter_engine.allocate_shelters(
+        zones=[precision_zone],
+        shelters=[],
+        routes=[],
+        hazard_impacts=hazard_impacts,
+    )
+    assert len(allocs) == 1
+    assert allocs[0].shelter_id == "NONE"
+    assert allocs[0].assigned_population == 0
+    assert allocs[0].unassigned_overflow == precision_zone.total_population
+
+
+def test_cross_process_determinism():
+    """TASK 5: Deterministic output must remain identical across separate processes."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    script = """
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from tts_contracts import DataProvenance, HazardFeedSnapshot, ProviderType, ScenarioDataset, ZoneHazardSignal
+from tts_engines import DeterministicHazardEngine, DeterministicRoutingEngine, DeterministicShelterEngine, DeterministicTTSEngine
+
+ds = ScenarioDataset.model_validate(json.loads(Path("data/historical/coastal-cyclone-hist-01.json").read_text()))
+snap = HazardFeedSnapshot(
+    snapshot_id="SNAP-DET",
+    scenario_id=ds.metadata.scenario_id,
+    provider_id="det-test",
+    provider_type=ProviderType.HISTORICAL_REPLAY,
+    data_provenance=DataProvenance.SIMULATED,
+    is_simulated=True,
+    provenance_label="Determinism Test",
+    generated_at=datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc),
+    zone_signals=[
+        ZoneHazardSignal(zone_id="ZONE-COASTAL-01", projected_arrival_minutes=200.0, raw_intensity_score=0.8, peak_metric_label="Wind"),
+        ZoneHazardSignal(zone_id="ZONE-INLAND-02", projected_arrival_minutes=260.0, raw_intensity_score=0.6, peak_metric_label="Wind"),
+    ],
+)
+hz, hz_r = DeterministicHazardEngine().evaluate_impacts(ds.zones, snap)
+rt, rt_r = DeterministicRoutingEngine().compute_routes(ds.zones, ds.road_segments, ds.shelters, [], {"SEG-DIRECT-ESCAPE-4": 180.0})
+al, al_r = DeterministicShelterEngine().allocate_shelters(ds.zones, ds.shelters, rt, hazard_impacts=hz)
+tt, tt_r = DeterministicTTSEngine().compute_tts_margins(ds.zones, hz, rt, shelter_allocations=al)
+print(json.dumps({
+    "receipts": [hz_r.input_digest, rt_r.input_digest, al_r.input_digest, tt_r.input_digest],
+    "run_ids": [hz_r.engine_run_id, rt_r.engine_run_id, al_r.engine_run_id, tt_r.engine_run_id],
+    "allocs": [(a.zone_id, a.shelter_id, a.assigned_population, a.unassigned_overflow) for a in al],
+    "tts": [(t.zone_id, t.time_to_safety_minutes, t.safety_margin_minutes, t.recommended_route_id) for t in tt],
+}))
+"""
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    outputs = []
+    for seed in ("11", "987654321"):
+        env = os.environ.copy()
+        env["PYTHONHASHSEED"] = seed
+        env["PYTHONPATH"] = os.pathsep.join([
+            os.path.join(repo_root, "backend"),
+            os.path.join(repo_root, "contracts", "python"),
+            os.path.join(repo_root, "engines"),
+        ])
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=repo_root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        outputs.append(json.loads(proc.stdout.strip()))
+
+    assert outputs[0] == outputs[1]
+
 
