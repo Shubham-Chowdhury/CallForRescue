@@ -701,6 +701,7 @@ async def dispatch_voice_notifications(
 @router.get("/communications/dispatches", tags=["communications"])
 async def list_communication_dispatches(
     request: Request,
+    principal: Annotated[OfficialPrincipal, Depends(require_authorized_official)],
     orchestration: Annotated[
         ScenarioOrchestrationService, Depends(get_orchestration_service)
     ],
@@ -726,8 +727,10 @@ async def exotel_status_and_dtmf_callback(
     CallSid: Annotated[str, Query()] = "",
     Status: Annotated[str | None, Query()] = None,
     Digits: Annotated[str | None, Query()] = None,
+    token: Annotated[str | None, Query()] = None,
+    x_exotel_webhook_token: Annotated[str | None, Header(alias="X-Exotel-Webhook-Token")] = None,
 ) -> dict[str, object]:
-    """Receive Exotel call status & keypad DTMF callbacks (idempotent)."""
+    """Receive Exotel status & keypad DTMF callbacks (idempotent, token-authenticated)."""
     from app.services.exotel_service import ExotelCommunicationsService
 
     store = _require_persistence_store(orchestration)
@@ -736,6 +739,7 @@ async def exotel_status_and_dtmf_callback(
         updated = svc.process_exotel_callback(
             account_sid=AccountSid,
             call_sid=CallSid,
+            webhook_token=x_exotel_webhook_token or token,
             status=Status,
             digits=Digits,
         )
@@ -745,3 +749,55 @@ async def exotel_status_and_dtmf_callback(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     request.state.is_simulated = True
     return {"dispatch": updated}
+
+
+@router.get("/communications/exotel/exoml/{dispatch_id}", tags=["communications"])
+async def exotel_dynamic_exoml(
+    dispatch_id: str,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> object:
+    """Serve dynamic ExoML playing the exact approved, revision-bound message (or withdrawal)."""
+    import html
+    import os
+
+    from fastapi.responses import Response
+    from sqlalchemy import select
+
+    from app.persistence.database import transactional_session
+    from app.persistence.models import CommunicationDispatchRecord
+
+    store = _require_persistence_store(orchestration)
+    with transactional_session(store._factory) as session:
+        row = session.execute(
+            select(CommunicationDispatchRecord).where(
+                CommunicationDispatchRecord.dispatch_id == dispatch_id
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Dispatch '{dispatch_id}' not found.")
+        plan_id = row.plan_id
+        msg_text = row.message_text
+
+    plan = orchestration.get_plan(plan_id)
+    if plan.invalidated_at is not None:
+        spoken = (
+            "This is a CallForRescue simulation notice. The previously approved evacuation plan "
+            "has been invalidated due to updated conditions. Please await updated official guidance."
+        )
+    else:
+        spoken = msg_text
+
+    base_url = os.getenv("EXOTEL_CALLBACK_BASE_URL", "")
+    token = os.getenv("EXOTEL_WEBHOOK_TOKEN", "")
+    action_url = f"{base_url}/api/v1/communications/exotel/callback?token={token}" if base_url else ""
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        "<Response>"
+        f'<Gather action="{html.escape(action_url)}" method="POST" numDigits="1" timeout="10">'
+        f"<Say>{html.escape(spoken)}</Say>"
+        "</Gather>"
+        "</Response>"
+    )
+    return Response(content=xml, media_type="application/xml")

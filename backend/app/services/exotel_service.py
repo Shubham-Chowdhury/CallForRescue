@@ -290,13 +290,19 @@ class ExotelCommunicationsService:
         *,
         account_sid: str,
         call_sid: str,
+        webhook_token: str | None = None,
         status: str | None = None,
         digits: str | None = None,
     ) -> dict[str, Any]:
-        """Process Exotel status/DTMF callback idempotently; never equate ANSWERED with ACKNOWLEDGED."""
+        """Process Exotel status/DTMF callback idempotently with constant-time token & SID checks."""
+        import hmac
+
         expected_sid = os.getenv("EXOTEL_SID")
-        if expected_sid and account_sid != expected_sid:
+        if expected_sid and not hmac.compare_digest(account_sid, expected_sid):
             raise PermissionError("Invalid Exotel AccountSid in callback.")
+        expected_token = os.getenv("EXOTEL_WEBHOOK_TOKEN")
+        if expected_token and not hmac.compare_digest(webhook_token or "", expected_token):
+            raise PermissionError("Invalid or missing Exotel webhook token.")
 
         now = datetime.now(UTC)
         with self._store._lock, transactional_session(self._store._factory) as session:
