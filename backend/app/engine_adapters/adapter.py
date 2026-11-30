@@ -56,12 +56,16 @@ class EngineAdapter(EngineAdapterPort):
         self,
         dataset: ScenarioDataset,
         blocked_segment_ids: list[str],
+        segment_closure_times: dict[str, float] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[RouteAssessment], EngineCalculationReceipt]:
         return self._routing_engine.compute_routes(
             zones=dataset.zones,
             road_segments=dataset.road_segments,
             shelters=dataset.shelters,
             blocked_segment_ids=blocked_segment_ids,
+            segment_closure_times=segment_closure_times,
+            safety_buffer_minutes=safety_buffer_minutes,
         )
 
     def run_tts_engine(

@@ -1,8 +1,14 @@
-"""ENG-02: Deterministic Time-Aware Evacuation Graph & Routing Engine."""
+"""ENG-02: Deterministic Time-Aware Evacuation Graph & Routing Engine.
+
+Implements Time-Dependent Earliest-Arrival Dijkstra on a NetworkX MultiDiGraph,
+incorporating temporal edge relaxation, dynamic segment closure deadlines,
+parallel road corridor selection, directed traversal, and congestion factors.
+"""
 
 from __future__ import annotations
 
 import hashlib
+import heapq
 import json
 from datetime import datetime, timezone
 
@@ -19,18 +25,29 @@ from tts_contracts import (
 
 from .interfaces import RoutingEngineProtocol
 
-ENGINE_VERSION = "3.1.0"
+ENGINE_VERSION = "3.2.0"
 
 
 class DeterministicRoutingEngine(RoutingEngineProtocol):
-    """Deterministic time-aware evacuation router using NetworkX MultiDiGraph.
+    """Deterministic time-dependent evacuation router.
 
-    Enforces:
-    1. Directed road topology: Respects from_node -> to_node directionality.
-    2. Parallel segment resolution: Evaluates parallel corridors and chooses optimal available edge.
-    3. Time-aware traversability: Evaluates segment closure schedules against vehicle entry/exit timing.
-    4. Fail-closed on unknown status: Any unverified road status is treated as unavailable.
-    5. Deterministic tie-breaking: Lexicographic ordering on distance and segment IDs.
+    Mathematical Formulation:
+    - Directed multi-graph G = (V, E) where each edge e in E has:
+        u(e) -> v(e), distance(e), base_time(e), capacity(e), status(e).
+    - Evacuation departure time from zone z:
+        T_depart(z) = baseline_mobilization_minutes(z) + baseline_clearance_minutes(z).
+    - Congestion ratio per zone:
+        C(z) = max(1.0, 1.0 + (population(z) / (min_capacity * 3.0))).
+    - Segment traversal duration:
+        Delta_t(e, z) = base_time(e) * C(z).
+    - Time-Dependent Earliest Arrival Search (FIFO property):
+        At current node u with arrival time t:
+        Edge e is temporally feasible iff:
+          status(e) in {OPEN, CONGESTED, RESTRICTED}
+          and e not in blocked_segment_ids
+          and (e not in closure_schedule or (t + Delta_t(e, z) + safety_buffer <= closure_schedule[e])).
+    - Edge relaxation explores all parallel corridors, pruning closed or closing branches
+      and discovering feasible alternative bypasses.
     """
 
     def compute_routes(
@@ -40,54 +57,54 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
         shelters: list[ShelterFacility],
         blocked_segment_ids: list[str],
         segment_closure_times: dict[str, float] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[RouteAssessment], EngineCalculationReceipt]:
         closure_schedule = segment_closure_times or {}
         blocked_set = set(blocked_segment_ids or [])
+        buffer_min = max(0.0, float(safety_buffer_minutes))
 
-        # Build MultiDiGraph strictly respecting directionality
-        full_graph = nx.MultiDiGraph()
-        available_graph = nx.MultiDiGraph()
-
-        # Segments index by segment_id and by edge key
-        segments_by_id: dict[str, RoadSegment] = {s.segment_id: s for s in road_segments}
+        # Build MultiDiGraph strictly respecting from_node -> to_node directionality
+        graph = nx.MultiDiGraph()
+        segments_by_id: dict[str, RoadSegment] = {}
 
         for seg in road_segments:
-            is_blocked = (
-                seg.segment_id in blocked_set
-                or seg.status in (RoadSegmentStatus.CLOSED, RoadSegmentStatus.FLOODED)
-            )
-
-            # Full graph gets all segments for diagnostic path recovery
-            full_graph.add_edge(
+            segments_by_id[seg.segment_id] = seg
+            graph.add_edge(
                 seg.from_node,
                 seg.to_node,
                 key=seg.segment_id,
                 segment_id=seg.segment_id,
-                weight=seg.base_travel_minutes,
                 distance=seg.distance_km,
+                base_time=seg.base_travel_minutes,
                 capacity=seg.capacity_vehicles_per_hour,
-                status=seg.status.value,
+                status=seg.status,
             )
 
-            if not is_blocked:
-                available_graph.add_edge(
-                    seg.from_node,
-                    seg.to_node,
-                    key=seg.segment_id,
-                    segment_id=seg.segment_id,
-                    weight=seg.base_travel_minutes,
-                    distance=seg.distance_km,
-                    capacity=seg.capacity_vehicles_per_hour,
-                    status=seg.status.value,
-                )
-
-        # Deterministic canonical input digest
+        # Deterministic canonical input digest incorporating ALL material inputs
         canonical_input = {
-            "solver": "multidigraph_time_aware_dijkstra_v3",
-            "zones": sorted([z.zone_id for z in zones]),
-            "shelters": sorted([{"id": s.shelter_id, "node": s.node_id} for s in shelters], key=lambda x: x["id"]),
+            "solver": "time_dependent_earliest_arrival_dijkstra_v3",
+            "safety_buffer_minutes": buffer_min,
+            "zones": sorted(
+                [
+                    {
+                        "id": z.zone_id,
+                        "pop": z.total_population,
+                        "mob": z.baseline_mobilization_minutes,
+                        "clr": z.baseline_clearance_minutes,
+                    }
+                    for z in zones
+                ],
+                key=lambda x: x["id"],
+            ),
+            "shelters": sorted(
+                [{"id": s.shelter_id, "node": s.node_id, "cap": s.available_capacity} for s in shelters],
+                key=lambda x: x["id"],
+            ),
             "blocked": sorted(list(blocked_set)),
-            "closures": sorted([{"seg": k, "t": v} for k, v in closure_schedule.items()], key=lambda x: x["seg"]),
+            "closures": sorted(
+                [{"seg": k, "t": round(float(v), 2)} for k, v in closure_schedule.items()],
+                key=lambda x: x["seg"],
+            ),
             "segments": sorted(
                 [
                     {
@@ -112,139 +129,111 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
 
         route_assessments: list[RouteAssessment] = []
 
-        for zone in zones:
+        for zone in sorted(zones, key=lambda z: z.zone_id):
             origin_node = zone.zone_id
             departure_time = zone.baseline_mobilization_minutes + zone.baseline_clearance_minutes
 
             zone_routes: list[RouteAssessment] = []
 
-            for shelter in shelters:
+            for shelter in sorted(shelters, key=lambda s: s.shelter_id):
                 dest_node = shelter.node_id
                 route_id = f"RTE-{zone.zone_id}-{shelter.shelter_id}"
 
-                path_edges: list[RoadSegment] | None = None
-                is_available = False
-                blocked_on_route: list[str] = []
+                # Run Time-Dependent Earliest-Arrival Dijkstra
+                feasible_path_edges: list[RoadSegment] | None = None
+                total_transit_min = 0.0
+                total_dist_km = 0.0
+                congestion_ratio = 1.0
 
-                # 1. Search for shortest path on available graph
-                if origin_node in available_graph and dest_node in available_graph:
-                    try:
-                        # Find shortest path using weight=base_travel_minutes
-                        node_path = nx.shortest_path(
-                            available_graph,
-                            source=origin_node,
-                            target=dest_node,
-                            weight="weight",
+                if origin_node in graph and dest_node in graph:
+                    feasible_path_edges, total_transit_min, total_dist_km, congestion_ratio = (
+                        self._find_time_feasible_path(
+                            graph=graph,
+                            origin=origin_node,
+                            destination=dest_node,
+                            departure_time=departure_time,
+                            population=zone.total_population,
+                            blocked_set=blocked_set,
+                            closure_schedule=closure_schedule,
+                            safety_buffer=buffer_min,
+                            segments_by_id=segments_by_id,
                         )
-                        # Extract optimal edge between consecutive nodes (handling parallel segments)
-                        selected_segments: list[RoadSegment] = []
-                        for i in range(len(node_path) - 1):
-                            u, v = node_path[i], node_path[i + 1]
-                            edge_dict = available_graph.get_edge_data(u, v)
-                            # Pick open segment with lowest travel time and deterministic tie-breaking
-                            best_seg_id = min(
-                                edge_dict.keys(),
-                                key=lambda k: (edge_dict[k]["weight"], edge_dict[k]["distance"], k),
-                            )
-                            selected_segments.append(segments_by_id[best_seg_id])
+                    )
 
-                        # Time-aware verification: check if any segment closes during traversal
-                        current_t = departure_time
-                        time_feasible = True
-                        for seg in selected_segments:
-                            entry_t = current_t
-                            exit_t = entry_t + seg.base_travel_minutes
-                            current_t = exit_t
-                            if seg.segment_id in closure_schedule:
-                                close_t = closure_schedule[seg.segment_id]
-                                if exit_t > close_t:
-                                    time_feasible = False
-                                    blocked_on_route.append(
-                                        f"{seg.segment_id}(CLOSES_AT_{close_t}M_BEFORE_EXIT_{round(exit_t,1)}M)"
-                                    )
-
-                        if time_feasible:
-                            path_edges = selected_segments
-                            is_available = True
-                        else:
-                            # Closes during traversal -> not available
-                            path_edges = selected_segments
-                            is_available = False
-
-                    except (nx.NetworkXNoPath, nx.NodeNotFound):
-                        path_edges = None
-
-                # 2. If no available path found, retrieve diagnostic route from full graph
-                if not is_available:
-                    if origin_node in full_graph and dest_node in full_graph:
-                        try:
-                            diag_node_path = nx.shortest_path(
-                                full_graph,
-                                source=origin_node,
-                                target=dest_node,
-                                weight="weight",
-                            )
-                            diag_segments: list[RoadSegment] = []
-                            for i in range(len(diag_node_path) - 1):
-                                u, v = diag_node_path[i], diag_node_path[i + 1]
-                                edge_dict = full_graph.get_edge_data(u, v)
-                                best_k = min(
-                                    edge_dict.keys(),
-                                    key=lambda k: (edge_dict[k]["weight"], k),
-                                )
-                                seg = segments_by_id[best_k]
-                                diag_segments.append(seg)
-                                if (
-                                    seg.segment_id in blocked_set
-                                    or seg.status in (RoadSegmentStatus.CLOSED, RoadSegmentStatus.FLOODED)
-                                ):
-                                    blocked_on_route.append(seg.segment_id)
-                            path_edges = diag_segments
-                        except (nx.NetworkXNoPath, nx.NodeNotFound):
-                            path_edges = None
-
-                if path_edges and len(path_edges) > 0:
-                    segment_ids = [s.segment_id for s in path_edges]
-                    total_dist = round(sum(s.distance_km for s in path_edges), 2)
-                    total_base_time = sum(s.base_travel_minutes for s in path_edges)
-
-                    # Congestion factor based on bottleneck segment capacity
-                    min_cap = min([s.capacity_vehicles_per_hour for s in path_edges] or [1000])
-                    congestion_ratio = round(max(1.0, 1.0 + (zone.total_population / (min_cap * 3.0))), 2)
-                    transit_minutes = round(total_base_time * congestion_ratio, 1)
-
+                if feasible_path_edges is not None and len(feasible_path_edges) > 0:
+                    # Feasible time-aware route discovered
+                    segment_ids = [s.segment_id for s in feasible_path_edges]
                     zone_routes.append(
                         RouteAssessment(
                             route_id=route_id,
                             zone_id=zone.zone_id,
                             destination_shelter_id=shelter.shelter_id,
                             segment_ids=segment_ids,
-                            total_distance_km=total_dist,
-                            estimated_transit_minutes=transit_minutes,
-                            congestion_factor=congestion_ratio,
-                            is_available=is_available and len(blocked_on_route) == 0,
-                            blocked_segments=sorted(list(set(blocked_on_route))),
+                            total_distance_km=round(total_dist_km, 2),
+                            estimated_transit_minutes=round(total_transit_min, 1),
+                            congestion_factor=round(congestion_ratio, 2),
+                            is_available=True,
+                            blocked_segments=[],
                             calculation_ref=engine_run_id,
                         )
                     )
+                    # Also include diagnostic evaluation of the static direct/primary path if it was rejected due to closures
+                    diag_segments, diag_dist, diag_time, diag_blocked = self._diagnose_infeasible_path(
+                        graph=graph,
+                        origin=origin_node,
+                        destination=dest_node,
+                        departure_time=departure_time,
+                        population=zone.total_population,
+                        blocked_set=blocked_set,
+                        closure_schedule=closure_schedule,
+                        safety_buffer=buffer_min,
+                        segments_by_id=segments_by_id,
+                    )
+                    diag_seg_ids = [s.segment_id for s in diag_segments]
+                    if diag_blocked and diag_seg_ids != segment_ids:
+                        zone_routes.append(
+                            RouteAssessment(
+                                route_id=f"{route_id}-BLOCKED-PRIMARY",
+                                zone_id=zone.zone_id,
+                                destination_shelter_id=shelter.shelter_id,
+                                segment_ids=diag_seg_ids,
+                                total_distance_km=round(diag_dist, 2),
+                                estimated_transit_minutes=round(diag_time, 1),
+                                congestion_factor=1.0,
+                                is_available=False,
+                                blocked_segments=sorted(list(set(diag_blocked))),
+                                calculation_ref=engine_run_id,
+                            )
+                        )
                 else:
-                    # Physically disconnected
+                    # No feasible route: perform diagnostic search on static graph to explain blockages
+                    diag_segments, diag_dist, diag_time, diag_blocked = self._diagnose_infeasible_path(
+                        graph=graph,
+                        origin=origin_node,
+                        destination=dest_node,
+                        departure_time=departure_time,
+                        population=zone.total_population,
+                        blocked_set=blocked_set,
+                        closure_schedule=closure_schedule,
+                        safety_buffer=buffer_min,
+                        segments_by_id=segments_by_id,
+                    )
                     zone_routes.append(
                         RouteAssessment(
                             route_id=route_id,
                             zone_id=zone.zone_id,
                             destination_shelter_id=shelter.shelter_id,
-                            segment_ids=[],
-                            total_distance_km=0.0,
-                            estimated_transit_minutes=0.0,
+                            segment_ids=[s.segment_id for s in diag_segments],
+                            total_distance_km=round(diag_dist, 2),
+                            estimated_transit_minutes=round(diag_time, 1),
                             congestion_factor=1.0,
                             is_available=False,
-                            blocked_segments=["NO_PHYSICAL_CONNECTIVITY"],
+                            blocked_segments=sorted(list(set(diag_blocked))),
                             calculation_ref=engine_run_id,
                         )
                     )
 
-            # Sort routes: available first, then lowest transit time, then lowest distance
+            # Sort routes: available first, then lowest transit time, then distance, then route ID
             zone_routes.sort(
                 key=lambda r: (
                     not r.is_available,
@@ -265,3 +254,148 @@ class DeterministicRoutingEngine(RoutingEngineProtocol):
         )
 
         return route_assessments, receipt
+
+    def _find_time_feasible_path(
+        self,
+        graph: nx.MultiDiGraph,
+        origin: str,
+        destination: str,
+        departure_time: float,
+        population: int,
+        blocked_set: set[str],
+        closure_schedule: dict[str, float],
+        safety_buffer: float,
+        segments_by_id: dict[str, RoadSegment],
+    ) -> tuple[list[RoadSegment] | None, float, float, float]:
+        """Finds earliest-arrival path incorporating temporal closure checks during edge relaxation."""
+        # Priority queue entries:
+        # (current_time, total_distance, node, path_keys, path_segments, min_capacity)
+        # Tie-breaker counter for deterministic ordering
+        counter = 0
+        pq: list[tuple[float, float, int, str, list[str], list[RoadSegment], int]] = []
+        heapq.heappush(pq, (departure_time, 0.0, counter, origin, [], [], 100000))
+
+        # Best arrival time per node
+        best_arrival: dict[str, float] = {origin: departure_time}
+
+        while pq:
+            curr_time, curr_dist, _, curr_node, path_keys, path_segments, min_cap = heapq.heappop(pq)
+
+            if curr_node == destination:
+                congestion_ratio = max(1.0, 1.0 + (population / (max(1, min_cap) * 3.0)))
+                # Total transit minutes is the difference between arrival at destination and departure time
+                total_transit = (curr_time - departure_time) * congestion_ratio
+                return path_segments, total_transit, curr_dist, congestion_ratio
+
+            # If we already found a faster way to this node, skip
+            if curr_time > best_arrival.get(curr_node, float("inf")):
+                continue
+
+            # Explore outgoing directed edges
+            if curr_node not in graph:
+                continue
+
+            for neighbor in sorted(graph.neighbors(curr_node)):
+                edge_dict = graph.get_edge_data(curr_node, neighbor)
+                if not edge_dict:
+                    continue
+
+                for seg_key in sorted(edge_dict.keys()):
+                    edge_data = edge_dict[seg_key]
+                    seg_id = edge_data["segment_id"]
+
+                    # 1. Status check: must be open / congested / restricted
+                    if seg_id in blocked_set or edge_data["status"] in (
+                        RoadSegmentStatus.CLOSED,
+                        RoadSegmentStatus.FLOODED,
+                    ):
+                        continue
+
+                    seg = segments_by_id.get(seg_id)
+                    if not seg:
+                        continue
+
+                    # Congestion-adjusted duration for this segment
+                    edge_cong_ratio = max(1.0, 1.0 + (population / (max(1, seg.capacity_vehicles_per_hour) * 3.0)))
+                    edge_time = seg.base_travel_minutes * edge_cong_ratio
+                    exit_time = curr_time + edge_time
+
+                    # 2. Time-aware check: does edge close before or during traversal?
+                    if seg_id in closure_schedule:
+                        close_time = closure_schedule[seg_id]
+                        if exit_time + safety_buffer > close_time:
+                            # Prune: closes before vehicle exits with safety buffer!
+                            continue
+
+                    next_dist = curr_dist + seg.distance_km
+                    next_min_cap = min(min_cap, seg.capacity_vehicles_per_hour)
+
+                    if exit_time < best_arrival.get(neighbor, float("inf")):
+                        best_arrival[neighbor] = exit_time
+                        counter += 1
+                        heapq.heappush(
+                            pq,
+                            (
+                                exit_time,
+                                next_dist,
+                                counter,
+                                neighbor,
+                                path_keys + [seg_id],
+                                path_segments + [seg],
+                                next_min_cap,
+                            ),
+                        )
+
+        return None, 0.0, 0.0, 1.0
+
+    def _diagnose_infeasible_path(
+        self,
+        graph: nx.MultiDiGraph,
+        origin: str,
+        destination: str,
+        departure_time: float,
+        population: int,
+        blocked_set: set[str],
+        closure_schedule: dict[str, float],
+        safety_buffer: float,
+        segments_by_id: dict[str, RoadSegment],
+    ) -> tuple[list[RoadSegment], float, float, list[str]]:
+        """Diagnostic path search over full topology to explain which segments blocked the corridor."""
+        if origin not in graph or destination not in graph:
+            return [], 0.0, 0.0, ["NO_PHYSICAL_CONNECTIVITY"]
+
+        try:
+            # Shortest topological path ignoring availability
+            node_path = nx.shortest_path(graph, source=origin, target=destination, weight="base_time")
+        except (nx.NetworkXNoPath, nx.NodeNotFound):
+            return [], 0.0, 0.0, ["NO_PHYSICAL_CONNECTIVITY"]
+
+        diag_segments: list[RoadSegment] = []
+        diag_blocked: list[str] = []
+        total_dist = 0.0
+        total_time = 0.0
+        curr_t = departure_time
+
+        for i in range(len(node_path) - 1):
+            u, v = node_path[i], node_path[i + 1]
+            edge_dict = graph.get_edge_data(u, v)
+            best_key = min(edge_dict.keys(), key=lambda k: (edge_dict[k]["base_time"], k))
+            seg = segments_by_id[best_key]
+            diag_segments.append(seg)
+            total_dist += seg.distance_km
+            total_time += seg.base_travel_minutes
+
+            exit_t = curr_t + seg.base_travel_minutes
+            curr_t = exit_t
+
+            if seg.segment_id in blocked_set or seg.status in (RoadSegmentStatus.CLOSED, RoadSegmentStatus.FLOODED):
+                diag_blocked.append(seg.segment_id)
+            elif seg.segment_id in closure_schedule:
+                close_t = closure_schedule[seg.segment_id]
+                if exit_t + safety_buffer > close_t:
+                    diag_blocked.append(f"{seg.segment_id}(CLOSES_AT_{close_t}M_BEFORE_EXIT_{round(exit_t, 1)}M)")
+
+        if not diag_blocked:
+            diag_blocked.append("INSUFFICIENT_TIMING_MARGIN")
+
+        return diag_segments, total_dist, total_time, diag_blocked
