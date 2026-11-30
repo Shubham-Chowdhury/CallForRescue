@@ -1,0 +1,448 @@
+{
+  "metadata": {
+    "scenario_id": "unseen-river-delta-05",
+    "title": "Unseen River Delta Multi-Zone Stress Audit",
+    "hazard_type": "CYCLONE",
+    "region_name": "Synthetic Unseen Delta (Audit)",
+    "provider_type": "synthetic_simulation",
+    "data_provenance": "simulated",
+    "is_simulated": true,
+    "provenance_label": "Isolated Unseen Generalization Audit",
+    "summary": "5 zones, 25k residents, 30 roads, 6 shelters with closures and isolation."
+  },
+  "zones": [
+    {
+      "zone_id": "ZONE-ALPHA",
+      "name": "Alpha Delta Ward",
+      "centroid": {
+        "lat": 25.1,
+        "lon": 92.1
+      },
+      "total_population": 7000,
+      "vulnerable_population": 1400,
+      "critical_facilities": [
+        "Alpha Clinic"
+      ],
+      "baseline_mobilization_minutes": 18.0,
+      "baseline_clearance_minutes": 22.0
+    },
+    {
+      "zone_id": "ZONE-BRAVO",
+      "name": "Bravo Ridge Sector",
+      "centroid": {
+        "lat": 25.14,
+        "lon": 92.14
+      },
+      "total_population": 5500,
+      "vulnerable_population": 1100,
+      "critical_facilities": [
+        "Bravo School"
+      ],
+      "baseline_mobilization_minutes": 22.0,
+      "baseline_clearance_minutes": 28.0
+    },
+    {
+      "zone_id": "ZONE-CHARLIE",
+      "name": "Charlie Mill Town",
+      "centroid": {
+        "lat": 25.18,
+        "lon": 92.12
+      },
+      "total_population": 4800,
+      "vulnerable_population": 900,
+      "critical_facilities": [
+        "Charlie Depot"
+      ],
+      "baseline_mobilization_minutes": 15.0,
+      "baseline_clearance_minutes": 25.0
+    },
+    {
+      "zone_id": "ZONE-DELTA",
+      "name": "Delta Plains",
+      "centroid": {
+        "lat": 25.22,
+        "lon": 92.18
+      },
+      "total_population": 5200,
+      "vulnerable_population": 1300,
+      "critical_facilities": [
+        "Delta Hospital"
+      ],
+      "baseline_mobilization_minutes": 24.0,
+      "baseline_clearance_minutes": 26.0
+    },
+    {
+      "zone_id": "ZONE-ECHO",
+      "name": "Echo Cut-Off Island",
+      "centroid": {
+        "lat": 25.08,
+        "lon": 92.22
+      },
+      "total_population": 2500,
+      "vulnerable_population": 750,
+      "critical_facilities": [
+        "Echo Ferry Point"
+      ],
+      "baseline_mobilization_minutes": 28.0,
+      "baseline_clearance_minutes": 32.0
+    }
+  ],
+  "road_segments": [
+    {
+      "segment_id": "SEG-01",
+      "from_node": "ZONE-ALPHA",
+      "to_node": "NODE-J1",
+      "distance_km": 8.0,
+      "base_travel_minutes": 12.0,
+      "capacity_vehicles_per_hour": 1800,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-02",
+      "from_node": "ZONE-ALPHA",
+      "to_node": "NODE-S1",
+      "distance_km": 10.0,
+      "base_travel_minutes": 14.0,
+      "capacity_vehicles_per_hour": 1500,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-03",
+      "from_node": "ZONE-ALPHA",
+      "to_node": "NODE-J5",
+      "distance_km": 11.0,
+      "base_travel_minutes": 15.0,
+      "capacity_vehicles_per_hour": 1600,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-04",
+      "from_node": "NODE-J1",
+      "to_node": "NODE-S1",
+      "distance_km": 7.0,
+      "base_travel_minutes": 11.0,
+      "capacity_vehicles_per_hour": 2000,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-05",
+      "from_node": "NODE-J1",
+      "to_node": "NODE-S2",
+      "distance_km": 12.0,
+      "base_travel_minutes": 16.0,
+      "capacity_vehicles_per_hour": 1800,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-06",
+      "from_node": "NODE-J1",
+      "to_node": "NODE-J2",
+      "distance_km": 9.0,
+      "base_travel_minutes": 13.0,
+      "capacity_vehicles_per_hour": 1700,
+      "status": "CONGESTED"
+    },
+    {
+      "segment_id": "SEG-07",
+      "from_node": "NODE-J5",
+      "to_node": "NODE-S5",
+      "distance_km": 9.0,
+      "base_travel_minutes": 14.0,
+      "capacity_vehicles_per_hour": 1600,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-08",
+      "from_node": "NODE-J5",
+      "to_node": "NODE-S2",
+      "distance_km": 13.0,
+      "base_travel_minutes": 18.0,
+      "capacity_vehicles_per_hour": 1500,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-09",
+      "from_node": "ZONE-BRAVO",
+      "to_node": "NODE-J2",
+      "distance_km": 7.0,
+      "base_travel_minutes": 11.0,
+      "capacity_vehicles_per_hour": 1500,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-10",
+      "from_node": "ZONE-BRAVO",
+      "to_node": "NODE-J1",
+      "distance_km": 10.0,
+      "base_travel_minutes": 15.0,
+      "capacity_vehicles_per_hour": 1600,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-11",
+      "from_node": "ZONE-BRAVO",
+      "to_node": "NODE-J3",
+      "distance_km": 11.0,
+      "base_travel_minutes": 16.0,
+      "capacity_vehicles_per_hour": 1700,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-12",
+      "from_node": "NODE-J2",
+      "to_node": "NODE-S2",
+      "distance_km": 8.0,
+      "base_travel_minutes": 12.0,
+      "capacity_vehicles_per_hour": 1900,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-13",
+      "from_node": "NODE-J2",
+      "to_node": "NODE-S3",
+      "distance_km": 12.0,
+      "base_travel_minutes": 17.0,
+      "capacity_vehicles_per_hour": 1800,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-14",
+      "from_node": "ZONE-CHARLIE",
+      "to_node": "NODE-J2",
+      "distance_km": 9.0,
+      "base_travel_minutes": 13.0,
+      "capacity_vehicles_per_hour": 1700,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-15",
+      "from_node": "ZONE-CHARLIE",
+      "to_node": "NODE-J3",
+      "distance_km": 8.0,
+      "base_travel_minutes": 12.0,
+      "capacity_vehicles_per_hour": 1800,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-16",
+      "from_node": "ZONE-CHARLIE",
+      "to_node": "NODE-S3",
+      "distance_km": 14.0,
+      "base_travel_minutes": 19.0,
+      "capacity_vehicles_per_hour": 1600,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-17",
+      "from_node": "NODE-J3",
+      "to_node": "NODE-S3",
+      "distance_km": 9.0,
+      "base_travel_minutes": 13.0,
+      "capacity_vehicles_per_hour": 2000,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-18",
+      "from_node": "NODE-J3",
+      "to_node": "NODE-S4",
+      "distance_km": 11.0,
+      "base_travel_minutes": 15.0,
+      "capacity_vehicles_per_hour": 1800,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-19",
+      "from_node": "NODE-J3",
+      "to_node": "NODE-J4",
+      "distance_km": 10.0,
+      "base_travel_minutes": 14.0,
+      "capacity_vehicles_per_hour": 1700,
+      "status": "CONGESTED"
+    },
+    {
+      "segment_id": "SEG-20",
+      "from_node": "ZONE-DELTA",
+      "to_node": "NODE-J4",
+      "distance_km": 8.0,
+      "base_travel_minutes": 12.0,
+      "capacity_vehicles_per_hour": 1900,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-21",
+      "from_node": "ZONE-DELTA",
+      "to_node": "NODE-S4",
+      "distance_km": 12.0,
+      "base_travel_minutes": 17.0,
+      "capacity_vehicles_per_hour": 1600,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-22",
+      "from_node": "ZONE-DELTA",
+      "to_node": "NODE-S6",
+      "distance_km": 15.0,
+      "base_travel_minutes": 20.0,
+      "capacity_vehicles_per_hour": 1800,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-23",
+      "from_node": "NODE-J4",
+      "to_node": "NODE-S4",
+      "distance_km": 7.0,
+      "base_travel_minutes": 11.0,
+      "capacity_vehicles_per_hour": 1900,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-24",
+      "from_node": "NODE-J4",
+      "to_node": "NODE-S6",
+      "distance_km": 11.0,
+      "base_travel_minutes": 15.0,
+      "capacity_vehicles_per_hour": 2000,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-25",
+      "from_node": "NODE-S1",
+      "to_node": "NODE-S2",
+      "distance_km": 6.0,
+      "base_travel_minutes": 9.0,
+      "capacity_vehicles_per_hour": 1500,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-26",
+      "from_node": "NODE-S2",
+      "to_node": "NODE-S3",
+      "distance_km": 7.0,
+      "base_travel_minutes": 10.0,
+      "capacity_vehicles_per_hour": 1600,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-27",
+      "from_node": "NODE-S3",
+      "to_node": "NODE-S4",
+      "distance_km": 8.0,
+      "base_travel_minutes": 12.0,
+      "capacity_vehicles_per_hour": 1500,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-28",
+      "from_node": "NODE-S4",
+      "to_node": "NODE-S6",
+      "distance_km": 9.0,
+      "base_travel_minutes": 13.0,
+      "capacity_vehicles_per_hour": 1700,
+      "status": "OPEN"
+    },
+    {
+      "segment_id": "SEG-29",
+      "from_node": "ZONE-ECHO",
+      "to_node": "NODE-J6",
+      "distance_km": 6.0,
+      "base_travel_minutes": 10.0,
+      "capacity_vehicles_per_hour": 900,
+      "status": "FLOODED"
+    },
+    {
+      "segment_id": "SEG-30",
+      "from_node": "NODE-J6",
+      "to_node": "NODE-S6",
+      "distance_km": 10.0,
+      "base_travel_minutes": 15.0,
+      "capacity_vehicles_per_hour": 1400,
+      "status": "OPEN"
+    }
+  ],
+  "shelters": [
+    {
+      "shelter_id": "SHLT-01",
+      "name": "Shelter 01 Bottleneck Hub",
+      "node_id": "NODE-S1",
+      "location": {
+        "lat": 25.25,
+        "lon": 92.1
+      },
+      "total_capacity": 4000,
+      "occupied_capacity": 500,
+      "available_capacity": 3500,
+      "has_medical_support": true,
+      "has_backup_power": true
+    },
+    {
+      "shelter_id": "SHLT-02",
+      "name": "Shelter 02 North Campus",
+      "node_id": "NODE-S2",
+      "location": {
+        "lat": 25.28,
+        "lon": 92.14
+      },
+      "total_capacity": 5000,
+      "occupied_capacity": 500,
+      "available_capacity": 4500,
+      "has_medical_support": true,
+      "has_backup_power": false
+    },
+    {
+      "shelter_id": "SHLT-03",
+      "name": "Shelter 03 Upland Complex",
+      "node_id": "NODE-S3",
+      "location": {
+        "lat": 25.3,
+        "lon": 92.2
+      },
+      "total_capacity": 7000,
+      "occupied_capacity": 1000,
+      "available_capacity": 6000,
+      "has_medical_support": true,
+      "has_backup_power": true
+    },
+    {
+      "shelter_id": "SHLT-04",
+      "name": "Shelter 04 East Hall",
+      "node_id": "NODE-S4",
+      "location": {
+        "lat": 25.26,
+        "lon": 92.24
+      },
+      "total_capacity": 4500,
+      "occupied_capacity": 500,
+      "available_capacity": 4000,
+      "has_medical_support": false,
+      "has_backup_power": true
+    },
+    {
+      "shelter_id": "SHLT-05",
+      "name": "Shelter 05 West Relief",
+      "node_id": "NODE-S5",
+      "location": {
+        "lat": 25.24,
+        "lon": 92.06
+      },
+      "total_capacity": 3500,
+      "occupied_capacity": 500,
+      "available_capacity": 3000,
+      "has_medical_support": false,
+      "has_backup_power": false
+    },
+    {
+      "shelter_id": "SHLT-06",
+      "name": "Shelter 06 Plateau Stadium",
+      "node_id": "NODE-S6",
+      "location": {
+        "lat": 25.32,
+        "lon": 92.26
+      },
+      "total_capacity": 6000,
+      "occupied_capacity": 500,
+      "available_capacity": 5500,
+      "has_medical_support": true,
+      "has_backup_power": true
+    }
+  ]
+}

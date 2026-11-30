@@ -1,0 +1,1893 @@
+{
+  "type": "FeatureCollection",
+  "properties": {
+    "scenario_id": "unseen-river-delta-05",
+    "data_provenance": "SYNTHETIC_GEOSPATIAL_TOPOLOGY",
+    "is_synthetic": true,
+    "validated_inundation_model": false,
+    "disclaimer": "Synthetic coordinates, junction positions, road LineStrings, territorial polygons, and zone-impact horizons for unseen generalization audit only."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "ZONE-ALPHA",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              92.115,
+              25.1
+            ],
+            [
+              92.11214,
+              25.10705
+            ],
+            [
+              92.10464,
+              25.11141
+            ],
+            [
+              92.09536,
+              25.11141
+            ],
+            [
+              92.08786,
+              25.10705
+            ],
+            [
+              92.085,
+              25.1
+            ],
+            [
+              92.08786,
+              25.09295
+            ],
+            [
+              92.09536,
+              25.08859
+            ],
+            [
+              92.10464,
+              25.08859
+            ],
+            [
+              92.11214,
+              25.09295
+            ],
+            [
+              92.115,
+              25.1
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "zone_territory",
+        "zone_id": "ZONE-ALPHA",
+        "name": "Alpha Delta Ward",
+        "label": "SYNTHETIC_TERRITORIAL_BOUNDARY",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-BRAVO",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              92.155,
+              25.14
+            ],
+            [
+              92.15214,
+              25.14705
+            ],
+            [
+              92.14464,
+              25.15141
+            ],
+            [
+              92.13536,
+              25.15141
+            ],
+            [
+              92.12786,
+              25.14705
+            ],
+            [
+              92.125,
+              25.14
+            ],
+            [
+              92.12786,
+              25.13295
+            ],
+            [
+              92.13536,
+              25.12859
+            ],
+            [
+              92.14464,
+              25.12859
+            ],
+            [
+              92.15214,
+              25.13295
+            ],
+            [
+              92.155,
+              25.14
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "zone_territory",
+        "zone_id": "ZONE-BRAVO",
+        "name": "Bravo Ridge Sector",
+        "label": "SYNTHETIC_TERRITORIAL_BOUNDARY",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-CHARLIE",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              92.135,
+              25.18
+            ],
+            [
+              92.13214,
+              25.18705
+            ],
+            [
+              92.12464,
+              25.19141
+            ],
+            [
+              92.11536,
+              25.19141
+            ],
+            [
+              92.10786,
+              25.18705
+            ],
+            [
+              92.105,
+              25.18
+            ],
+            [
+              92.10786,
+              25.17295
+            ],
+            [
+              92.11536,
+              25.16859
+            ],
+            [
+              92.12464,
+              25.16859
+            ],
+            [
+              92.13214,
+              25.17295
+            ],
+            [
+              92.135,
+              25.18
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "zone_territory",
+        "zone_id": "ZONE-CHARLIE",
+        "name": "Charlie Mill Town",
+        "label": "SYNTHETIC_TERRITORIAL_BOUNDARY",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-DELTA",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              92.195,
+              25.22
+            ],
+            [
+              92.19214,
+              25.22705
+            ],
+            [
+              92.18464,
+              25.23141
+            ],
+            [
+              92.17536,
+              25.23141
+            ],
+            [
+              92.16786,
+              25.22705
+            ],
+            [
+              92.165,
+              25.22
+            ],
+            [
+              92.16786,
+              25.21295
+            ],
+            [
+              92.17536,
+              25.20859
+            ],
+            [
+              92.18464,
+              25.20859
+            ],
+            [
+              92.19214,
+              25.21295
+            ],
+            [
+              92.195,
+              25.22
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "zone_territory",
+        "zone_id": "ZONE-DELTA",
+        "name": "Delta Plains",
+        "label": "SYNTHETIC_TERRITORIAL_BOUNDARY",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-ECHO",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              92.235,
+              25.08
+            ],
+            [
+              92.23214,
+              25.08705
+            ],
+            [
+              92.22464,
+              25.09141
+            ],
+            [
+              92.21536,
+              25.09141
+            ],
+            [
+              92.20786,
+              25.08705
+            ],
+            [
+              92.205,
+              25.08
+            ],
+            [
+              92.20786,
+              25.07295
+            ],
+            [
+              92.21536,
+              25.06859
+            ],
+            [
+              92.22464,
+              25.06859
+            ],
+            [
+              92.23214,
+              25.07295
+            ],
+            [
+              92.235,
+              25.08
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "zone_territory",
+        "zone_id": "ZONE-ECHO",
+        "name": "Echo Cut-Off Island",
+        "label": "SYNTHETIC_TERRITORIAL_BOUNDARY",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-01",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.1,
+            25.1
+          ],
+          [
+            92.10084,
+            25.11219
+          ],
+          [
+            92.10212,
+            25.12431
+          ],
+          [
+            92.10412,
+            25.13631
+          ],
+          [
+            92.10684,
+            25.14819
+          ],
+          [
+            92.11,
+            25.16
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-01",
+        "from_node": "ZONE-ALPHA",
+        "to_node": "NODE-J1",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-02",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.1,
+            25.1
+          ],
+          [
+            92.10118,
+            25.13
+          ],
+          [
+            92.1019,
+            25.16
+          ],
+          [
+            92.1019,
+            25.19
+          ],
+          [
+            92.10118,
+            25.22
+          ],
+          [
+            92.1,
+            25.25
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-02",
+        "from_node": "ZONE-ALPHA",
+        "to_node": "NODE-S1",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-03",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.1,
+            25.1
+          ],
+          [
+            92.09292,
+            25.11354
+          ],
+          [
+            92.08625,
+            25.12725
+          ],
+          [
+            92.08025,
+            25.14125
+          ],
+          [
+            92.07492,
+            25.15554
+          ],
+          [
+            92.07,
+            25.17
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-03",
+        "from_node": "ZONE-ALPHA",
+        "to_node": "NODE-J5",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-04",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.11,
+            25.16
+          ],
+          [
+            92.10917,
+            25.17813
+          ],
+          [
+            92.10789,
+            25.19621
+          ],
+          [
+            92.10589,
+            25.21421
+          ],
+          [
+            92.10317,
+            25.23213
+          ],
+          [
+            92.1,
+            25.25
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-04",
+        "from_node": "NODE-J1",
+        "to_node": "NODE-S1",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-05",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.11,
+            25.16
+          ],
+          [
+            92.11486,
+            25.18429
+          ],
+          [
+            92.12015,
+            25.20846
+          ],
+          [
+            92.12615,
+            25.23246
+          ],
+          [
+            92.13286,
+            25.25629
+          ],
+          [
+            92.14,
+            25.28
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-05",
+        "from_node": "NODE-J1",
+        "to_node": "NODE-S2",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-06",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.11,
+            25.16
+          ],
+          [
+            92.11694,
+            25.16729
+          ],
+          [
+            92.12352,
+            25.17486
+          ],
+          [
+            92.12952,
+            25.18286
+          ],
+          [
+            92.13494,
+            25.19129
+          ],
+          [
+            92.14,
+            25.2
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-06",
+        "from_node": "NODE-J1",
+        "to_node": "NODE-J2",
+        "status": "CONGESTED",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-07",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.07,
+            25.17
+          ],
+          [
+            92.06684,
+            25.18383
+          ],
+          [
+            92.06412,
+            25.19773
+          ],
+          [
+            92.06212,
+            25.21173
+          ],
+          [
+            92.06084,
+            25.22583
+          ],
+          [
+            92.06,
+            25.24
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-07",
+        "from_node": "NODE-J5",
+        "to_node": "NODE-S5",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-08",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.07,
+            25.17
+          ],
+          [
+            92.08499,
+            25.19137
+          ],
+          [
+            92.0996,
+            25.21298
+          ],
+          [
+            92.1136,
+            25.23498
+          ],
+          [
+            92.12699,
+            25.25737
+          ],
+          [
+            92.14,
+            25.28
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-08",
+        "from_node": "NODE-J5",
+        "to_node": "NODE-S2",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-09",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.14,
+            25.14
+          ],
+          [
+            92.13882,
+            25.152
+          ],
+          [
+            92.1381,
+            25.164
+          ],
+          [
+            92.1381,
+            25.176
+          ],
+          [
+            92.13882,
+            25.188
+          ],
+          [
+            92.14,
+            25.2
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-09",
+        "from_node": "ZONE-BRAVO",
+        "to_node": "NODE-J2",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-10",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.14,
+            25.14
+          ],
+          [
+            92.13465,
+            25.14498
+          ],
+          [
+            92.12906,
+            25.14958
+          ],
+          [
+            92.12306,
+            25.15358
+          ],
+          [
+            92.11665,
+            25.15698
+          ],
+          [
+            92.11,
+            25.16
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-10",
+        "from_node": "ZONE-BRAVO",
+        "to_node": "NODE-J1",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-11",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.14,
+            25.14
+          ],
+          [
+            92.14492,
+            25.15446
+          ],
+          [
+            92.15025,
+            25.16875
+          ],
+          [
+            92.15625,
+            25.18275
+          ],
+          [
+            92.16292,
+            25.19646
+          ],
+          [
+            92.17,
+            25.21
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-11",
+        "from_node": "ZONE-BRAVO",
+        "to_node": "NODE-J3",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-12",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.14,
+            25.2
+          ],
+          [
+            92.14118,
+            25.216
+          ],
+          [
+            92.1419,
+            25.232
+          ],
+          [
+            92.1419,
+            25.248
+          ],
+          [
+            92.14118,
+            25.264
+          ],
+          [
+            92.14,
+            25.28
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-12",
+        "from_node": "NODE-J2",
+        "to_node": "NODE-S2",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-13",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.14,
+            25.2
+          ],
+          [
+            92.15099,
+            25.2206
+          ],
+          [
+            92.16237,
+            25.24098
+          ],
+          [
+            92.17437,
+            25.26098
+          ],
+          [
+            92.18699,
+            25.2806
+          ],
+          [
+            92.2,
+            25.3
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-13",
+        "from_node": "NODE-J2",
+        "to_node": "NODE-S3",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-14",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.12,
+            25.18
+          ],
+          [
+            92.12483,
+            25.18317
+          ],
+          [
+            92.12934,
+            25.18666
+          ],
+          [
+            92.13334,
+            25.19066
+          ],
+          [
+            92.13683,
+            25.19517
+          ],
+          [
+            92.14,
+            25.2
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-14",
+        "from_node": "ZONE-CHARLIE",
+        "to_node": "NODE-J2",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-15",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.12,
+            25.18
+          ],
+          [
+            92.1294,
+            25.18701
+          ],
+          [
+            92.13902,
+            25.19363
+          ],
+          [
+            92.14902,
+            25.19963
+          ],
+          [
+            92.1594,
+            25.20501
+          ],
+          [
+            92.17,
+            25.21
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-15",
+        "from_node": "ZONE-CHARLIE",
+        "to_node": "NODE-J3",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-16",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.12,
+            25.18
+          ],
+          [
+            92.13698,
+            25.20335
+          ],
+          [
+            92.15358,
+            25.22694
+          ],
+          [
+            92.16958,
+            25.25094
+          ],
+          [
+            92.18498,
+            25.27535
+          ],
+          [
+            92.2,
+            25.3
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-16",
+        "from_node": "ZONE-CHARLIE",
+        "to_node": "NODE-S3",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-17",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.17,
+            25.21
+          ],
+          [
+            92.17488,
+            25.22837
+          ],
+          [
+            92.1802,
+            25.2466
+          ],
+          [
+            92.1862,
+            25.2646
+          ],
+          [
+            92.19288,
+            25.28237
+          ],
+          [
+            92.2,
+            25.3
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-17",
+        "from_node": "NODE-J3",
+        "to_node": "NODE-S3",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-18",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.17,
+            25.21
+          ],
+          [
+            92.18468,
+            25.21904
+          ],
+          [
+            92.19911,
+            25.22845
+          ],
+          [
+            92.21311,
+            25.23845
+          ],
+          [
+            92.22668,
+            25.24904
+          ],
+          [
+            92.24,
+            25.26
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-18",
+        "from_node": "NODE-J3",
+        "to_node": "NODE-S4",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-19",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.17,
+            25.21
+          ],
+          [
+            92.17717,
+            25.21883
+          ],
+          [
+            92.18466,
+            25.22734
+          ],
+          [
+            92.19266,
+            25.23534
+          ],
+          [
+            92.20117,
+            25.24283
+          ],
+          [
+            92.21,
+            25.25
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-19",
+        "from_node": "NODE-J3",
+        "to_node": "NODE-J4",
+        "status": "CONGESTED",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-20",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.18,
+            25.22
+          ],
+          [
+            92.18683,
+            25.22517
+          ],
+          [
+            92.19334,
+            25.23066
+          ],
+          [
+            92.19934,
+            25.23666
+          ],
+          [
+            92.20483,
+            25.24317
+          ],
+          [
+            92.21,
+            25.25
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-20",
+        "from_node": "ZONE-DELTA",
+        "to_node": "NODE-J4",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-21",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.18,
+            25.22
+          ],
+          [
+            92.19135,
+            25.22898
+          ],
+          [
+            92.20294,
+            25.23758
+          ],
+          [
+            92.21494,
+            25.24558
+          ],
+          [
+            92.22735,
+            25.25298
+          ],
+          [
+            92.24,
+            25.26
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-21",
+        "from_node": "ZONE-DELTA",
+        "to_node": "NODE-S4",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-22",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.18,
+            25.22
+          ],
+          [
+            92.19692,
+            25.23927
+          ],
+          [
+            92.21349,
+            25.25881
+          ],
+          [
+            92.22949,
+            25.27881
+          ],
+          [
+            92.24492,
+            25.29927
+          ],
+          [
+            92.26,
+            25.32
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-22",
+        "from_node": "ZONE-DELTA",
+        "to_node": "NODE-S6",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-23",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.21,
+            25.25
+          ],
+          [
+            92.21563,
+            25.25312
+          ],
+          [
+            92.2214,
+            25.2558
+          ],
+          [
+            92.2274,
+            25.2578
+          ],
+          [
+            92.23363,
+            25.25912
+          ],
+          [
+            92.24,
+            25.26
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-23",
+        "from_node": "NODE-J4",
+        "to_node": "NODE-S4",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-24",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.21,
+            25.25
+          ],
+          [
+            92.22096,
+            25.26332
+          ],
+          [
+            92.23155,
+            25.27689
+          ],
+          [
+            92.24155,
+            25.29089
+          ],
+          [
+            92.25096,
+            25.30532
+          ],
+          [
+            92.26,
+            25.32
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-24",
+        "from_node": "NODE-J4",
+        "to_node": "NODE-S6",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-25",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.1,
+            25.25
+          ],
+          [
+            92.10729,
+            25.25694
+          ],
+          [
+            92.11486,
+            25.26352
+          ],
+          [
+            92.12286,
+            25.26952
+          ],
+          [
+            92.13129,
+            25.27494
+          ],
+          [
+            92.14,
+            25.28
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-25",
+        "from_node": "NODE-S1",
+        "to_node": "NODE-S2",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-26",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.14,
+            25.28
+          ],
+          [
+            92.15237,
+            25.28288
+          ],
+          [
+            92.1646,
+            25.2862
+          ],
+          [
+            92.1766,
+            25.2902
+          ],
+          [
+            92.18837,
+            25.29488
+          ],
+          [
+            92.2,
+            25.3
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-26",
+        "from_node": "NODE-S2",
+        "to_node": "NODE-S3",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-27",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.2,
+            25.3
+          ],
+          [
+            92.20883,
+            25.29283
+          ],
+          [
+            92.21734,
+            25.28534
+          ],
+          [
+            92.22534,
+            25.27734
+          ],
+          [
+            92.23283,
+            25.26883
+          ],
+          [
+            92.24,
+            25.26
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-27",
+        "from_node": "NODE-S3",
+        "to_node": "NODE-S4",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-28",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.24,
+            25.26
+          ],
+          [
+            92.24512,
+            25.27163
+          ],
+          [
+            92.2498,
+            25.2834
+          ],
+          [
+            92.2538,
+            25.2954
+          ],
+          [
+            92.25712,
+            25.30763
+          ],
+          [
+            92.26,
+            25.32
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-28",
+        "from_node": "NODE-S4",
+        "to_node": "NODE-S6",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-29",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.22,
+            25.08
+          ],
+          [
+            92.22285,
+            25.10023
+          ],
+          [
+            92.22613,
+            25.12037
+          ],
+          [
+            92.23013,
+            25.14037
+          ],
+          [
+            92.23485,
+            25.16023
+          ],
+          [
+            92.24,
+            25.18
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-29",
+        "from_node": "ZONE-ECHO",
+        "to_node": "NODE-J6",
+        "status": "FLOODED",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SEG-30",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            92.24,
+            25.18
+          ],
+          [
+            92.24516,
+            25.20783
+          ],
+          [
+            92.24988,
+            25.23573
+          ],
+          [
+            92.25388,
+            25.26373
+          ],
+          [
+            92.25716,
+            25.29183
+          ],
+          [
+            92.26,
+            25.32
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "segment_id": "SEG-30",
+        "from_node": "NODE-J6",
+        "to_node": "NODE-S6",
+        "status": "OPEN",
+        "routable": true,
+        "is_synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-ALPHA",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.1,
+          25.1
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "ZONE-ALPHA",
+        "node_type": "zone",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-BRAVO",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.14,
+          25.14
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "ZONE-BRAVO",
+        "node_type": "zone",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-CHARLIE",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.12,
+          25.18
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "ZONE-CHARLIE",
+        "node_type": "zone",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-DELTA",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.18,
+          25.22
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "ZONE-DELTA",
+        "node_type": "zone",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ZONE-ECHO",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.22,
+          25.08
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "ZONE-ECHO",
+        "node_type": "zone",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-J1",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.11,
+          25.16
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-J1",
+        "node_type": "junction",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-J2",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.14,
+          25.2
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-J2",
+        "node_type": "junction",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-J3",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.17,
+          25.21
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-J3",
+        "node_type": "junction",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-J4",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.21,
+          25.25
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-J4",
+        "node_type": "junction",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-J5",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.07,
+          25.17
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-J5",
+        "node_type": "junction",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-J6",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.24,
+          25.18
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-J6",
+        "node_type": "junction",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-S1",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.1,
+          25.25
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-S1",
+        "node_type": "shelter",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-S2",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.14,
+          25.28
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-S2",
+        "node_type": "shelter",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-S3",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.2,
+          25.3
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-S3",
+        "node_type": "shelter",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-S4",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.24,
+          25.26
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-S4",
+        "node_type": "shelter",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-S5",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.06,
+          25.24
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-S5",
+        "node_type": "shelter",
+        "is_synthetic": true,
+        "routable": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NODE-S6",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          92.26,
+          25.32
+        ]
+      },
+      "properties": {
+        "layer": "network_node",
+        "node_id": "NODE-S6",
+        "node_type": "shelter",
+        "is_synthetic": true,
+        "routable": false
+      }
+    }
+  ]
+}
