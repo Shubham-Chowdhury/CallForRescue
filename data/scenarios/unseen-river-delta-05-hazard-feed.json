@@ -1,0 +1,43 @@
+{
+  "snapshot_id": "SNAP-UNSEEN-05",
+  "scenario_id": "unseen-river-delta-05",
+  "provider_id": "audit-synthetic-provider",
+  "provider_type": "synthetic_simulation",
+  "data_provenance": "simulated",
+  "is_simulated": true,
+  "provenance_label": "Unseen Audit Hazard Snapshot",
+  "generated_at": "2026-11-30T19:14:23.005381Z",
+  "zone_signals": [
+    {
+      "zone_id": "ZONE-ALPHA",
+      "projected_arrival_minutes": 175.0,
+      "raw_intensity_score": 0.82,
+      "peak_metric_label": "Surge Depth"
+    },
+    {
+      "zone_id": "ZONE-BRAVO",
+      "projected_arrival_minutes": 210.0,
+      "raw_intensity_score": 0.7,
+      "peak_metric_label": "Wind Gusts"
+    },
+    {
+      "zone_id": "ZONE-CHARLIE",
+      "projected_arrival_minutes": 165.0,
+      "raw_intensity_score": 0.75,
+      "peak_metric_label": "Flood Level"
+    },
+    {
+      "zone_id": "ZONE-DELTA",
+      "projected_arrival_minutes": 230.0,
+      "raw_intensity_score": 0.6,
+      "peak_metric_label": "Wind Gusts"
+    },
+    {
+      "zone_id": "ZONE-ECHO",
+      "projected_arrival_minutes": 140.0,
+      "raw_intensity_score": 0.95,
+      "peak_metric_label": "Surge Depth"
+    }
+  ],
+  "blocked_segment_ids": []
+}

@@ -44,6 +44,11 @@
 
 ## Session Updates
 
+### 2026-12-01 — Generalization Audit Acceptance (`unseen-river-delta-05`)
+- Committed `engines/tests/test_scenario_generalization_audit.py` and exported canonical `data/scenarios/unseen-river-delta-05.json`, `data/scenarios/unseen-river-delta-05-hazard-feed.json`, `data/geospatial/unseen-river-delta-05-geo.json`, `data/geospatial/unseen-river-delta-05.geojson`, and `data/unseen_river_delta_05_audit_results.json`.
+- Verified 22,500 feasible evacuated / 2,500 unresolved (`ZONE-ECHO` isolated) / 0 violations on both `dev/engines` and `rc/v3.0-integrated` (`202d8f0`) without modifying engine algorithms or existing benchmark files.
+- Logged `HO-ENG-012` for Developer A & C to load `data/scenarios/*-hazard-feed.json` dynamically.
+
 ### 2026-11-30 — `HO-PRD-011` Geospatial Enhancement (`coastal-cyclone-demo-v3`)
 - Upgraded `engines/tts_engines/geospatial.py` with `ZoneTerritorialPolygon`, `ContextualFeature` (`routable=False`, `is_synthetic=True`), and `overlay_to_geojson_feature_collection()`.
 - Enhanced `data/geospatial/coastal-cyclone-demo-v3-geo.json` and exported offline `data/geospatial/coastal-cyclone-demo-v3.geojson` (3 closed zone polygons, 6 12-pt operational polylines, 4 terrain contours, 2 river channels, 3 settlement cores, 3 non-routable contextual feeder roads).

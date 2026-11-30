@@ -132,3 +132,7 @@
 ### 2026-11-30 — `HO-PRD-011` Geospatial Enhancement
 - **Deliverables**: `engines/tts_engines/geospatial.py`, `data/geospatial/coastal-cyclone-demo-v3-geo.json`, `data/geospatial/coastal-cyclone-demo-v3.geojson`, `engines/tests/test_hackathon_demo_v3.py`.
 - **Verification**: All 3 zone polygons, 6 12-pt operational segments, 12 non-routable context features, and offline GeoJSON FeatureCollection validated with zero changes to engine calculation outputs.
+
+### 2026-12-01 — Generalization Audit Acceptance (`unseen-river-delta-05`)
+- **Deliverables**: `engines/tests/test_scenario_generalization_audit.py`, `data/scenarios/unseen-river-delta-05.json`, `data/scenarios/unseen-river-delta-05-hazard-feed.json`, `data/geospatial/unseen-river-delta-05-geo.json`, `data/geospatial/unseen-river-delta-05.geojson`, `data/unseen_river_delta_05_audit_results.json`.
+- **Verification**: RC `202d8f0` (`1 passed in 1.24s`), `dev/engines` full suite + `ruff` + `mypy` + `validate_foundation.py` all exit 0 with zero changes to `engines/tts_engines/`, `benchmark_results.json`, or `hackathon_demo_results.json`.
