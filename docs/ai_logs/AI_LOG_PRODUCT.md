@@ -6,6 +6,18 @@
 
 ## Log Entries
 
+### 2026-11-30 — Phase 01: PRD-102 ScenarioOrchestrationService & Official Approval Endpoints (Developer C)
+- **Task IDs**: `PRD-102`
+- **Scope**:
+  - `backend/app/services/orchestration_service.py`: `ScenarioOrchestrationService` implementing `ScenarioOrchestrationPort` with optional delegate injection, thread-safe in-memory plan store, SHA-256 `plan_digest` calculation, and non-overridable approval state machine.
+  - `backend/app/api/{dependencies,routes}.py`, `backend/app/main.py`: Added `POST /api/v1/scenarios/run`, `GET /api/v1/plans/{plan_id}`, `GET /api/v1/plans/{plan_id}/safety`, and `POST /api/v1/plans/{plan_id}/approval`.
+  - `backend/tests/api/test_orchestration_and_approval.py`: Verified JSON Schema alignment, `409 SAFETY_GATE_BLOCKED`, `409 PLAN_ALREADY_FINALIZED`, `APPROVE`/`REJECT` transitions, prohibited override rejection, and port delegation.
+- **API / Mock Status**: In Phase 01 (before `INT-202` is delivered), `ScenarioOrchestrationService` defaults to canonical fixtures (`fixtures/api/evacuation_plan_response.sample.json` and `safety_blocked_plan_response.sample.json`) unless an external `ScenarioOrchestrationPort` is injected into `create_app(...)`.
+- **Verification**:
+  - `.\.venv\Scripts\pytest backend/tests` -> `22 passed, 1 warning in 0.66s`
+  - `.\.venv\Scripts\ruff check contracts scripts engines backend` -> `All checks passed!`
+  - `.\.venv\Scripts\python scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+
 ### 2026-11-30 — Phase 01: PRD-101 FastAPI Core, Health & Catalog Routes (Developer C)
 - **Task IDs**: `PRD-101`
 - **Scope**:

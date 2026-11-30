@@ -9,7 +9,7 @@ from tts_contracts import CANONICAL_SIMULATION_NOTICE, HealthResponse
 
 from app.api import router as api_v1_router
 from app.core import AppSettings, install_middlewares, register_exception_handlers
-from app.services import FixtureCatalogRepository, ScenarioOrchestrationPort
+from app.services import ScenarioOrchestrationPort, ScenarioOrchestrationService
 
 
 def build_phase00_health(settings: AppSettings | None = None) -> HealthResponse:
@@ -42,7 +42,10 @@ def create_app(
     )
     application.state.settings = cfg
     application.state.orchestration_port = orchestration_port
-    application.state.catalog_repository = FixtureCatalogRepository(cfg.fixtures_dir)
+    application.state.orchestration_service = ScenarioOrchestrationService(
+        fixtures_dir=cfg.fixtures_dir,
+        delegate=orchestration_port,
+    )
 
     install_middlewares(application, cfg)
     register_exception_handlers(application)

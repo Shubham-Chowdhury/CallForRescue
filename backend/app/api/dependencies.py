@@ -9,7 +9,7 @@ from app.core import (
     AppSettings,
     ProhibitedOverrideError,
 )
-from app.services import FixtureCatalogRepository, ScenarioOrchestrationPort
+from app.services import ScenarioOrchestrationPort, ScenarioOrchestrationService
 
 
 def get_settings(request: Request) -> AppSettings:
@@ -17,14 +17,14 @@ def get_settings(request: Request) -> AppSettings:
     return request.app.state.settings
 
 
-def get_catalog_repository(request: Request) -> FixtureCatalogRepository:
-    """Return the fixture-backed catalog repository."""
-    return request.app.state.catalog_repository
+def get_orchestration_service(request: Request) -> ScenarioOrchestrationService:
+    """Return the active `ScenarioOrchestrationService`."""
+    return request.app.state.orchestration_service
 
 
-def get_orchestration_port(request: Request) -> ScenarioOrchestrationPort | None:
-    """Return an optional injected `ScenarioOrchestrationPort`."""
-    return getattr(request.app.state, "orchestration_port", None)
+def get_orchestration_port(request: Request) -> ScenarioOrchestrationPort:
+    """Return the active `ScenarioOrchestrationPort` implementation."""
+    return request.app.state.orchestration_service
 
 
 def reject_prohibited_override_params(request: Request) -> None:
