@@ -273,3 +273,239 @@ def test_world_state_advancement_invalidates_prior_plan_for_approval_and_briefin
     assert brief_resp.json()["approved_for_publication"] is False
     assert brief_resp.json()["briefing_label"] == "DRAFT_UNAPPROVED_DO_NOT_PUBLISH"
     assert brief_resp.json()["executive_briefing"].startswith("[DRAFT - UNAPPROVED]")
+
+
+def test_llm_fact_validator_rejects_ungrounded_numbers_and_falls_back(tmp_path: Path) -> None:
+    """A2/A7: Independent post-schema validation rejects ungrounded LLM numbers and falls back."""
+    from app.divisions.pipeline import (
+        BriefingSummaryDraft,
+        CommunicationAndAccessibilityDivision,
+    )
+    from app.providers import get_default_provider_registry
+    from tts_contracts import EvacuationWave
+
+    class _UngroundedLLM:
+        provider_name = "mock-bad-llm"
+        is_live_provider = True
+
+        def generate_structured(self, prompt: str, response_model):  # type: ignore[no-untyped-def]
+            return BriefingSummaryDraft(
+                english_summary="Wave 1 ZONE-INLAND-02 has fabricated margin 999.9m.",
+                assamese_summary="Assamese summary",
+            )
+
+    dataset = get_default_provider_registry().resolve_dataset("coastal-cyclone-hist-01")
+    waves = [
+        EvacuationWave(
+            wave_number=1,
+            zone_ids=["ZONE-INLAND-02"],
+            staging_start_offset_minutes=0.0,
+            target_shelter_ids=["SHLT-HIGH-GROUND-01"],
+            instruction_summary=(
+                "Wave 1: ZONE-INLAND-02 status=SAFE_MARGIN, "
+                "T_safety=189.4m vs T_impact=220.0m (margin=30.6m)."
+            ),
+            calculation_refs=["eng-03-run-test-001"],
+        )
+    ]
+    div4 = CommunicationAndAccessibilityDivision(llm_provider=_UngroundedLLM())  # type: ignore[arg-type]
+    briefing, assessment, mode = div4.run(dataset, waves, ["eng-03-run-test-001"])
+    assert mode == "chief_deterministic_fallback"
+    assert "999.9" not in briefing
+    assert any("Ungrounded numeric values" in w for w in assessment.warnings)
+
+
+def test_unexpired_approved_plan_invalidated_and_recalculated_on_road_closure(
+    tmp_path: Path,
+) -> None:
+    """A3: Unexpired approved plan is invalidated on world-state advance, preserves audit, and affects next run."""
+    client = _integrated_client(tmp_path / "a3_invalidation.db")
+
+    # 1. Run feasible cyclone scenario & approve
+    run_resp = client.post(
+        "/api/v1/scenarios/run",
+        json={
+            "scenario_id": "coastal-cyclone-hist-01",
+            "provider_type": "historical_replay",
+            "requested_by": "eoc-lead",
+            "severity_multiplier": 0.5,
+            "safety_buffer_minutes": 5.0,
+        },
+    )
+    assert run_resp.status_code == 200
+    plan_id = run_resp.json()["plan_id"]
+    digest = run_resp.headers["X-Plan-Digest"]
+    ws_v1 = run_resp.json()["world_state_version"]
+
+    apr_resp = client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers={"Authorization": "Bearer ic-live-token", "If-Match": digest},
+        json={
+            "official_id": "OFF-IC-104",
+            "official_name": "Capt. R. Nair",
+            "official_role": "Incident Commander",
+            "decision": "APPROVE",
+            "rationale": "Initial approval prior to road closure.",
+            "acknowledges_simulation_prototype": True,
+            "expected_world_state_version": ws_v1,
+            "expected_plan_revision": 1,
+        },
+    )
+    assert apr_resp.status_code == 200
+    assert client.get(f"/api/v1/plans/{plan_id}/briefing").json()["approved_for_publication"] is True
+
+    # 2. Advance world state with verified road closure SEG-DIRECT-ESCAPE-4
+    ws_resp = client.post(
+        "/api/v1/scenarios/coastal-cyclone-hist-01/world-state",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={"newly_blocked_segments": ["SEG-DIRECT-ESCAPE-4"]},
+    )
+    assert ws_resp.status_code == 200
+    assert ws_resp.json()["world_state_version"] == 2
+
+    # 3. Prior approved plan & briefing are now withdrawn/ineligible, but historical approval preserved
+    brief_after = client.get(f"/api/v1/plans/{plan_id}/briefing").json()
+    assert brief_after["approved_for_publication"] is False
+    assert brief_after["briefing_label"] == "DRAFT_UNAPPROVED_DO_NOT_PUBLISH"
+
+    plan_after = client.get(f"/api/v1/plans/{plan_id}").json()
+    assert plan_after["invalidated_at"] is not None
+    assert plan_after["official_approval"] is not None
+    assert plan_after["official_approval"]["official_id"] == "OFF-IC-104"
+
+    reapprove = client.post(
+        f"/api/v1/plans/{plan_id}/approval",
+        headers={"Authorization": "Bearer ic-live-token", "If-Match": digest},
+        json={
+            "official_id": "OFF-IC-104",
+            "official_name": "Capt. R. Nair",
+            "official_role": "Incident Commander",
+            "decision": "APPROVE",
+            "rationale": "Retry stale approval.",
+            "acknowledges_simulation_prototype": True,
+        },
+    )
+    assert reapprove.status_code == 409
+    assert "invalidated" in reapprove.text.lower()
+
+    # 4. Subsequent run incorporates verified road closure SEG-DIRECT-ESCAPE-4 & requires fresh approval
+    rerun_resp = client.post(
+        "/api/v1/scenarios/run",
+        json={
+            "scenario_id": "coastal-cyclone-hist-01",
+            "provider_type": "historical_replay",
+            "requested_by": "eoc-lead",
+            "severity_multiplier": 0.5,
+            "safety_buffer_minutes": 5.0,
+        },
+    )
+    assert rerun_resp.status_code == 200
+    rerun = rerun_resp.json()
+    assert rerun["world_state_version"] >= 2
+    assert rerun["lifecycle_status"] == "PENDING_OFFICIAL_APPROVAL"
+    seg_direct_routes = [
+        r for r in rerun["route_assessments"] if "SEG-DIRECT-ESCAPE-4" in r["segment_ids"]
+    ]
+    assert all(not r["is_available"] for r in seg_direct_routes)
+
+
+def test_field_reports_idempotency_verification_and_operational_event_replay(
+    tmp_path: Path,
+) -> None:
+    """A5/A6: Idempotent field reports, unverified isolation, official verification, and event replay."""
+    client = _integrated_client(tmp_path / "a5_a6_field_events.db")
+
+    # 1. Submit ROAD_CLOSURE idempotently
+    sub1 = client.post(
+        "/api/v1/field-reports",
+        json={
+            "client_submission_id": "sub-road-001",
+            "scenario_id": "coastal-cyclone-hist-01",
+            "report_type": "ROAD_CLOSURE",
+            "target_id": "SEG-DIRECT-ESCAPE-4",
+            "summary": "Bridge approach flooded at KM 4",
+            "submitted_by": "vol-team-alpha",
+        },
+    )
+    assert sub1.status_code == 200
+    assert sub1.json()["created"] is True
+    report_id = sub1.json()["report"]["report_id"]
+
+    sub2 = client.post(
+        "/api/v1/field-reports",
+        json={
+            "client_submission_id": "sub-road-001",
+            "scenario_id": "coastal-cyclone-hist-01",
+            "report_type": "ROAD_CLOSURE",
+            "target_id": "SEG-DIRECT-ESCAPE-4",
+            "summary": "Bridge approach flooded at KM 4",
+            "submitted_by": "vol-team-alpha",
+        },
+    )
+    assert sub2.status_code == 200
+    assert sub2.json()["created"] is False
+    assert sub2.json()["report"]["report_id"] == report_id
+
+    # 2. Submit ASSISTANCE_REQUEST and SHELTER_CHECKIN
+    assist = client.post(
+        "/api/v1/field-reports",
+        json={
+            "client_submission_id": "sub-assist-001",
+            "scenario_id": "coastal-cyclone-hist-01",
+            "report_type": "ASSISTANCE_REQUEST",
+            "target_id": "HH-042",
+            "summary": "Elderly resident needs wheelchair transport",
+            "submitted_by": "hh-portal",
+        },
+    )
+    assert assist.status_code == 200
+
+    # 3. Unverified report MUST NOT alter world state; run scenario & verify ws=1
+    run1 = client.post(
+        "/api/v1/scenarios/run",
+        json={
+            "scenario_id": "coastal-cyclone-hist-01",
+            "provider_type": "historical_replay",
+            "requested_by": "eoc-lead",
+            "severity_multiplier": 0.5,
+            "safety_buffer_minutes": 5.0,
+        },
+    )
+    assert run1.status_code == 200
+    assert run1.json()["world_state_version"] == 1
+
+    # 4. Official verifies ROAD_CLOSURE -> advances world state to v2
+    unauth = client.post(
+        f"/api/v1/field-reports/{report_id}/verify",
+        json={"decision": "VERIFIED", "notes": "Unauthorized attempt"},
+    )
+    assert unauth.status_code == 401
+
+    verify = client.post(
+        f"/api/v1/field-reports/{report_id}/verify",
+        headers={"Authorization": "Bearer ic-live-token"},
+        json={"decision": "VERIFIED", "notes": "Confirmed by district engineer"},
+    )
+    assert verify.status_code == 200
+    assert verify.json()["report"]["verification_status"] == "VERIFIED"
+    assert verify.json()["report"]["world_state_version"] == 2
+
+    # 5. Operational event stream lists persisted events & supports SSE replay
+    evts = client.get("/api/v1/events", params={"scenario_id": "coastal-cyclone-hist-01"})
+    assert evts.status_code == 200
+    evt_types = [e["event_type"] for e in evts.json()["events"]]
+    assert "field_report.submitted" in evt_types
+    assert "field_report.verified" in evt_types
+    assert "world_state.advanced" in evt_types
+    assert "plan.invalidated" in evt_types
+    assert evts.json()["stream_mode"] == "persisted_replay"
+
+    first_seq = evts.json()["events"][0]["seq"]
+    sse = client.get(
+        "/api/v1/events/stream",
+        params={"scenario_id": "coastal-cyclone-hist-01"},
+        headers={"Last-Event-ID": str(first_seq)},
+    )
+    assert sse.status_code == 200
+    assert sse.headers["x-tts-stream-kind"] == "persisted_replay"
+    assert f"id: {first_seq}" not in sse.text

@@ -44,3 +44,13 @@ TTS_OFFICIAL_TOKENS_JSON={"dev-ic-token":{"official_id":"OFF-IC-104","official_n
 ### 4. Known Integration Limitations
 - `DIV-03` (`LivestockAndResourcesDivision`) returns an explicit `LIVESTOCK_DATA_UNAVAILABLE` warning until `HO-INT-002` is delivered by Engines.
 - `GEMINI_API_KEY` is optional; when unset or unavailable, `CHIEFCoordinator` runs in `chief_deterministic_fallback` mode and exposes this in `X-TTS-Execution-Mode`.
+
+---
+
+## Functional Stabilization Handoffs (A5 / A6 / A2 / A8)
+
+| Handoff ID | Target Track | Summary | Contract / Endpoint | Priority | Status |
+|---|---|---|---|---|---|
+| `HO-INT-004` | Product (`dev/product`) | New persisted Field Operations & Operational Event Replay APIs ready for UI integration: `POST /api/v1/field-reports` (idempotent via `client_submission_id`), `GET /api/v1/field-reports`, `POST /api/v1/field-reports/{report_id}/verify` (`VERIFIED`/`REJECTED`), `GET /api/v1/events`, `GET /api/v1/events/stream` (SSE with `Last-Event-ID`). | `backend/app/api/routes.py` | `P1-High` | `READY_FOR_INTEGRATION` |
+| `HO-INT-005` | Engines (`dev/engines`) & Product | `ZoneTimeToSafetyResult` updated (`transit_minutes`, `time_to_safety_minutes`, `safety_margin_minutes` are now `float \| None`; added `evacuation_feasible: bool` and `preparation_estimate_minutes: float \| None`). Infeasible zones never emit `0.0` transit or positive evacuation margin. | `contracts/python/tts_contracts/engines.py`, `engines/tts_engines/tts_engine.py`, `frontend/src/types/contracts.ts` | `P0-Blocker` | `IMPLEMENTED_ON_RC` |
+| `HO-INT-006` | Engines (`dev/engines`) | Scope request (A8): Household-level routing/assistance allocation contracts and deterministic livestock routing/shelter/fodder tool hooks (`DIV-03`, `AGT-06`). Awaiting project-lead scope approval before implementation. | `contracts/python/tts_contracts/`, `backend/app/engine_adapters/port.py` | `P2-Normal` | `PROPOSED_AWAITING_APPROVAL` |

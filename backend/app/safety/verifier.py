@@ -263,6 +263,35 @@ class SafetyVerifier(SafetyVerifierPort):
             margin = z.safety_margin_minutes
             status = z.evacuation_status
 
+            if not z.evacuation_feasible:
+                if status != ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED:
+                    dishonest_zones.append(
+                        f"{z.zone_id} is marked infeasible but labeled '{status}' instead of SHELTER_IN_PLACE_REQUIRED"
+                    )
+                if z.time_to_safety_minutes is not None or z.transit_minutes is not None:
+                    dishonest_zones.append(
+                        f"{z.zone_id} is infeasible but reports transit/TTS timing ({z.transit_minutes}/{z.time_to_safety_minutes}m)"
+                    )
+                if margin is not None and margin >= 0.0:
+                    dishonest_zones.append(
+                        f"{z.zone_id} is infeasible but reports non-negative margin {margin}m"
+                    )
+                continue
+
+            if (
+                z.recommended_route_id is None
+                and status != ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
+            ):
+                dishonest_zones.append(
+                    f"{z.zone_id} has no recommended_route_id but labeled '{status}'"
+                )
+
+            if margin is None or z.time_to_safety_minutes is None or z.transit_minutes is None:
+                dishonest_zones.append(
+                    f"{z.zone_id} claims feasible evacuation without complete transit/TTS/margin timing"
+                )
+                continue
+
             if (
                 margin < 0.0
                 and status

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from tts_contracts import (
     CANONICAL_SIMULATION_NOTICE,
     EvacuationPlanResponse,
@@ -311,5 +312,159 @@ async def stream_execution_events(
         headers={
             "Cache-Control": "no-cache",
             "X-TTS-Execution-Mode": orchestration.execution_mode,
+        },
+    )
+
+
+class FieldReportSubmissionRequest(BaseModel):
+    """Idempotent field report submission (road closure, assistance request, shelter check-in)."""
+
+    client_submission_id: str = Field(..., min_length=4, max_length=128)
+    scenario_id: str = Field(..., min_length=2, max_length=128)
+    report_type: Literal["ROAD_CLOSURE", "ASSISTANCE_REQUEST", "SHELTER_CHECKIN"]
+    target_id: str = Field(..., min_length=2, max_length=128)
+    summary: str = Field(..., min_length=4, max_length=1000)
+    submitted_by: str = Field(..., min_length=2, max_length=128)
+
+
+class FieldReportVerificationRequest(BaseModel):
+    """Authorized official verification/rejection of a field report."""
+
+    decision: Literal["VERIFIED", "REJECTED"]
+    notes: str = Field(default="", max_length=1000)
+
+
+def _require_persistence_store(orchestration: ScenarioOrchestrationService):
+    store = getattr(getattr(orchestration, "_repository", None), "store", None)
+    if store is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Persistence store is unavailable in the current runtime.",
+        )
+    return store
+
+
+@router.post("/field-reports", tags=["field-operations"])
+async def submit_field_report(
+    payload: FieldReportSubmissionRequest,
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Submit a field report idempotently; unverified reports never alter operational state."""
+    store = _require_persistence_store(orchestration)
+    report, created = store.submit_field_report(
+        client_submission_id=payload.client_submission_id,
+        scenario_id=payload.scenario_id,
+        report_type=payload.report_type,
+        target_id=payload.target_id,
+        summary=payload.summary,
+        submitted_by=payload.submitted_by,
+    )
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return {"report": report, "created": created, "is_simulated": True}
+
+
+@router.get("/field-reports", tags=["field-operations"])
+async def list_field_reports(
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    scenario_id: Annotated[str | None, Query()] = None,
+    report_type: Annotated[str | None, Query()] = None,
+) -> dict[str, object]:
+    """List persisted field operations reports."""
+    store = _require_persistence_store(orchestration)
+    reports = store.list_field_reports(scenario_id=scenario_id, report_type=report_type)
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return {"reports": reports, "total": len(reports), "is_simulated": True}
+
+
+@router.post("/field-reports/{report_id}/verify", tags=["field-operations"])
+async def verify_field_report(
+    report_id: str,
+    payload: FieldReportVerificationRequest,
+    request: Request,
+    principal: Annotated[OfficialPrincipal, Depends(require_authorized_official)],
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+) -> dict[str, object]:
+    """Verify or reject a field report; verified ROAD_CLOSURE advances world state."""
+    store = _require_persistence_store(orchestration)
+    try:
+        updated = store.verify_field_report(
+            report_id=report_id,
+            decision=payload.decision,
+            official_id=principal.official_id,
+            notes=payload.notes,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return {"report": updated, "is_simulated": True}
+
+
+@router.get("/events", tags=["events"])
+async def list_operational_events(
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    scenario_id: Annotated[str | None, Query()] = None,
+    after_seq: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> dict[str, object]:
+    """Return persisted operational events in monotonic sequence order (completed replay)."""
+    store = _require_persistence_store(orchestration)
+    events = store.list_operational_events(
+        scenario_id=scenario_id, after_seq=after_seq, limit=limit
+    )
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return {
+        "events": events,
+        "total": len(events),
+        "stream_mode": "persisted_replay",
+        "is_simulated": True,
+    }
+
+
+@router.get("/events/stream", tags=["events"])
+async def stream_operational_events(
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    scenario_id: Annotated[str | None, Query()] = None,
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    after_seq: Annotated[int, Query(ge=0)] = 0,
+) -> StreamingResponse:
+    """Stream persisted operational events via SSE with monotonic id replay."""
+    store = _require_persistence_store(orchestration)
+    cursor = after_seq
+    if last_event_id and last_event_id.isdigit():
+        cursor = max(cursor, int(last_event_id))
+    events = store.list_operational_events(scenario_id=scenario_id, after_seq=cursor)
+
+    def _event_generator():
+        for evt in events:
+            payload = json.dumps(evt, sort_keys=True)
+            yield f"id: {evt['seq']}\nevent: {evt['event_type']}\ndata: {payload}\n\n"
+
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-TTS-Execution-Mode": orchestration.execution_mode,
+            "X-TTS-Stream-Kind": "persisted_replay",
         },
     )

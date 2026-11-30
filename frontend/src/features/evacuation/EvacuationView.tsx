@@ -57,6 +57,8 @@ export function EvacuationView({
       } else if (activePlan.lifecycle_status === "SAFETY_CHECK_BLOCKED") {
         planState = "BLOCKED";
       } else if (
+        tts.evacuation_feasible === false ||
+        tts.safety_margin_minutes === null ||
         tts.safety_margin_minutes < 0 ||
         tts.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
         route?.is_available === false
@@ -122,15 +124,16 @@ export function EvacuationView({
         ) : (
           <div className="tts-stack">
             {activePlan.zone_tts_results.map((zone) => {
+              const ttsValue =
+                zone.time_to_safety_minutes ??
+                zone.preparation_estimate_minutes ??
+                0;
               const maxMin = Math.max(
                 zone.time_to_impact_minutes,
-                zone.time_to_safety_minutes,
+                ttsValue,
                 100
               );
-              const ttsPct = Math.min(
-                100,
-                (zone.time_to_safety_minutes / maxMin) * 100
-              );
+              const ttsPct = Math.min(100, (ttsValue / maxMin) * 100);
               const impactPct = Math.min(
                 100,
                 (zone.time_to_impact_minutes / maxMin) * 100
@@ -159,8 +162,9 @@ export function EvacuationView({
                       <span className="tabular">
                         Margin:{" "}
                         <strong>
-                          {zone.safety_margin_minutes >= 0 ? "+" : ""}
-                          {zone.safety_margin_minutes.toFixed(1)} min
+                          {zone.safety_margin_minutes !== null
+                            ? `${zone.safety_margin_minutes >= 0 ? "+" : ""}${zone.safety_margin_minutes.toFixed(1)} min`
+                            : "N/A (No feasible route)"}
                         </strong>
                       </span>
                     </span>
@@ -191,10 +195,9 @@ export function EvacuationView({
                   >
                     <div>
                       <span>
-                        T_safety ({zone.time_to_safety_minutes}m = mob{" "}
-                        {zone.mobilization_minutes} + clr{" "}
-                        {zone.clearance_minutes} + tr {zone.transit_minutes} +
-                        buf {zone.safety_buffer_minutes})
+                        {zone.time_to_safety_minutes !== null
+                          ? `T_safety (${zone.time_to_safety_minutes}m = mob ${zone.mobilization_minutes} + clr ${zone.clearance_minutes} + tr ${zone.transit_minutes} + buf ${zone.safety_buffer_minutes})`
+                          : `Prep estimate only (${zone.preparation_estimate_minutes ?? zone.mobilization_minutes + zone.clearance_minutes + zone.safety_buffer_minutes}m; transit unavailable)`}
                       </span>
                       <div
                         style={{
@@ -209,6 +212,7 @@ export function EvacuationView({
                             width: `${ttsPct}%`,
                             height: "100%",
                             background:
+                              zone.safety_margin_minutes === null ||
                               zone.safety_margin_minutes < 0
                                 ? "#b91c1c"
                                 : "#1d4ed8",

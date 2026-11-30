@@ -7,7 +7,7 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from threading import RLock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Literal
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -30,6 +30,8 @@ from .models import (
     ApprovalAuditRecord,
     CalculationReceiptRecord,
     EvacuationPlanRecord,
+    FieldReportRecord,
+    OperationalEventRecord,
     WorldStateSnapshotRecord,
 )
 from .security import AuthenticatedPrincipal
@@ -89,6 +91,20 @@ class SqlAlchemyPersistenceStore:
             )
             session.add(snap)
             session.flush()
+            session.add(
+                OperationalEventRecord(
+                    event_id=f"EVT-{uuid.uuid4().hex[:12].upper()}",
+                    scenario_id=scenario_id,
+                    event_type="world_state.advanced",
+                    actor_id=str(state_payload.get("updated_by") or "system"),
+                    payload_json=json.dumps(
+                        {"world_state_version": snap.version, **state_payload},
+                        sort_keys=True,
+                        default=str,
+                    ),
+                    created_at=now,
+                )
+            )
             if invalidate_existing:
                 prior_rows = session.execute(
                     select(EvacuationPlanRecord).where(
@@ -106,6 +122,25 @@ class SqlAlchemyPersistenceStore:
                         # changes, while preserving official_approval & ApprovalAuditRecord history.
                         invalidated = plan.model_copy(update={"invalidated_at": now})
                         row.plan_json = invalidated.model_dump_json()
+                        session.add(
+                            OperationalEventRecord(
+                                event_id=f"EVT-{uuid.uuid4().hex[:12].upper()}",
+                                scenario_id=scenario_id,
+                                event_type="plan.invalidated",
+                                actor_id=str(state_payload.get("updated_by") or "system"),
+                                plan_id=plan.plan_id,
+                                execution_id=plan.execution_id,
+                                payload_json=json.dumps(
+                                    {
+                                        "plan_id": plan.plan_id,
+                                        "prior_world_state_version": plan.world_state_version,
+                                        "new_world_state_version": snap.version,
+                                    },
+                                    sort_keys=True,
+                                ),
+                                created_at=now,
+                            )
+                        )
             return snap.version
 
     def get_active_world_state_digest(self, scenario_id: str) -> str | None:
@@ -134,6 +169,22 @@ class SqlAlchemyPersistenceStore:
                 .limit(1)
             ).scalar_one_or_none()
             return int(row) if row is not None else None
+
+    def get_active_world_state_payload(self, scenario_id: str) -> dict[str, Any] | None:
+        """Return parsed state_json for the latest active world-state snapshot."""
+        with transactional_session(self._factory) as session:
+            raw = session.execute(
+                select(WorldStateSnapshotRecord.state_json)
+                .where(
+                    WorldStateSnapshotRecord.scenario_id == scenario_id,
+                    WorldStateSnapshotRecord.is_active.is_(True),
+                )
+                .order_by(WorldStateSnapshotRecord.version.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+            if not raw:
+                return None
+            return dict(json.loads(raw))
 
     def save_execution_record(self, record: ExecutionRecord, execution_mode: str) -> None:
         """Persist Coordinator execution record and SSE events."""
@@ -338,6 +389,30 @@ class SqlAlchemyPersistenceStore:
                     decided_at=now,
                 )
             )
+            session.add(
+                OperationalEventRecord(
+                    event_id=f"EVT-{uuid.uuid4().hex[:12].upper()}",
+                    scenario_id=plan.scenario_id,
+                    event_type=(
+                        "plan.approved"
+                        if request.decision == ApprovalDecision.APPROVE
+                        else "plan.rejected"
+                    ),
+                    actor_id=principal.official_id,
+                    plan_id=plan_id,
+                    execution_id=plan.execution_id,
+                    payload_json=json.dumps(
+                        {
+                            "approval_id": approval_record.approval_id,
+                            "decision": request.decision.value,
+                            "world_state_version": row.world_state_version,
+                            "plan_digest": row.plan_digest,
+                        },
+                        sort_keys=True,
+                    ),
+                    created_at=now,
+                )
+            )
 
             return OfficialApprovalResponse(
                 plan_id=plan_id,
@@ -346,3 +421,226 @@ class SqlAlchemyPersistenceStore:
                 simulation_notice=updated_plan.simulation_notice or CANONICAL_SIMULATION_NOTICE,
                 approval_record=approval_record,
             )
+
+    def append_operational_event(
+        self,
+        *,
+        scenario_id: str,
+        event_type: str,
+        actor_id: str,
+        payload: dict[str, Any] | None = None,
+        plan_id: str | None = None,
+        execution_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist a monotonic operational event for replay and SSE streaming."""
+        now = datetime.now(UTC)
+        event_id = f"EVT-{uuid.uuid4().hex[:12].upper()}"
+        with self._lock, transactional_session(self._factory) as session:
+            rec = OperationalEventRecord(
+                event_id=event_id,
+                scenario_id=scenario_id,
+                event_type=event_type,
+                actor_id=actor_id,
+                plan_id=plan_id,
+                execution_id=execution_id,
+                payload_json=json.dumps(payload or {}, sort_keys=True, default=str),
+                created_at=now,
+            )
+            session.add(rec)
+            session.flush()
+            return self._operational_event_to_dict(rec)
+
+    def list_operational_events(
+        self,
+        *,
+        scenario_id: str | None = None,
+        after_seq: int = 0,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """List persisted operational events in monotonic sequence order."""
+        with transactional_session(self._factory) as session:
+            stmt = select(OperationalEventRecord).where(
+                OperationalEventRecord.seq > after_seq
+            )
+            if scenario_id:
+                stmt = stmt.where(OperationalEventRecord.scenario_id == scenario_id)
+            rows = (
+                session.execute(
+                    stmt.order_by(OperationalEventRecord.seq.asc()).limit(limit)
+                )
+                .scalars()
+                .all()
+            )
+            return [self._operational_event_to_dict(r) for r in rows]
+
+    @staticmethod
+    def _operational_event_to_dict(rec: OperationalEventRecord) -> dict[str, Any]:
+        return {
+            "seq": rec.seq,
+            "event_id": rec.event_id,
+            "scenario_id": rec.scenario_id,
+            "event_type": rec.event_type,
+            "actor_id": rec.actor_id,
+            "plan_id": rec.plan_id,
+            "execution_id": rec.execution_id,
+            "stream_mode": "persisted_replay",
+            "payload": json.loads(rec.payload_json) if rec.payload_json else {},
+            "created_at": rec.created_at.isoformat(),
+        }
+
+    def submit_field_report(
+        self,
+        *,
+        client_submission_id: str,
+        scenario_id: str,
+        report_type: Literal["ROAD_CLOSURE", "ASSISTANCE_REQUEST", "SHELTER_CHECKIN"],
+        target_id: str,
+        summary: str,
+        submitted_by: str,
+    ) -> tuple[dict[str, Any], bool]:
+        """Idempotently persist a field operations report without mutating operational state."""
+        now = datetime.now(UTC)
+        with self._lock, transactional_session(self._factory) as session:
+            existing = session.execute(
+                select(FieldReportRecord).where(
+                    FieldReportRecord.client_submission_id == client_submission_id
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                return self._field_report_to_dict(existing), False
+
+            rec = FieldReportRecord(
+                report_id=f"RPT-{uuid.uuid4().hex[:10].upper()}",
+                client_submission_id=client_submission_id,
+                scenario_id=scenario_id,
+                report_type=report_type,
+                target_id=target_id,
+                summary=summary,
+                submitted_by=submitted_by,
+                verification_status="PENDING_VERIFICATION",
+                created_at=now,
+            )
+            session.add(rec)
+            session.add(
+                OperationalEventRecord(
+                    event_id=f"EVT-{uuid.uuid4().hex[:12].upper()}",
+                    scenario_id=scenario_id,
+                    event_type="field_report.submitted",
+                    actor_id=submitted_by,
+                    payload_json=json.dumps(
+                        {
+                            "report_id": rec.report_id,
+                            "report_type": report_type,
+                            "target_id": target_id,
+                            "verification_status": "PENDING_VERIFICATION",
+                        },
+                        sort_keys=True,
+                    ),
+                    created_at=now,
+                )
+            )
+            session.flush()
+            return self._field_report_to_dict(rec), True
+
+    def list_field_reports(
+        self,
+        *,
+        scenario_id: str | None = None,
+        report_type: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List persisted field reports ordered newest-first."""
+        with transactional_session(self._factory) as session:
+            stmt = select(FieldReportRecord)
+            if scenario_id:
+                stmt = stmt.where(FieldReportRecord.scenario_id == scenario_id)
+            if report_type:
+                stmt = stmt.where(FieldReportRecord.report_type == report_type)
+            rows = (
+                session.execute(stmt.order_by(FieldReportRecord.created_at.desc()))
+                .scalars()
+                .all()
+            )
+            return [self._field_report_to_dict(r) for r in rows]
+
+    def verify_field_report(
+        self,
+        *,
+        report_id: str,
+        decision: Literal["VERIFIED", "REJECTED"],
+        official_id: str,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        """Verify or reject a field report; only VERIFIED ROAD_CLOSURE updates world state."""
+        now = datetime.now(UTC)
+        scenario_to_advance: tuple[str, str] | None = None
+        with self._lock, transactional_session(self._factory) as session:
+            rec = session.execute(
+                select(FieldReportRecord).where(FieldReportRecord.report_id == report_id)
+            ).scalar_one_or_none()
+            if rec is None:
+                raise KeyError(f"Field report '{report_id}' not found.")
+            rec.verification_status = decision
+            rec.verified_by = official_id
+            rec.verification_notes = notes
+            rec.verified_at = now
+            session.add(
+                OperationalEventRecord(
+                    event_id=f"EVT-{uuid.uuid4().hex[:12].upper()}",
+                    scenario_id=rec.scenario_id,
+                    event_type=(
+                        "field_report.verified"
+                        if decision == "VERIFIED"
+                        else "field_report.rejected"
+                    ),
+                    actor_id=official_id,
+                    payload_json=json.dumps(
+                        {
+                            "report_id": rec.report_id,
+                            "report_type": rec.report_type,
+                            "target_id": rec.target_id,
+                            "decision": decision,
+                        },
+                        sort_keys=True,
+                    ),
+                    created_at=now,
+                )
+            )
+            result = self._field_report_to_dict(rec)
+            if decision == "VERIFIED" and rec.report_type == "ROAD_CLOSURE":
+                scenario_to_advance = (rec.scenario_id, rec.target_id)
+
+        if scenario_to_advance is not None:
+            scen_id, seg_id = scenario_to_advance
+            existing_payload = self.get_active_world_state_payload(scen_id) or {}
+            prior_blocked = [
+                str(s) for s in (existing_payload.get("newly_blocked_segments") or [])
+            ]
+            merged = sorted(set(prior_blocked) | {seg_id})
+            new_ws = self.create_world_state_snapshot(
+                scen_id,
+                {
+                    "newly_blocked_segments": merged,
+                    "updated_by": official_id,
+                    "source_report_id": report_id,
+                },
+                invalidate_existing=True,
+            )
+            result["world_state_version"] = new_ws
+        return result
+
+    @staticmethod
+    def _field_report_to_dict(rec: FieldReportRecord) -> dict[str, Any]:
+        return {
+            "report_id": rec.report_id,
+            "client_submission_id": rec.client_submission_id,
+            "scenario_id": rec.scenario_id,
+            "report_type": rec.report_type,
+            "target_id": rec.target_id,
+            "summary": rec.summary,
+            "submitted_by": rec.submitted_by,
+            "verification_status": rec.verification_status,
+            "verified_by": rec.verified_by,
+            "verification_notes": rec.verification_notes,
+            "created_at": rec.created_at.isoformat(),
+            "verified_at": rec.verified_at.isoformat() if rec.verified_at else None,
+        }

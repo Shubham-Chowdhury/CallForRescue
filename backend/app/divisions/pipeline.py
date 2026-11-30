@@ -264,6 +264,32 @@ class LivestockAndResourcesDivision:
         )
 
 
+def _validate_briefing_facts(
+    english_summary: str,
+    deterministic_briefing: str,
+    waves: list[EvacuationWave],
+) -> list[str]:
+    """Validate LLM-generated briefing facts independently of JSON schema validation."""
+    import re
+
+    errors: list[str] = []
+    allowed_numbers = {
+        round(float(tok), 4) for tok in re.findall(r"-?\d+(?:\.\d+)?", deterministic_briefing)
+    }
+    generated_numbers = [
+        round(float(tok), 4) for tok in re.findall(r"-?\d+(?:\.\d+)?", english_summary)
+    ]
+    ungrounded = [num for num in generated_numbers if num not in allowed_numbers]
+    if ungrounded:
+        errors.append(f"Ungrounded numeric values in generated briefing: {ungrounded}")
+
+    for wave in waves:
+        for zone_id in wave.zone_ids:
+            if zone_id not in english_summary:
+                errors.append(f"Missing required zone_id '{zone_id}' in generated briefing")
+    return errors
+
+
 class CommunicationAndAccessibilityDivision:
     """DIV-04: Communication and Accessibility (AGT-08)."""
 
@@ -285,18 +311,28 @@ class CommunicationAndAccessibilityDivision:
         )
         used_mode = "chief_deterministic_fallback"
         briefing_text = deterministic_briefing
+        warnings: list[str] = []
 
         if self._llm is not None and self._llm.is_live_provider:
             try:
                 draft = self._llm.generate_structured(
                     (
                         "Summarize this verified evacuation plan strictly using the provided "
-                        f"wave summaries without changing any numbers or IDs: {deterministic_briefing}"
+                        "wave summaries without changing any numbers, zone IDs, or feasibility statuses: "
+                        f"{deterministic_briefing}"
                     ),
                     BriefingSummaryDraft,
                 )
-                briefing_text = f"PROTOTYPE SIMULATION BRIEFING: {draft.english_summary}"
-                used_mode = f"chief_llm:{self._llm.provider_name}"
+                fact_errors = _validate_briefing_facts(
+                    draft.english_summary, deterministic_briefing, waves
+                )
+                if fact_errors:
+                    warnings.extend(fact_errors)
+                    briefing_text = deterministic_briefing
+                    used_mode = "chief_deterministic_fallback"
+                else:
+                    briefing_text = f"PROTOTYPE SIMULATION BRIEFING: {draft.english_summary}"
+                    used_mode = f"chief_llm:{self._llm.provider_name}"
             except LLMProviderError:
                 # Fail safely back to deterministic briefing without altering numeric facts
                 briefing_text = deterministic_briefing
@@ -310,7 +346,7 @@ class CommunicationAndAccessibilityDivision:
                 f"(mode={used_mode})."
             ),
             referenced_calculation_ids=referenced_calculation_ids,
-            warnings=[],
+            warnings=warnings,
             completed_at=datetime.now(UTC),
         )
         return briefing_text, assessment, used_mode

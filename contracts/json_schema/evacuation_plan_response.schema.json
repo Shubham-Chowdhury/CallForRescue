@@ -659,6 +659,11 @@
           "title": "Clearance Minutes",
           "type": "number"
         },
+        "evacuation_feasible": {
+          "default": true,
+          "title": "Evacuation Feasible",
+          "type": "boolean"
+        },
         "evacuation_status": {
           "$ref": "#/$defs/ZoneEvacuationStatus"
         },
@@ -666,6 +671,19 @@
           "minimum": 0.0,
           "title": "Mobilization Minutes",
           "type": "number"
+        },
+        "preparation_estimate_minutes": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preparation Estimate Minutes"
         },
         "recommended_route_id": {
           "anyOf": [
@@ -685,8 +703,16 @@
           "type": "number"
         },
         "safety_margin_minutes": {
-          "title": "Safety Margin Minutes",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Safety Margin Minutes"
         },
         "time_to_impact_minutes": {
           "minimum": 0.0,
@@ -694,14 +720,30 @@
           "type": "number"
         },
         "time_to_safety_minutes": {
-          "minimum": 0.0,
-          "title": "Time To Safety Minutes",
-          "type": "number"
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time To Safety Minutes"
         },
         "transit_minutes": {
-          "minimum": 0.0,
-          "title": "Transit Minutes",
-          "type": "number"
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transit Minutes"
         },
         "zone_id": {
           "minLength": 2,
@@ -713,11 +755,8 @@
         "zone_id",
         "mobilization_minutes",
         "clearance_minutes",
-        "transit_minutes",
         "safety_buffer_minutes",
-        "time_to_safety_minutes",
         "time_to_impact_minutes",
-        "safety_margin_minutes",
         "evacuation_status",
         "calculation_ref"
       ],

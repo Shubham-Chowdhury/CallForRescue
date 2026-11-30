@@ -154,27 +154,36 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
                     selected_route = min(available_routes, key=lambda r: r.estimated_transit_minutes)
                     has_viable_route = True
 
+            prep_estimate = round(mobilization + clearance + buffer_min, 4)
             if selected_route and has_viable_route:
-                transit = round(selected_route.estimated_transit_minutes, 1)
-                rec_route_id = selected_route.route_id
+                transit_val = round(selected_route.estimated_transit_minutes, 1)
+                rec_route_id: str | None = selected_route.route_id
+                tts_val = round(mobilization + clearance + transit_val + buffer_min, 4)
+                margin_val = round(time_to_impact - tts_val, 4)
+                transit: float | None = transit_val
+                tts: float | None = tts_val
+                margin: float | None = margin_val
+                evacuation_feasible = True
+
+                # Contractual classification (DATA_CONTRACTS.md)
+                if margin_val < -15.0:
+                    evac_status = ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
+                elif -15.0 <= margin_val < 0.0:
+                    evac_status = ZoneEvacuationStatus.CRITICAL_DEFICIT
+                elif 0.0 <= margin_val < 15.0:
+                    evac_status = ZoneEvacuationStatus.TIGHT_MARGIN
+                else:
+                    evac_status = ZoneEvacuationStatus.SAFE_MARGIN
             else:
-                # Unreachable or unassigned zone
-                transit = 0.0
+                # Unreachable or unassigned zone: never represent missing transit as 0.0
+                # and never emit a positive evacuation margin without a feasible route.
+                transit = None
                 rec_route_id = None
                 has_viable_route = False
-
-            tts = round(mobilization + clearance + transit + buffer_min, 4)
-            margin = round(time_to_impact - tts, 4)
-
-            # Contractual classification (DATA_CONTRACTS.md)
-            if not has_viable_route or margin < -15.0:
+                tts = None
+                margin = None
+                evacuation_feasible = False
                 evac_status = ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
-            elif -15.0 <= margin < 0.0:
-                evac_status = ZoneEvacuationStatus.CRITICAL_DEFICIT
-            elif 0.0 <= margin < 15.0:
-                evac_status = ZoneEvacuationStatus.TIGHT_MARGIN
-            else:
-                evac_status = ZoneEvacuationStatus.SAFE_MARGIN
 
             tts_results.append(
                 ZoneTimeToSafetyResult(
@@ -186,6 +195,8 @@ class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
                     time_to_safety_minutes=tts,
                     time_to_impact_minutes=time_to_impact,
                     safety_margin_minutes=margin,
+                    evacuation_feasible=evacuation_feasible,
+                    preparation_estimate_minutes=prep_estimate,
                     evacuation_status=evac_status,
                     recommended_route_id=rec_route_id,
                     calculation_ref=engine_run_id,

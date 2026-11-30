@@ -244,3 +244,45 @@ def test_regression_safe_05_positive_allocation_requires_timing_evidence() -> No
     safe_05 = next(r for r in report.invariant_results if r.rule_id == "SAFE-05")
     assert safe_05.passed is False
     assert "timing evidence" in safe_05.details
+
+
+def test_regression_safe_04_infeasible_zone_cannot_claim_positive_margin_or_tts() -> None:
+    """A2/SAFE-04: Infeasible zone without route cannot claim SAFE_MARGIN or positive margin."""
+    verifier = SafetyVerifier()
+    raw_plan = _load_sample_fixture("evacuation_plan_response.sample.json")
+    raw_plan["zone_tts_results"][0]["recommended_route_id"] = None
+    raw_plan["zone_tts_results"][0]["evacuation_status"] = "SAFE_MARGIN"
+    plan = EvacuationPlanResponse.model_validate(raw_plan)
+    dataset = get_default_provider_registry().resolve_dataset("coastal-cyclone-hist-01")
+
+    report = verifier.verify_plan(plan, dataset)
+    assert report.passed is False
+    safe_04 = next(r for r in report.invariant_results if r.rule_id == "SAFE-04")
+    assert safe_04.passed is False
+    assert "recommended_route_id" in safe_04.details
+
+
+def test_controlled_safety_verifier_rejects_invalid_route_timing_capacity_provenance() -> None:
+    """A4: Controlled test-only fault injection across SAFE-01, SAFE-03, SAFE-04, SAFE-05."""
+    verifier = SafetyVerifier()
+    raw_plan = _load_sample_fixture("evacuation_plan_response.sample.json")
+    # 1. Provenance violation (SAFE-01)
+    raw_plan["is_simulated"] = False
+    # 2. Capacity violation (SAFE-03): aggregate assigned population across zones exceeds shelter capacity
+    overflow_alloc = dict(raw_plan["shelter_allocations"][0])
+    overflow_alloc["zone_id"] = raw_plan["zone_tts_results"][1]["zone_id"]
+    raw_plan["shelter_allocations"].append(overflow_alloc)
+    # 3. Timing & honesty violation (SAFE-04)
+    raw_plan["zone_tts_results"][0]["recommended_route_id"] = None
+    raw_plan["zone_tts_results"][0]["evacuation_status"] = "SAFE_MARGIN"
+    # 4. Route availability violation (SAFE-05)
+    raw_plan["route_assessments"][0]["is_available"] = False
+
+    plan = EvacuationPlanResponse.model_validate(raw_plan)
+    dataset = get_default_provider_registry().resolve_dataset("coastal-cyclone-hist-01")
+
+    report = verifier.verify_plan(plan, dataset)
+    assert report.passed is False
+    assert report.override_permitted is False
+    failed_rules = {r.rule_id for r in report.invariant_results if not r.passed}
+    assert {"SAFE-01", "SAFE-03", "SAFE-04", "SAFE-05"}.issubset(failed_rules)

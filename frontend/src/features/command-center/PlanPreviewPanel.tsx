@@ -128,11 +128,16 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
               {plan.zone_tts_results.map((zone) => (
                 <tr key={zone.zone_id}>
                   <td className="mono">{zone.zone_id}</td>
-                  <td className="tabular">{zone.time_to_safety_minutes.toFixed(1)}</td>
+                  <td className="tabular">
+                    {zone.time_to_safety_minutes !== null
+                      ? zone.time_to_safety_minutes.toFixed(1)
+                      : "N/A (No route)"}
+                  </td>
                   <td className="tabular">{zone.time_to_impact_minutes.toFixed(1)}</td>
                   <td className="tabular">
-                    {zone.safety_margin_minutes >= 0 ? "+" : ""}
-                    {zone.safety_margin_minutes.toFixed(1)}
+                    {zone.safety_margin_minutes !== null
+                      ? `${zone.safety_margin_minutes >= 0 ? "+" : ""}${zone.safety_margin_minutes.toFixed(1)}`
+                      : "N/A"}
                   </td>
                   <td>
                     <ZoneStatusBadge status={zone.evacuation_status} />

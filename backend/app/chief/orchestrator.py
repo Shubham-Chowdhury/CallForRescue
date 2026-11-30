@@ -185,6 +185,25 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         return self.run_scenario(request)
 
     def run_scenario(self, request: ScenarioRunRequest) -> EvacuationPlanResponse:
+        effective_request = request
+        if self._store is not None:
+            ws_payload = self._store.get_active_world_state_payload(request.scenario_id)
+            if ws_payload:
+                ws_blocked = [
+                    str(s)
+                    for s in (
+                        ws_payload.get("newly_blocked_segments")
+                        or ws_payload.get("blocked_road_segment_ids")
+                        or []
+                    )
+                    if isinstance(s, str) and s.strip()
+                ]
+                if ws_blocked:
+                    merged_blocked = sorted(set(request.blocked_road_segment_ids) | set(ws_blocked))
+                    effective_request = request.model_copy(
+                        update={"blocked_road_segment_ids": merged_blocked}
+                    )
+
         tool_registry = DeterministicToolRegistry()
         register_engine_adapter_tools(tool_registry, self._engine_adapter)
 
@@ -195,10 +214,10 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
         div5 = IndependentSafetyDivision(self._verifier)
 
         plan_id = f"PLAN-CHIEF-{uuid.uuid4().hex[:10].upper()}"
-        event_key = f"{request.scenario_id}:{uuid.uuid4().hex[:8]}"
+        event_key = f"{effective_request.scenario_id}:{uuid.uuid4().hex[:8]}"
 
         def _run_div1(_ctx: Mapping[str, Any]) -> dict[str, Any]:
-            dataset, snapshot, impacts, receipt, assessment = div1.run(request)
+            dataset, snapshot, impacts, receipt, assessment = div1.run(effective_request)
             return {
                 "dataset": dataset,
                 "snapshot": snapshot,
@@ -238,17 +257,29 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                 target_shelters = [
                     a.shelter_id for a in d2["allocations"] if a.zone_id == tts.zone_id
                 ] or [d1["dataset"].shelters[0].shelter_id]
+                if (
+                    tts.evacuation_feasible
+                    and tts.time_to_safety_minutes is not None
+                    and tts.safety_margin_minutes is not None
+                ):
+                    summary = (
+                        f"Wave {idx}: {tts.zone_id} status={tts.evacuation_status.value}, "
+                        f"T_safety={tts.time_to_safety_minutes}m vs T_impact={tts.time_to_impact_minutes}m "
+                        f"(margin={tts.safety_margin_minutes}m)."
+                    )
+                else:
+                    summary = (
+                        f"Wave {idx}: {tts.zone_id} status={tts.evacuation_status.value}, "
+                        f"NO FEASIBLE EVACUATION ROUTE (prep_only={tts.preparation_estimate_minutes}m, "
+                        f"T_impact={tts.time_to_impact_minutes}m; transit/TTS/margin unavailable)."
+                    )
                 waves.append(
                     EvacuationWave(
                         wave_number=idx,
                         zone_ids=[tts.zone_id],
                         staging_start_offset_minutes=float((idx - 1) * 10),
                         target_shelter_ids=target_shelters,
-                        instruction_summary=(
-                            f"Wave {idx}: {tts.zone_id} status={tts.evacuation_status.value}, "
-                            f"T_safety={tts.time_to_safety_minutes}m vs T_impact={tts.time_to_impact_minutes}m "
-                            f"(margin={tts.safety_margin_minutes}m)."
-                        ),
+                        instruction_summary=summary,
                         calculation_refs=[tts.calculation_ref],
                     )
                 )
@@ -381,6 +412,30 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                     execution_mode=d4["mode"],
                     is_fixture_backed=False,
                     expires_at=final_plan.expires_at,
+                )
+                self._store.append_operational_event(
+                    scenario_id=final_plan.scenario_id,
+                    event_type="scenario.executed",
+                    actor_id=request.requested_by,
+                    plan_id=final_plan.plan_id,
+                    execution_id=final_plan.execution_id,
+                    payload={
+                        "execution_mode": d4["mode"],
+                        "world_state_version": ws_version,
+                        "blocked_road_segment_ids": effective_request.blocked_road_segment_ids,
+                    },
+                )
+                self._store.append_operational_event(
+                    scenario_id=final_plan.scenario_id,
+                    event_type="safety.verdict",
+                    actor_id="AGT-07",
+                    plan_id=final_plan.plan_id,
+                    execution_id=final_plan.execution_id,
+                    payload={
+                        "passed": report.passed,
+                        "lifecycle_status": final_plan.lifecycle_status.value,
+                        "blocking_reasons": report.blocking_reasons,
+                    },
                 )
             return report.passed
 

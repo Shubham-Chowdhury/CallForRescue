@@ -114,3 +114,12 @@
   - `pytest backend/tests/ -q`: 59 passed.
   - `ruff` + `mypy`: 0 errors (58 Python source files).
   - `frontend`: `typecheck` (0), `lint` (0), `vitest` (23 passed), `vite build` (built), `test:e2e` (2 passed), `test:e2e:integrated` (1 passed + 10 screenshots captured).
+
+### 2026-11-30 — Functional Stabilization (`rc/v3.0-integrated`) (Developer A / Principal AI Architect)
+- **A0**: Tagged `baseline-7f4f15e` as recoverable local baseline.
+- **A1**: Audited all 8 agent roles (`AGT-01`..`AGT-08`) and 5 divisions (`DIV-01`..`DIV-05`); produced capability matrix and bounded Gemini CHIEF orchestration proposal (awaiting project-lead approval).
+- **A2**: Updated `ZoneTimeToSafetyResult` (`contracts/python/tts_contracts/engines.py`, exported JSON schemas, `engines/tts_engines/tts_engine.py`, `frontend/src/types/contracts.ts`, null-safe UI rendering) so infeasible zones emit `transit_minutes=None`, `time_to_safety_minutes=None`, `safety_margin_minutes=None`, `evacuation_feasible=False`, and `preparation_estimate_minutes` instead of `0.0` transit / `+85.0m` margin. Hardened `SafetyVerifier._eval_safe_04_tts_honesty` and added post-schema `_validate_briefing_facts` in `CommunicationAndAccessibilityDivision`.
+- **A3**: Propagated `newly_blocked_segments` from active `WorldStateSnapshotRecord` into `CHIEFCoordinator.run_scenario`, and added regression test `test_unexpired_approved_plan_invalidated_and_recalculated_on_road_closure`.
+- **A4**: Added controlled fault-injection test `test_controlled_safety_verifier_rejects_invalid_route_timing_capacity_provenance` across `SAFE-01`, `SAFE-03`, `SAFE-04`, `SAFE-05`.
+- **A5/A6**: Added `FieldReportRecord` and `OperationalEventRecord` (`backend/app/persistence/models.py`, `repository.py`, `routes.py`) with idempotent `POST /api/v1/field-reports`, official `POST /api/v1/field-reports/{report_id}/verify` (updating world state only on `VERIFIED` `ROAD_CLOSURE`), `GET /api/v1/events`, and SSE `GET /api/v1/events/stream` (`X-TTS-Stream-Kind: persisted_replay`).
+- **Verified**: `validate_foundation.py` (PASSED), `engines/tests` (52 passed), `backend/tests` (64 passed), `ruff` (0 errors), `mypy` (58 files, 0 errors), `frontend` (`typecheck`, `lint`, `vitest` 23/23, `vite build`, `test:e2e` 2/2, `test:e2e:integrated` 1/1).

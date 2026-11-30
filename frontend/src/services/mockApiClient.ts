@@ -195,6 +195,9 @@ export class FixtureMockApiClient implements TimeToSafetyApiClient {
     let adjustedZoneTts = template.zone_tts_results;
     if (!shouldBlock && severity > 1.05) {
       adjustedZoneTts = template.zone_tts_results.map((zone) => {
+        if (zone.safety_margin_minutes === null) {
+          return zone;
+        }
         const margin = Number(
           (zone.safety_margin_minutes - (severity - 1.0) * 30).toFixed(1)
         );

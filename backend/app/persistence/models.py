@@ -119,3 +119,42 @@ class ApprovalAuditRecord(Base):
     plan_digest: Mapped[str] = mapped_column(String(128), nullable=False)
     world_state_version: Mapped[int] = mapped_column(Integer, nullable=False)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+class FieldReportRecord(Base):
+    """Persisted field operations report (road closure, assistance request, shelter check-in)."""
+
+    __tablename__ = "field_reports"
+
+    report_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    client_submission_id: Mapped[str] = mapped_column(
+        String(128), unique=True, index=True, nullable=False
+    )
+    scenario_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    report_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    target_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    submitted_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    verification_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="PENDING_VERIFICATION"
+    )
+    verified_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    verification_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OperationalEventRecord(Base):
+    """Persisted monotonic operational event log for replay and SSE telemetry."""
+
+    __tablename__ = "operational_events"
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    scenario_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    plan_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    execution_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)

@@ -121,11 +121,13 @@ export interface ZoneTimeToSafetyResult {
   zone_id: string;
   mobilization_minutes: number;
   clearance_minutes: number;
-  transit_minutes: number;
+  transit_minutes: number | null;
   safety_buffer_minutes: number;
-  time_to_safety_minutes: number;
+  time_to_safety_minutes: number | null;
   time_to_impact_minutes: number;
-  safety_margin_minutes: number;
+  safety_margin_minutes: number | null;
+  evacuation_feasible?: boolean;
+  preparation_estimate_minutes?: number | null;
   evacuation_status: ZoneEvacuationStatus;
   recommended_route_id: string | null;
   calculation_ref: string;

@@ -370,7 +370,9 @@ export function HouseholdPortal({
             <div className="tts-kpi">
               <div className="tts-kpi__label">Zone Preparation Margin</div>
               <div className="tts-kpi__value tabular">
-                {eligibility.zoneTts!.safety_margin_minutes.toFixed(1)} min
+                {eligibility.zoneTts!.safety_margin_minutes !== null
+                  ? `${eligibility.zoneTts!.safety_margin_minutes.toFixed(1)} min`
+                  : "Unavailable"}
               </div>
             </div>
             <div className="tts-kpi">
