@@ -302,6 +302,7 @@ export function EventsCommsAnalyticsView({
               (z) =>
                 z.evacuation_status === "SHELTER_IN_PLACE_REQUIRED" ||
                 z.recommended_route_id === null ||
+                z.safety_margin_minutes === null ||
                 z.safety_margin_minutes < 0
             ).length;
             const availableRoutes = activePlan.route_assessments.filter(

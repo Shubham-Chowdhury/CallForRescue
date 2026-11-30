@@ -259,7 +259,7 @@ describe("PRD-301 & PRD-302 Integrated vs Mock Isolation", () => {
         isMockMode={false}
       />
     );
-    expect(evacHtml).toContain("INFEASIBLE (Transit N/A; Prep diff +85.0 min)");
+    expect(evacHtml).toContain("INFEASIBLE (Transit N/A)");
     expect(evacHtml).toContain("Route Transit: Unavailable (no viable route)");
     expect(evacHtml).toContain("SEG-DIRECT-ESCAPE-4");
 

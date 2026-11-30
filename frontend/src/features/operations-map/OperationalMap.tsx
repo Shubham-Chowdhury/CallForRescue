@@ -160,6 +160,7 @@ export function OperationalMap({
         .filter(
           (z) =>
             z.evacuation_status !== "SHELTER_IN_PLACE_REQUIRED" &&
+            z.safety_margin_minutes !== null &&
             z.safety_margin_minutes >= 0 &&
             z.recommended_route_id !== null &&
             validRoutes.has(z.recommended_route_id)

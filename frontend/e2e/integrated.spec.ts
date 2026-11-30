@@ -37,7 +37,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
 
     // C1: Zone Coastal must clearly indicate INFEASIBLE / Transit Unavailable instead of misleading +85m slack
     await expect(
-      page.getByText(/INFEASIBLE \(Transit N\/A; Prep diff \+85\.0 min\)/i).first()
+      page.getByText("INFEASIBLE (Transit N/A)").first()
     ).toBeVisible();
     await expect(
       page.getByText("Unavailable (no viable route)").first()
@@ -105,7 +105,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await expect(page.getByText("SAFE MARGIN").first()).toBeVisible();
     await expect(page.getByText("+30.6 min").first()).toBeVisible();
     await expect(
-      page.getByText(/INFEASIBLE \(Transit N\/A; Prep diff \+85\.0 min\)/i).first()
+      page.getByText("INFEASIBLE (Transit N/A)").first()
     ).toBeVisible();
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/04-evacuation-planning.png`,

@@ -137,7 +137,9 @@ export function PlanPreviewPanel({ plan }: PlanPreviewPanelProps) {
                   <tr key={zone.zone_id}>
                     <td className="mono">{zone.zone_id}</td>
                     <td className="tabular">
-                      {timing.hasViableRoute ? (
+                      {timing.hasViableRoute &&
+                      zone.time_to_safety_minutes !== null &&
+                      zone.transit_minutes !== null ? (
                         <span>
                           {zone.time_to_safety_minutes.toFixed(1)} min total
                           <div style={{ fontSize: "0.74rem", color: "var(--tts-text-muted)" }}>

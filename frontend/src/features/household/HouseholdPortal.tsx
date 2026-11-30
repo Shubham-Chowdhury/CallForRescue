@@ -392,13 +392,14 @@ export function HouseholdPortal({
                       eligibility.zoneTts,
                       eligibility.plan!.route_assessments,
                       eligibility.plan!.shelter_allocations
-                    ).preparationMinutes.toFixed(1)}m + Transit ${eligibility.zoneTts.transit_minutes.toFixed(1)}m`
+                    ).preparationMinutes.toFixed(1)}m + Transit ${eligibility.zoneTts.transit_minutes !== null ? `${eligibility.zoneTts.transit_minutes.toFixed(1)}m` : "N/A"}`
                   : "T_impact - T_safety"}
                 )
               </div>
               <div className="tts-kpi__value tabular">
-                {eligibility.zoneTts!.safety_margin_minutes >= 0 ? "+" : ""}
-                {eligibility.zoneTts!.safety_margin_minutes.toFixed(1)} min
+                {eligibility.zoneTts!.safety_margin_minutes !== null
+                  ? `${eligibility.zoneTts!.safety_margin_minutes >= 0 ? "+" : ""}${eligibility.zoneTts!.safety_margin_minutes.toFixed(1)} min`
+                  : "Unavailable"}
               </div>
             </div>
             <div className="tts-kpi">
