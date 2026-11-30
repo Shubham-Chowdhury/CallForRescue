@@ -45,20 +45,21 @@ export interface MapLibreVectorCanvasProps {
     id: string,
     blocked?: boolean
   ) => void;
+  fullBleed?: boolean;
   ariaLabel: string;
 }
 
 function createOfflineVectorStyle(): StyleSpecification {
   return {
     version: 8,
-    name: "tts-offline-geojson-style",
+    name: "tts-carbon-monochrome-style",
     sources: {},
     layers: [
       {
         id: "tts-bg",
         type: "background",
         paint: {
-          "background-color": "#f1f5f9",
+          "background-color": "#111211",
         },
       },
     ],
@@ -97,6 +98,7 @@ export function MapLibreVectorCanvas({
   zoomScale,
   onWebGLUnsupported,
   onSelectFeature,
+  fullBleed = false,
   ariaLabel,
 }: MapLibreVectorCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -178,8 +180,8 @@ export function MapLibreVectorCanvas({
           source: "tts-zones",
           filter: ["==", ["geometry-type"], "Polygon"],
           paint: {
-            "fill-color": "#94a3b8",
-            "fill-opacity": 0.18,
+            "fill-color": "#20221f",
+            "fill-opacity": 0.45,
           },
         });
         map.addLayer({
@@ -188,8 +190,8 @@ export function MapLibreVectorCanvas({
           source: "tts-zones",
           filter: ["==", ["geometry-type"], "Polygon"],
           paint: {
-            "line-color": "#475569",
-            "line-width": 1.5,
+            "line-color": "#454842",
+            "line-width": 1,
           },
         });
         map.addLayer({
@@ -198,13 +200,8 @@ export function MapLibreVectorCanvas({
           source: "tts-hazards",
           filter: ["==", ["geometry-type"], "Polygon"],
           paint: {
-            "fill-color": [
-              "case",
-              ["==", ["get", "severity"], "EXTREME"],
-              "#b91c1c",
-              "#d97706",
-            ],
-            "fill-opacity": 0.28,
+            "fill-color": "#ff6038",
+            "fill-opacity": 0.16,
           },
         });
         map.addLayer({
@@ -213,32 +210,56 @@ export function MapLibreVectorCanvas({
           source: "tts-hazards",
           filter: ["==", ["geometry-type"], "Point"],
           paint: {
-            "circle-radius": 24,
-            "circle-color": "#b91c1c",
-            "circle-opacity": 0.2,
-            "circle-stroke-color": "#b45309",
-            "circle-stroke-width": 2,
+            "circle-radius": 34,
+            "circle-color": "#ff6038",
+            "circle-opacity": 0.12,
+            "circle-stroke-color": "#ff6038",
+            "circle-stroke-width": 1.25,
+            "circle-stroke-opacity": 0.65,
           },
         });
         map.addLayer({
           id: "tts-roads-line",
           type: "line",
           source: "tts-roads",
+          filter: [
+            "all",
+            ["!=", ["get", "blocked"], true],
+            ["!=", ["get", "scheduled"], true],
+          ],
           paint: {
             "line-color": [
               "case",
-              ["==", ["get", "blocked"], true],
-              "#b91c1c",
               ["==", ["get", "congested"], true],
-              "#b45309",
-              "#475569",
+              "#93968e",
+              "#3b3e39",
             ],
             "line-width": [
               "case",
-              ["==", ["get", "blocked"], true],
-              4,
-              2.5,
+              ["==", ["get", "congested"], true],
+              2.2,
+              1.6,
             ],
+          },
+        });
+        map.addLayer({
+          id: "tts-roads-blocked",
+          type: "line",
+          source: "tts-roads",
+          filter: [
+            "any",
+            ["==", ["get", "blocked"], true],
+            ["==", ["get", "scheduled"], true],
+          ],
+          paint: {
+            "line-color": "#ff6038",
+            "line-width": [
+              "case",
+              ["==", ["get", "blocked"], true],
+              3,
+              2.4,
+            ],
+            "line-dasharray": [3, 2],
           },
         });
         map.addLayer({
@@ -249,16 +270,22 @@ export function MapLibreVectorCanvas({
             "line-color": [
               "case",
               ["==", ["get", "available"], false],
-              "#b91c1c",
+              "#ff6038",
               ["==", ["get", "primary"], true],
-              "#0f766e",
-              "#1d4ed8",
+              "#86c99b",
+              "#525852",
             ],
             "line-width": [
               "case",
               ["==", ["get", "primary"], true],
-              4.5,
-              3,
+              3.5,
+              1.8,
+            ],
+            "line-opacity": [
+              "case",
+              ["==", ["get", "primary"], true],
+              0.95,
+              0.55,
             ],
           },
         });
@@ -271,12 +298,12 @@ export function MapLibreVectorCanvas({
             "circle-radius": [
               "case",
               ["==", ["get", "highlighted"], true],
-              9,
-              6.5,
+              7.5,
+              5,
             ],
-            "circle-color": "#f59e0b",
-            "circle-stroke-color": "#0f172a",
-            "circle-stroke-width": 2,
+            "circle-color": "#111211",
+            "circle-stroke-color": "#f2f1eb",
+            "circle-stroke-width": 1.5,
           },
         });
         map.addLayer({
@@ -288,22 +315,44 @@ export function MapLibreVectorCanvas({
             "circle-radius": [
               "case",
               ["==", ["get", "highlighted"], true],
-              11,
-              8,
+              10,
+              7,
             ],
-            "circle-color": "#ffffff",
+            "circle-color": "#111211",
             "circle-stroke-color": [
               "case",
+              ["==", ["get", "infeasible"], true],
+              "#ff6038",
               ["==", ["get", "highlighted"], true],
-              "#1d4ed8",
-              "#0f172a",
+              "#86c99b",
+              "#f2f1eb",
             ],
-            "circle-stroke-width": [
+            "circle-stroke-width": 2,
+          },
+        });
+        map.addLayer({
+          id: "tts-shelters-ring",
+          type: "circle",
+          source: "tts-shelters",
+          paint: {
+            "circle-radius": [
+              "interpolate",
+              ["linear"],
+              ["coalesce", ["get", "utilization_pct"], 0],
+              0,
+              13,
+              100,
+              21,
+            ],
+            "circle-color": "transparent",
+            "circle-stroke-color": [
               "case",
-              ["==", ["get", "highlighted"], true],
-              3,
-              2,
+              [">=", ["coalesce", ["get", "utilization_pct"], 0], 95],
+              "#ff6038",
+              "#86c99b",
             ],
+            "circle-stroke-width": 1.75,
+            "circle-stroke-opacity": 0.85,
           },
         });
         map.addLayer({
@@ -314,16 +363,11 @@ export function MapLibreVectorCanvas({
             "circle-radius": [
               "case",
               ["==", ["get", "highlighted"], true],
-              11,
-              8,
+              9,
+              6.5,
             ],
-            "circle-color": [
-              "case",
-              ["==", ["get", "shelter_kind"], "HUMAN"],
-              "#0f766e",
-              "#7c2d12",
-            ],
-            "circle-stroke-color": "#ffffff",
+            "circle-color": "#111211",
+            "circle-stroke-color": "#86c99b",
             "circle-stroke-width": 2,
           },
         });
@@ -367,7 +411,20 @@ export function MapLibreVectorCanvas({
             selectFeatureRef.current?.("road", props.id, Boolean(props.blocked));
           }
         });
+        map.on("click", "tts-roads-blocked", (ev) => {
+          const props = ev.features?.[0]?.properties;
+          if (typeof props?.id === "string") {
+            selectFeatureRef.current?.("road", props.id, Boolean(props.blocked));
+          }
+        });
 
+        const getFitPadding = () => {
+          if (!fullBleed) return 36;
+          const h = containerRef.current?.clientHeight ?? 600;
+          return h < 420
+            ? { top: 56, right: 32, bottom: 32, left: 32 }
+            : { top: 80, right: 68, bottom: 185, left: 68 };
+        };
         const fit = () => {
           if (disposed) return;
           map.resize();
@@ -376,7 +433,7 @@ export function MapLibreVectorCanvas({
               [bounds.minLon, bounds.minLat],
               [bounds.maxLon, bounds.maxLat],
             ],
-            { padding: 36, animate: false }
+            { padding: getFitPadding(), animate: false }
           );
           baseZoomRef.current = map.getZoom();
         };
@@ -411,6 +468,7 @@ export function MapLibreVectorCanvas({
     bounds.maxLon,
     bounds.minLat,
     bounds.maxLat,
+    fullBleed,
     onWebGLUnsupported,
   ]);
 
@@ -439,22 +497,31 @@ export function MapLibreVectorCanvas({
 
   useEffect(() => {
     const map = mapRef.current;
+    const el = containerRef.current;
     if (!map || !mapReady) return;
     if (zoomScale === 1) {
       map.resize();
+      const pad = !fullBleed
+        ? 36
+        : el && el.clientHeight < 420
+          ? { top: 56, right: 32, bottom: 32, left: 32 }
+          : { top: 80, right: 68, bottom: 185, left: 68 };
       map.fitBounds(
         [
           [bounds.minLon, bounds.minLat],
           [bounds.maxLon, bounds.maxLat],
         ],
-        { padding: 36, animate: false }
+        {
+          padding: pad,
+          animate: false,
+        }
       );
       baseZoomRef.current = map.getZoom();
       return;
     }
     const baseZoom = baseZoomRef.current ?? map.getZoom();
     map.setZoom(Math.max(1, baseZoom + Math.log2(zoomScale)));
-  }, [bounds, zoomScale, mapReady]);
+  }, [bounds, zoomScale, mapReady, fullBleed]);
 
   return (
     <div
@@ -462,13 +529,21 @@ export function MapLibreVectorCanvas({
       role="region"
       aria-label={ariaLabel}
       data-testid="maplibre-vector-canvas"
-      style={{
-        width: "100%",
-        height: "440px",
-        border: "1px solid var(--tts-border-strong)",
-        borderRadius: "var(--tts-radius-sm)",
-        overflow: "hidden",
-      }}
+      style={
+        fullBleed
+          ? {
+              width: "100%",
+              height: "100%",
+              overflow: "hidden",
+            }
+          : {
+              width: "100%",
+              height: "440px",
+              border: "1px solid var(--tts-border-strong)",
+              borderRadius: "var(--tts-radius-sm)",
+              overflow: "hidden",
+            }
+      }
     />
   );
 }

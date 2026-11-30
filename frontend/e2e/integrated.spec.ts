@@ -34,13 +34,20 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     ).toBeVisible();
 
     // 1. Run real Feasible Cyclone Scenario (coastal-cyclone-hist-01, severity=0.5, buffer=5.0)
+    await page.getByRole("button", { name: "Schedule closure" }).click();
     await page.getByRole("button", { name: "1. Feasible Evacuation" }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
     await expect(
       page.getByText("PENDING OFFICIAL APPROVAL").first()
     ).toBeVisible();
 
-    // C10: Zone Coastal nullable TTS must clearly indicate Unavailable (Infeasible) & prep baseline only
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/01-district-command-centre.png`,
+      fullPage: true,
+    });
+
+    // Open Evidence drawer to verify C10 nullable TTS & capture generated plan_id
+    await page.getByRole("button", { name: "Evidence" }).click();
     await expect(
       page.getByText(/Unavailable \(Infeasible\)/i).first()
     ).toBeVisible();
@@ -57,11 +64,6 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       page.getByText(/No reachable shelter capacity \(4,500 residents unassigned\)/i).first()
     ).toBeVisible();
 
-    await page.screenshot({
-      path: `${SCREENSHOT_DIR}/01-district-command-centre.png`,
-      fullPage: true,
-    });
-
     // Capture generated plan_id for later invalidation verification
     const previewText = await page
       .getByRole("region", { name: "Evacuation plan preview" })
@@ -69,6 +71,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     const planIdMatch = previewText.match(/PLAN-[A-Z0-9-]+/);
     expect(planIdMatch).not.toBeNull();
     const approvedPlanId = planIdMatch![0];
+    await page.keyboard.press("Escape");
 
     // 2. Operational Map (C14: Real WebGL MapLibre vector map + 579a33d mapped junctions/linestrings + dynamic horizon)
     await page.getByRole("button", { name: "Operational Map" }).click();
@@ -260,9 +263,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
 
     await page.reload();
     await expect(page.locator("#root")).not.toBeEmpty();
-    await expect(
-      page.getByText("Time-to-Safety V3.0 — CallForRescue")
-    ).toBeVisible();
+    await expect(page.getByText(/callforrescue/i).first()).toBeVisible();
 
     expect(
       offlineBundleResponses.some(
@@ -346,6 +347,9 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     expect(cacheAudit.cachedUrls).toContain("/index.html");
     expect(
       cacheAudit.cachedUrls.some((p) => p.startsWith("/assets/maplibre-gl-worker"))
+    ).toBe(true);
+    expect(
+      cacheAudit.cachedUrls.some((p) => p.startsWith("/fonts/") && p.endsWith(".woff2"))
     ).toBe(true);
 
     // 11. C11 + C15 + C12: Reconnect online -> automatic sync -> PII redaction check -> official verify -> world-state invalidation
@@ -456,16 +460,20 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
 
     // Dynamic Road Closure scenario (`flash-flood-sim-02` blocking `SEG-EMBANKMENT-ACCESS-1`)
     await page.getByRole("button", { name: "District Command Centre" }).click();
-    await page.getByRole("button", { name: "Operations & Launcher" }).click();
-    await expect(page.getByText("flash-flood-sim-02").first()).toBeVisible();
+    await page.getByRole("button", { name: "Schedule closure" }).click();
+    await expect(
+      page.getByRole("button", { name: "3. Safety Gate Rejected" })
+    ).toBeVisible();
     await page.getByRole("button", { name: "3. Safety Gate Rejected" }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
+    await page.getByRole("button", { name: "Evidence" }).click();
     await expect(
       page.getByRole("region", { name: "Evacuation plan preview" })
     ).toContainText("flash-flood-sim-02");
     await expect(
       page.getByText("SHELTER IN PLACE REQUIRED").first()
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Operational Map" }).click();
     await expect(
       page.getByText("SCENARIO-CONSISTENT TOPOLOGY (flash-flood-sim-02")
@@ -488,6 +496,7 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
       await navigator.serviceWorker.ready;
     });
     await page.getByLabel("Execution Mode").selectOption("live");
+    await page.getByRole("button", { name: "Schedule closure" }).click();
     await page.getByRole("button", { name: "1. Feasible Evacuation" }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
     await expect(
@@ -546,10 +555,12 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await context.close();
   });
 
-  test("Demo V3 workflow: baseline vs scheduled SEG-DIRECT-ESCAPE-4 @ T+180m + blocked SEG-ESTUARY-BRIDGE-5, before/after results, map corridors, and analytics", async ({
+  test("Demo V3 workflow: baseline vs scheduled SEG-DIRECT-ESCAPE-4 @ T+180m + blocked SEG-ESTUARY-BRIDGE-5, UI-01 responsive views, before/after results, map corridors, and analytics", async ({
     browser,
   }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+    });
     const page = await context.newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => {
@@ -560,23 +571,76 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await page.getByLabel("Execution Mode").selectOption("live");
 
     // 1. Apply Demo V3 preset (severity 1.0, buffer 10, no initial closures) & run Baseline
+    await page.getByRole("button", { name: "Schedule closure" }).click();
     await page.getByRole("button", { name: /Demo V3: Baseline/i }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
+
+    // Verify UI-01 initial editorial metrics (12,500 / 12,500 / 0 / PASSED)
+    const metricsStrip = page.getByRole("region", {
+      name: "Authoritative district metrics",
+    });
+    await expect(metricsStrip).toContainText("12,500");
+    await expect(metricsStrip).toContainText("PASSED");
+    await page.waitForTimeout(450);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/ui01-desktop-baseline-1440x900.png`,
+      fullPage: false,
+    });
+
+    // Verify baseline margins inside Evidence drawer
+    await page.getByRole("button", { name: "Evidence" }).click();
     await expect(
       page.getByRole("region", { name: "Evacuation plan preview" })
     ).toContainText("coastal-cyclone-demo-v3");
     await expect(page.getByText("+40.5 min").first()).toBeVisible();
     await expect(page.getByText("+65.6 min").first()).toBeVisible();
     await expect(page.getByText("+53.0 min").first()).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // 2. Schedule SEG-DIRECT-ESCAPE-4 at T+180m AND immediately block SEG-ESTUARY-BRIDGE-5
+    await page.getByRole("button", { name: "Schedule closure" }).click();
     await page
       .getByLabel("Scheduled closure time for SEG-DIRECT-ESCAPE-4 in minutes")
       .fill("180");
     await page.getByRole("button", { name: "SEG-ESTUARY-BRIDGE-5" }).click();
     await page.getByRole("button", { name: "Launch Simulation Scenario" }).click();
 
-    // Verify Before vs After Recalculation comparison & real recalculated outputs
+    // Verify UI-01 recalculated editorial metrics (12,500 / 10,700 / 1,800 / PASSED) & live telemetry
+    await expect(metricsStrip).toContainText("10,700");
+    await expect(metricsStrip).toContainText("1,800");
+    await expect(page.getByText(/229\.4 min/i).first()).toBeVisible();
+    await expect(page.getByText(/\+30\.6 min/i).first()).toBeVisible();
+    await expect(page.getByText(/SEG-ESTUARY-BRIDGE-5/i).first()).toBeVisible();
+    await expect(page.getByText(/SEG-DIRECT-ESCAPE-4/i).first()).toBeVisible();
+
+    // Capture UI-01 screenshots at Desktop (1440x900), Tablet (1024x768), and Mobile (390x844)
+    await page.getByRole("button", { name: "Reset map view" }).click();
+    await page.waitForTimeout(450);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/ui01-desktop-recalculated-1440x900.png`,
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.getByRole("button", { name: "Reset map view" }).click();
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/ui01-tablet-1024x768.png`,
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Reset map view" }).click();
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/ui01-mobile-390x844.png`,
+      fullPage: true,
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Verify Before vs After Recalculation comparison inside Evidence drawer
+    await page.getByRole("button", { name: "Evidence" }).click();
     const compareRegion = page.getByRole("region", {
       name: "Before vs after scenario recalculation comparison",
     });
@@ -589,8 +653,9 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     await expect(compareRegion).toContainText("Unavailable (Infeasible)");
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/13-demo-v3-before-after-comparison.png`,
-      fullPage: true,
+      fullPage: false,
     });
+    await page.keyboard.press("Escape");
 
     // 3. Operational Map reflects updated corridors, scheduled closure, and blocked bridge
     await page.getByRole("button", { name: "Operational Map" }).click();

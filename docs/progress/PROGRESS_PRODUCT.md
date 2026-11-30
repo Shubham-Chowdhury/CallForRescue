@@ -33,7 +33,7 @@
   - **Verified Synthetic Benchmarks (Task 8)**: Replaced ungrounded benchmark fixture guesses in `districtMapFixture.ts` & `EventsCommsAnalyticsView.tsx` with actual measured outputs from Developer B's B6 evaluator and integrated `418cc9e` runs (`verifiedBenchmarks.ts`), explicitly showing `N/A (HO-INT-002)` for unavailable livestock metrics and zero real-world claims.
   - **Full-Stack Browser Verification & UI Polish (Tasks 3, 5, 6, 7, 9)**: Created unmocked `frontend/playwright.integrated.config.ts` & `frontend/e2e/integrated.spec.ts` driving live FastAPI `CHIEFCoordinator` + `EngineAdapter` + SQLite (`418cc9e`); verified scenario execution, SSE replay, dynamic road closures, unauthorized `401` + authorized approval, briefing publication gating, world-state invalidation (`409`), offline startup persistence (`localStorage` + IndexedDB), cached-data expiry, and desktop/mobile responsiveness across 10 captured interface screenshots.
 - **Remaining Release Action**:
-  - Merge `dev/product` (verified vs `origin/rc/v3.0-integrated` `202d8f0`, preserving `planGenerationRef`, `segment_closure_times`, Demo V3 controls/analytics, before/after comparison, and `WITHDRAWN` briefing safeguards) into `rc/v3.0-integrated` (`HO-PRD-010`) prior to the release PR into `main`.
+  - Visual approval of **Sprint UI-00 + UI-01** (`District Command Centre` Swiss editorial Carbon redesign on `dev/product`) prior to redesigning remaining pages (`UI-02+`) and merging into `rc/v3.0-integrated` (`HO-PRD-010`).
 
 ---
 
@@ -41,6 +41,8 @@
 
 | Task ID | Title | Status | Last Test Run | Notes |
 |---|---|---|---|---|
+| `UI-00` | Shared Swiss Editorial Carbon design tokens, self-hosted offline fonts, collapsible left rail, accessible Drawer/Tooltip | `DONE` | 2026-11-30 | Carbon `#111211`, Graphite `#20221F`, Warm White `#F2F1EB`, Signal Orange `#FF6038`, Safe Green `#86C99B`, Muted Grey `#93968E`; self-hosted `Space Grotesk`, `Geist`, `IBM Plex Mono` precached in `tts-v3-shell-v3`; `frontend/package.json` untouched |
+| `UI-01` | Full-bleed Map-First District Command Centre, Carbon MapLibre cartography, editorial metrics, CHIEF rail & contextual drawers | `DONE` | 2026-11-30 | Verified against unmocked `rc/v3.0-integrated` (`202d8f0`) with Demo V3 (`12,500 -> 10,700 / 1,800`, Inland `229.4 min (+30.6 min)`, Estuary `UNAVAILABLE / SIP`) across Desktop (`1440x900`), Tablet (`1024x768`), and Mobile (`390x844`) |
 | `PRD-101` | Implement FastAPI core, health, and scenario catalog routes | `DONE` | 2026-11-30 | Committed `b448aa2` |
 | `PRD-102` | Implement `ScenarioOrchestrationService` & official approval endpoints | `DONE` | 2026-11-30 | Hardened in `5cd66f9` & `d390e17` (`26/26` pytest) |
 | `PRD-103` | Build Frontend shell, simulation banner, and fixture-backed launcher | `DONE` | 2026-11-30 | Committed `5e4aa4d` |
@@ -53,6 +55,17 @@
 ---
 
 ## Session Updates
+
+### 2026-11-30 — Premium Frontend Redesign Sprint `UI-00` + `UI-01` (Developer C)
+- **UI-00 Design System & Collapsible Navigation Shell**:
+  - Self-hosted 5 minimal WOFF2 font files (`Space Grotesk`, `Geist`, `IBM Plex Mono`, ~96 KB total) in `frontend/public/fonts/`, declared in `frontend/src/styles/fonts.css`, and precached offline in `vite.config.ts`, `public/sw.js` (`tts-v3-shell-v3`), and `serviceWorkerRegistration.ts` (zero `package.json` edits).
+  - Replaced `tokens.css` & `global.css` with the approved Swiss editorial Carbon palette (`#111211`, `#20221F`, `#F2F1EB`, `#FF6038`, `#86C99B`, `#93968E`), WCAG AA contrast (`#111211` ink on `#FF6038` = 6.5:1), hairline 1px separators, `prefers-reduced-motion` support, and responsive desktop/tablet/mobile rules.
+  - Added reusable accessible `Drawer.tsx` (Escape/backdrop dismiss + focus restore) and `Tooltip.tsx`, and rebuilt `AppShell.tsx` with collapsible left navigation rail + compact top header (`callforrescue.`, scenario selector, lifecycle badge, connectivity, execution mode) preserving all existing modules and safety banner.
+- **UI-01 Full-Bleed Map-First District Command Centre**:
+  - Restyled `MapLibreVectorCanvas.tsx` with Carbon monochrome cartography, dashed `#FF6038` blocked/scheduled-closure corridors, `#86C99B` recommended routes, and outlined shelter utilization rings.
+  - Built `ChiefExecutionRail.tsx` (narrow right-side `CHIEF EXECUTION GRAPH` rail with 6 expandable nodes bound strictly to real `chief_reasoning`, `chief.plan_proposed`, `engine_receipts`, and `safety_verification` — zero fabricated timings; `DIV-03` explicitly `UNAVAILABLE (DEFERRED)`).
+  - Built `CommandCentreWorkspace.tsx` featuring full-bleed map canvas, floating layer/zoom/reset HUD, offline-safe corridor & shelter telemetry callouts, bottom-left oversized editorial metrics (`01 POPULATION AT RISK`, `02 FEASIBLE ASSIGNMENTS`, `03 UNRESOLVED`, `04 SAFETY VERIFICATION` + separate approval status), slim bottom command strip (`Schedule closure`, `Report blocked road`, `Recalculate`, `Evidence`), and 3 contextual drawers.
+  - Verified strictly within `UI-00` + `UI-01` scope (other sub-pages untouched pending visual approval) against unmocked `rc/v3.0-integrated` (`202d8f0`): `validate_foundation.py`, `26/26` pytest, `ruff`, `mypy`, `tsc`, `eslint`, `28/28` Vitest, `vite build`, `2/2` `app.spec.ts`, and `3/3` unmocked `integrated.spec.ts` (including first-session offline font+shell reload and responsive screenshots at `1440x900`, `1024x768`, and `390x844`).
 
 ### 2026-11-30 — Final Frontend Integration (`C10`–`C18`) vs `rc/v3.0-integrated` (`e87ca57`) & Engines (`579a33d`) (Developer C)
 - **C10 Canonical Nullable Timing Integration**: Updated `contracts.ts`, `timingSemantics.ts`, `PlanPreviewPanel.tsx`, `EvacuationView.tsx`, `OperationalMap.tsx`, `HouseholdPortal.tsx`, `indexedDbStore.ts`, `mockApiClient.ts`, and `verifiedBenchmarks.ts` for nullable `transit_minutes`, `time_to_safety_minutes`, `safety_margin_minutes`, `evacuation_feasible`, and `preparation_estimate_minutes` (zero `.toFixed()` on `null`, zero `0` transit substitution, evidence-backed infeasibility messages).

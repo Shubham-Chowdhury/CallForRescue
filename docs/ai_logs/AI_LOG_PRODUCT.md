@@ -6,6 +6,25 @@
 
 ## Log Entries
 
+### 2026-11-30 — Premium Frontend Redesign Sprint `UI-00` + `UI-01` (Developer C)
+- **Task IDs**: `UI-00` (Shared Design System & Collapsible Navigation Shell), `UI-01` (Full-Bleed Map-First District Command Centre)
+- **Scope**:
+  - Self-hosted 5 WOFF2 fonts (`frontend/public/fonts/{geist-latin,space-grotesk-latin,ibm-plex-mono-400,ibm-plex-mono-500,ibm-plex-mono-600}.woff2`), `frontend/src/styles/fonts.css`, and offline precaching in `frontend/vite.config.ts`, `frontend/public/sw.js`, `frontend/src/offline/serviceWorkerRegistration.ts`, `frontend/index.html`, and `frontend/public/manifest.webmanifest`.
+  - Replaced `frontend/src/styles/tokens.css` & `frontend/src/styles/global.css` with Swiss editorial Carbon palette (`#111211`, `#20221F`, `#F2F1EB`, `#FF6038`, `#86C99B`, `#93968E`), WCAG AA contrast, hairline rules, `prefers-reduced-motion`, and responsive desktop/tablet/mobile layout rules.
+  - Created `frontend/src/components/Drawer.tsx`, `frontend/src/components/Tooltip.tsx`, `frontend/src/features/command-center/ChiefExecutionRail.tsx`, and `frontend/src/features/command-center/CommandCentreWorkspace.tsx`; rebuilt `frontend/src/layouts/AppShell.tsx`, restyled `frontend/src/features/operations-map/MapLibreVectorCanvas.tsx`, and wired `frontend/src/App.tsx` (preserving `202d8f0` `planGenerationRef` and leaving all other pages untouched pending visual approval).
+  - Updated `frontend/src/test/App.test.tsx`, `frontend/e2e/app.spec.ts`, and `frontend/e2e/integrated.spec.ts` (including Demo V3 validation and responsive screenshot captures at `1440x900`, `1024x768`, and `390x844`).
+- **Verification (Post-Final Edit)**:
+  - `scripts/validate_foundation.py` -> `Foundation validation PASSED: 33 files, 9 JSON schemas, 8 API fixtures verified.`
+  - `pytest backend/tests -q` (`dev/product`) -> `26 passed, 1 warning in 1.06s`
+  - `ruff check contracts backend/app/main.py backend/app/core backend/app/api backend/app/services backend/tests/api` -> `All checks passed!`
+  - `mypy contracts/python/tts_contracts backend/app/main.py backend/app/core backend/app/api backend/app/services` -> `Success: no issues found in 22 source files`
+  - `npm run typecheck` -> Passed (`0` errors)
+  - `npm run lint` -> Passed (`0` errors)
+  - `npm test` -> `6 passed (6)` files, `28 passed (28)` tests
+  - `npm run build` -> Built cleanly in 4.63s (`dist/assets/index-CzlXoSQo.js`, `dist/assets/index-BhvlDM7o.css`, `dist/assets/maplibre-gl-worker-B9FtPRkf.mjs`, `dist/precache-manifest.json`)
+  - `npm run test:e2e` -> `2 passed (5.2s)` (`app.spec.ts`)
+  - `npm run test:e2e:integrated` -> `3 passed (13.5s)` (`integrated.spec.ts` unmocked vs `origin/rc/v3.0-integrated` `202d8f0`, including first-session offline shell+font precache verification and responsive desktop/tablet/mobile UI-01 screenshots visually verified)
+
 ### 2026-11-30 — Demo V3 Scheduled Closures, `202d8f0` Race Guard & Consistent `WITHDRAWN` Release (Developer C)
 - **Task IDs**: Final Integration Tasks 1–10 (`coastal-cyclone-demo-v3`, `segment_closure_times`, `hackathon_demo_results.json`, `planGenerationRef`)
 - **Scope**:

@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DataSourceMode } from "./components/SimulationDisclaimerBanner";
 import { SafetyAndApprovalCentre } from "./features/approvals/SafetyAndApprovalCentre";
 import { ChiefConsole } from "./features/chief-console/ChiefConsole";
-import { OperationsOverview } from "./features/command-center/OperationsOverview";
-import { PlanPreviewPanel } from "./features/command-center/PlanPreviewPanel";
-import { ScenarioLauncher } from "./features/command-center/ScenarioLauncher";
+import { CommandCentreWorkspace } from "./features/command-center/CommandCentreWorkspace";
 import { EvacuationView } from "./features/evacuation/EvacuationView";
 import { EventsCommsAnalyticsView } from "./features/events/EventsCommsAnalyticsView";
 import { HouseholdPortal } from "./features/household/HouseholdPortal";
@@ -13,7 +11,11 @@ import { SheltersLivestockView } from "./features/shelters/SheltersLivestockView
 import { FieldOpsPortal } from "./features/volunteer/FieldOpsPortal";
 import { SYNTHETIC_DISTRICT_MAP_FIXTURE } from "./fixtures/districtMapFixture";
 import { getScenarioTopology } from "./fixtures/scenarioTopologies";
-import { AppShell, type WorkspaceTab } from "./layouts/AppShell";
+import {
+  AppShell,
+  type CommandSubTab,
+  type WorkspaceTab,
+} from "./layouts/AppShell";
 import {
   createOfflineStorage,
   isRecordExpired,
@@ -61,25 +63,6 @@ function mapCategoryToBackendReportType(
   if (category === "SHELTER_OCCUPANCY") return "SHELTER_CHECKIN";
   return null;
 }
-
-type CommandSubTab =
-  | "overview"
-  | "map"
-  | "chief"
-  | "evacuation"
-  | "shelters"
-  | "approvals"
-  | "events";
-
-const COMMAND_SUBTABS: { id: CommandSubTab; label: string }[] = [
-  { id: "overview", label: "Operations & Launcher" },
-  { id: "map", label: "Operational Map" },
-  { id: "chief", label: "CHIEF Console" },
-  { id: "evacuation", label: "Evacuation & Receipts" },
-  { id: "shelters", label: "Shelters & Livestock" },
-  { id: "approvals", label: "Safety & Approvals" },
-  { id: "events", label: "Events, Comms & Analytics" },
-];
 
 export interface AppProps {
   initialDataSourceMode?: DataSourceMode;
@@ -1156,10 +1139,15 @@ export function App({
     }
   };
 
+  const isFullBleedCommandView =
+    activeTab === "command" && commandSubTab === "overview";
+
   return (
     <AppShell
       activeTab={activeTab}
       onSelectTab={setActiveTab}
+      commandSubTab={commandSubTab}
+      onSelectCommandSubTab={setCommandSubTab}
       dataSourceMode={dataSourceMode}
       backendExecutionMode={backendExecutionMode}
       onChangeDataSourceMode={(mode) => {
@@ -1191,6 +1179,12 @@ export function App({
         setApprovalError(null);
       }}
       health={health}
+      scenarios={scenarios}
+      selectedScenarioId={selectedScenarioId}
+      onSelectScenarioId={setSelectedScenarioId}
+      activePlan={activePlan}
+      isOnline={isOnline}
+      fullBleedMain={isFullBleedCommandView}
       activeProvenance={activePlan?.data_provenance}
       isSimulated={activePlan?.is_simulated ?? true}
       simulationNotice={
@@ -1198,82 +1192,61 @@ export function App({
       }
     >
       {activeTab === "command" ? (
+        commandSubTab === "overview" ? (
+          <CommandCentreWorkspace
+            scenarios={scenarios}
+            providerFilter={providerFilter}
+            onChangeProviderFilter={setProviderFilter}
+            selectedScenarioId={selectedScenarioId}
+            onSelectScenarioId={setSelectedScenarioId}
+            requestedBy={requestedBy}
+            onChangeRequestedBy={setRequestedBy}
+            severityMultiplier={severityMultiplier}
+            onChangeSeverityMultiplier={setSeverityMultiplier}
+            safetyBufferMinutes={safetyBufferMinutes}
+            onChangeSafetyBufferMinutes={setSafetyBufferMinutes}
+            blockedSegments={blockedSegments}
+            onToggleBlockedSegment={handleToggleBlockedSegment}
+            segmentClosureTimes={segmentClosureTimes}
+            onChangeSegmentClosureTime={handleChangeSegmentClosureTime}
+            onApplyDemoPreset={(preset) => {
+              setSelectedScenarioId(preset.scenarioId);
+              setSeverityMultiplier(preset.severityMultiplier);
+              if (preset.safetyBufferMinutes !== undefined) {
+                setSafetyBufferMinutes(preset.safetyBufferMinutes);
+              }
+              setBlockedSegments(preset.blockedSegments);
+              setSegmentClosureTimes(preset.segmentClosureTimes ?? {});
+            }}
+            isLoadingCatalog={isLoadingCatalog}
+            isRunningScenario={isRunningScenario}
+            error={error}
+            onReloadCatalog={() => {
+              void loadCatalogAndHealth();
+            }}
+            onLaunchScenario={(req) => {
+              void handleLaunchScenario(req);
+            }}
+            activePlan={activePlan}
+            previousPlan={previousPlan}
+            executionStatus={executionStatus}
+            operationalEvents={operationalEvents}
+            activeExecutionId={activeExecutionId}
+            dataset={activeDataset}
+            isMockMode={isMockMode}
+            isOnline={isOnline}
+            offlineShellStatus={offlineShellStatus}
+            hasValidCachedPlan={
+              cachedPlan !== null &&
+              !invalidatedPlanIds.includes(cachedPlan.plan_id) &&
+              !isRecordExpired(cachedPlan.expires_at, now)
+            }
+            onEnqueueReport={(rep) => {
+              void handleEnqueueReport(rep);
+            }}
+          />
+        ) : (
         <div className="tts-stack">
-          <nav
-            className="tts-chip-group"
-            aria-label="District Command Centre sections"
-          >
-            {COMMAND_SUBTABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className="tts-nav-tab"
-                style={{
-                  color:
-                    commandSubTab === tab.id
-                      ? "#ffffff"
-                      : "var(--tts-text-primary)",
-                  background:
-                    commandSubTab === tab.id ? "var(--tts-info)" : "#ffffff",
-                  borderColor: "var(--tts-border-strong)",
-                }}
-                aria-selected={commandSubTab === tab.id}
-                onClick={() => setCommandSubTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
-
-          {commandSubTab === "overview" ? (
-            <div className="tts-stack">
-              <OperationsOverview
-                activePlan={activePlan}
-                scenarios={scenarios}
-                dataset={activeDataset}
-                operationalEvents={operationalEvents}
-                isMockMode={isMockMode}
-              />
-              <div className="tts-grid-2col">
-                <ScenarioLauncher
-                  scenarios={scenarios}
-                  providerFilter={providerFilter}
-                  onChangeProviderFilter={setProviderFilter}
-                  selectedScenarioId={selectedScenarioId}
-                  onSelectScenarioId={setSelectedScenarioId}
-                  requestedBy={requestedBy}
-                  onChangeRequestedBy={setRequestedBy}
-                  severityMultiplier={severityMultiplier}
-                  onChangeSeverityMultiplier={setSeverityMultiplier}
-                  safetyBufferMinutes={safetyBufferMinutes}
-                  onChangeSafetyBufferMinutes={setSafetyBufferMinutes}
-                  blockedSegments={blockedSegments}
-                  onToggleBlockedSegment={handleToggleBlockedSegment}
-                  segmentClosureTimes={segmentClosureTimes}
-                  onChangeSegmentClosureTime={handleChangeSegmentClosureTime}
-                  onApplyDemoPreset={(preset) => {
-                    setSelectedScenarioId(preset.scenarioId);
-                    setSeverityMultiplier(preset.severityMultiplier);
-                    if (preset.safetyBufferMinutes !== undefined) {
-                      setSafetyBufferMinutes(preset.safetyBufferMinutes);
-                    }
-                    setBlockedSegments(preset.blockedSegments);
-                    setSegmentClosureTimes(preset.segmentClosureTimes ?? {});
-                  }}
-                  isLoadingCatalog={isLoadingCatalog}
-                  isRunningScenario={isRunningScenario}
-                  error={error}
-                  onReloadCatalog={() => {
-                    void loadCatalogAndHealth();
-                  }}
-                  onLaunchScenario={(req) => {
-                    void handleLaunchScenario(req);
-                  }}
-                />
-                <PlanPreviewPanel plan={activePlan} previousPlan={previousPlan} />
-              </div>
-            </div>
-          ) : null}
 
           {commandSubTab === "map" ? (
             <OperationalMap
@@ -1351,6 +1324,7 @@ export function App({
             />
           ) : null}
         </div>
+        )
       ) : null}
 
       {activeTab === "household" ? (
