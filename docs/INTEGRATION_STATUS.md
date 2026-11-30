@@ -40,6 +40,7 @@
 
 ## 4. Final Release Candidate Readiness (`rc/v3.0-integrated`)
 
-- Integrated `dev/intelligence` (`97545fc` + Phase A4 `e8a1dd6`), `dev/engines` (`8d4b4d8`), and `dev/product` (`0a41ffd`).
-- Final Closeout hardening: previously approved plans are invalidated for guidance/publication when world state advances (preserving historical approval audit records); `approve_plan_atomically` requires exact `expected_plan_digest`, `expected_world_state_version`, and `expected_plan_revision`; `/briefing` fails closed when expiry, active world-state, or approval binding is missing.
-- Remaining cross-track items: `engines/` lint/mypy cleanup (`dev/engines`), Playwright E2E package approval (`HO-PRD-002`), live `GEMINI_API_KEY` runtime verification, and final PR review into `main`.
+- Integrated `dev/intelligence` (`97545fc` + Phase A4..A6 + Closeout `5c82ea8`), `dev/engines` (`4d33dbd`), and `dev/product` (`eca18e8`).
+- Verified all checks green on integrated tree: `validate_foundation.py` (33 files, 9 schemas, 8 fixtures), `engines/tests` (52 passed), `backend/tests` (58 passed), `ruff` (0 errors across all tracks), `mypy` (58 files, 0 errors), `frontend` (`typecheck`, `eslint`, `vitest` 22/22, `vite build`, `playwright` 2/2).
+- `.github/workflows/ci.yml` updated to trigger on `main`, `dev/*`, `chore/*`, `rc/*`, `integrate/*`, `pull_request -> main`, and `workflow_dispatch`.
+- Ready for final push to `origin/rc/v3.0-integrated` and reviewed PR merge into `main`.

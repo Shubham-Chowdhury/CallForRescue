@@ -67,3 +67,9 @@
   - Updated `create_world_state_snapshot` to invalidate previously `APPROVED_FOR_PUBLICATION` plans on world-state change while preserving `official_approval` & `ApprovalAuditRecord` history.
   - Enforced mandatory exact `expected_plan_digest`, `expected_world_state_version`, and `expected_plan_revision` inside `SqlAlchemyPersistenceStore.approve_plan_atomically`.
   - Made `GET /api/v1/plans/{plan_id}/briefing` strictly fail-closed when `expires_at`, active world-state, or approval binding is missing.
+
+### 2026-11-30 — Final CI & Release Integration (`rc/v3.0-integrated`) (Lead Integration Engineer)
+- **Scope**:
+  - Merged `origin/dev/engines` (`4d33dbd`) and `origin/dev/product` (`eca18e8`, keeping both `ADR-007` and `ADR-008` in `docs/DECISION_LOG.md`).
+  - Updated `.github/workflows/ci.yml` to trigger on `main`, `dev/*`, `chore/*`, `rc/*`, `integrate/*`, `pull_request -> main`, and `workflow_dispatch`, including `mypy` and Playwright E2E checks.
+  - Verified full suite: `validate_foundation.py` (PASSED), `engines/tests` (52 passed), `backend/tests` (58 passed), `ruff` (0 errors), `mypy` (58 files, 0 errors), `frontend` (`typecheck`, `eslint`, `vitest` 22/22, `vite build`, `playwright` 2/2).
