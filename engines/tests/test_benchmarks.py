@@ -48,7 +48,18 @@ def evaluate_allocation_plan(
     """Independent objective evaluator applied identically to all algorithm outputs."""
     zone_map = {z.zone_id: z for z in zones}
     shelter_cap_map = {s.shelter_id: s.available_capacity for s in shelters}
-    route_map = {(r.zone_id, r.destination_shelter_id): r for r in routes}
+    # TASK 6: Build route map prioritizing available routes over diagnostic routes
+    route_map: dict[tuple[str, str], RouteAssessment] = {}
+    for r in routes:
+        key = (r.zone_id, r.destination_shelter_id)
+        if key not in route_map:
+            route_map[key] = r
+        elif not route_map[key].is_available and r.is_available:
+            route_map[key] = r
+        elif route_map[key].is_available and r.is_available:
+            if r.estimated_transit_minutes < route_map[key].estimated_transit_minutes:
+                route_map[key] = r
+
     segment_map = {s.segment_id: s for s in road_segments}
 
     # Evaluate hazard impact deadlines
@@ -129,10 +140,12 @@ def evaluate_allocation_plan(
 
         feasible_population += assigned
 
-    # Calculate shelter capacity violations
+    # Calculate shelter capacity violations and discount overcapacity from feasible count
     shelter_capacity_violations = sum(
         max(0, used - shelter_cap_map[s_id]) for s_id, used in shelter_usage.items()
     )
+    # Deduct any capacity violations from feasible population so overcapacity is never counted as safe
+    feasible_population = max(0, feasible_population - shelter_capacity_violations)
 
     return {
         "feasible_assigned_population": feasible_population,
@@ -249,3 +262,83 @@ def run_time_to_safety_v3(
 
     latency_ms = (time.perf_counter() - start_t) * 1000.0
     return routes, allocations, latency_ms
+
+
+def test_synthetic_scenario_benchmark() -> None:
+    """Run benchmark against actual synthetic dataset coastal-cyclone-hist-01.json."""
+    import json
+    from pathlib import Path
+    from datetime import datetime, timezone
+    from tts_contracts import (
+        DataProvenance,
+        ProviderType,
+        ScenarioDataset,
+        ZoneHazardSignal,
+    )
+
+    data_path = Path(__file__).resolve().parents[2] / "data" / "historical" / "coastal-cyclone-hist-01.json"
+    with open(data_path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    dataset = ScenarioDataset.model_validate(raw)
+
+    snapshot = HazardFeedSnapshot(
+        snapshot_id="SNAP-BENCH-SYNTH",
+        scenario_id=dataset.metadata.scenario_id,
+        provider_id="bench-provider",
+        provider_type=ProviderType.HISTORICAL_REPLAY,
+        data_provenance=DataProvenance.HISTORICAL_REPLAY,
+        is_simulated=True,
+        provenance_label="Synthetic Benchmark",
+        generated_at=datetime.now(timezone.utc),
+        zone_signals=[
+            ZoneHazardSignal(
+                zone_id="ZONE-COASTAL-01",
+                projected_arrival_minutes=45.0,
+                raw_intensity_score=0.9,
+                peak_metric_label="Wind Speed",
+            ),
+            ZoneHazardSignal(
+                zone_id="ZONE-INLAND-02",
+                projected_arrival_minutes=120.0,
+                raw_intensity_score=0.6,
+                peak_metric_label="Wind Speed",
+            ),
+            ZoneHazardSignal(
+                zone_id="ZONE-DELTA-03",
+                projected_arrival_minutes=35.0,
+                raw_intensity_score=0.95,
+                peak_metric_label="Storm Surge",
+            ),
+        ],
+    )
+
+    # Road SEG-COAST-01 closes at T=40 min
+    closure_schedule = {"SEG-COAST-01": 40.0}
+
+    # Run conventional baseline
+    b_routes, b_allocs, b_lat = run_conventional_baseline(
+        dataset.zones, dataset.road_segments, dataset.shelters, snapshot, closure_schedule
+    )
+    b_eval = evaluate_allocation_plan(
+        dataset.zones, dataset.road_segments, dataset.shelters, b_routes, b_allocs, snapshot, closure_schedule
+    )
+
+    # Run Time-to-Safety V3.0
+    v3_routes, v3_allocs, v3_lat = run_time_to_safety_v3(
+        dataset.zones, dataset.road_segments, dataset.shelters, snapshot, closure_schedule
+    )
+    v3_eval = evaluate_allocation_plan(
+        dataset.zones, dataset.road_segments, dataset.shelters, v3_routes, v3_allocs, snapshot, closure_schedule
+    )
+
+    # Verification:
+    # 1. Time-to-Safety V3 strictly yields 0 road closure violations
+    assert v3_eval["road_closure_violations"] == 0
+    assert v3_eval["hazard_deadline_violations"] == 0
+    assert v3_eval["shelter_capacity_violations"] == 0
+    # 2. Both systems execute within 100ms
+    assert v3_lat < 100.0
+    assert b_lat < 100.0
+
+
+
