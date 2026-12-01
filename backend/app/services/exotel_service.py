@@ -274,6 +274,8 @@ class ExotelCommunicationsService:
         # Exotel Voice V1 Calls/connect.json requires an App Bazaar flow URL.
         exoml_url = f"https://my.exotel.com/{sid}/exoml/start_voice/{app_id}"
         payload: dict[str, str] = {"From": to_phone, "CallerId": caller_id, "Url": exoml_url}
+        if dispatch_id:
+            payload["CustomField"] = dispatch_id
         if callback_base:
             payload["StatusCallback"] = (
                 f"{callback_base}/api/v1/communications/exotel/callback?token={webhook_token}"

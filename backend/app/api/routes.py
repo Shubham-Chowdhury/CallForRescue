@@ -811,3 +811,130 @@ async def exotel_dynamic_exoml(
         "</Response>"
     )
     return Response(content=xml, media_type="application/xml")
+
+
+@router.get("/communications/exotel/gather", tags=["communications"])
+async def exotel_dynamic_gather(
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    CallSid: Annotated[str, Query()] = "",
+    CustomField: Annotated[str, Query()] = "",
+    token: Annotated[str | None, Query()] = None,
+    x_exotel_webhook_token: Annotated[str | None, Header(alias="X-Exotel-Webhook-Token")] = None,
+) -> dict[str, object]:
+    """Return dynamic App Bazaar Gather JSON after revalidating plan & world-state freshness."""
+    import hmac
+    import os
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+
+    from app.persistence.database import transactional_session
+    from app.persistence.models import CommunicationDispatchRecord
+
+    expected_token = os.getenv("EXOTEL_WEBHOOK_TOKEN")
+    supplied = x_exotel_webhook_token or token or ""
+    if expected_token and not hmac.compare_digest(supplied, expected_token):
+        raise HTTPException(status_code=403, detail="Invalid or missing Exotel webhook token.")
+
+    store = _require_persistence_store(orchestration)
+    with transactional_session(store._factory) as session:
+        row = None
+        if CustomField:
+            row = session.execute(
+                select(CommunicationDispatchRecord).where(
+                    CommunicationDispatchRecord.dispatch_id == CustomField
+                )
+            ).scalar_one_or_none()
+        if row is None and CallSid:
+            row = session.execute(
+                select(CommunicationDispatchRecord).where(
+                    CommunicationDispatchRecord.provider_sid == CallSid
+                )
+            ).scalar_one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Dispatch not found.")
+        plan_id = row.plan_id
+        zone_id = row.zone_id
+        ws_ver = row.world_state_version
+
+    plan = orchestration.get_plan(plan_id)
+    now = datetime.now(UTC)
+    active_ws = store.get_active_world_state_version(plan.scenario_id)
+    expired = plan.expires_at is None or (
+        (plan.expires_at if plan.expires_at.tzinfo else plan.expires_at.replace(tzinfo=UTC)) <= now
+    )
+    if (
+        not plan.safety_verification.passed
+        or plan.invalidated_at is not None
+        or expired
+        or active_ws != ws_ver
+    ):
+        prompt_text = (
+            "This is a CallForRescue simulation notice. The previously approved evacuation plan "
+            "has been invalidated or expired. Please await updated official guidance."
+        )
+    else:
+        prompt_text = (
+            f"This is a CallForRescue simulation exercise, not a real emergency. "
+            f"An approved evacuation plan is available for zone {zone_id}. "
+            f"Press 1 to acknowledge this message. Press 2 if you require evacuation assistance."
+        )
+
+    return {
+        "gather_prompt": {"text": prompt_text},
+        "max_input_digits": 1,
+        "input_timeout": 15,
+        "repeat_menu": 1,
+    }
+
+
+@router.get("/communications/exotel/passthru", tags=["communications"])
+async def exotel_dynamic_passthru(
+    request: Request,
+    orchestration: Annotated[
+        ScenarioOrchestrationService, Depends(get_orchestration_service)
+    ],
+    CallSid: Annotated[str, Query()] = "",
+    CustomField: Annotated[str, Query()] = "",
+    digits: Annotated[str | None, Query()] = None,
+    Digits: Annotated[str | None, Query()] = None,
+    token: Annotated[str | None, Query()] = None,
+    x_exotel_webhook_token: Annotated[str | None, Header(alias="X-Exotel-Webhook-Token")] = None,
+) -> dict[str, object]:
+    """Handle Exotel App Bazaar Passthru keypad input (lowercase digits parameter)."""
+    import os
+
+    from sqlalchemy import select
+
+    from app.persistence.database import transactional_session
+    from app.persistence.models import CommunicationDispatchRecord
+    from app.services.exotel_service import ExotelCommunicationsService
+
+    store = _require_persistence_store(orchestration)
+    call_sid = CallSid
+    if not call_sid and CustomField:
+        with transactional_session(store._factory) as session:
+            row = session.execute(
+                select(CommunicationDispatchRecord).where(
+                    CommunicationDispatchRecord.dispatch_id == CustomField
+                )
+            ).scalar_one_or_none()
+            if row and row.provider_sid:
+                call_sid = row.provider_sid
+
+    svc = ExotelCommunicationsService(store)
+    try:
+        updated = svc.process_exotel_callback(
+            account_sid=os.getenv("EXOTEL_SID", ""),
+            call_sid=call_sid,
+            webhook_token=x_exotel_webhook_token or token,
+            digits=digits or Digits,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"status": "ok", "dispatch": updated}
