@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="CallForRescue — Time-to-Safety V3.0 Banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141513"/>
+      <stop offset="60%" stop-color="#1B1D1A"/>
+      <stop offset="100%" stop-color="#20221F"/>
+    </linearGradient>
+    <linearGradient id="orangeGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF6038"/>
+      <stop offset="100%" stop-color="#FF8A5B"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#2A2D28" stroke-width="0.75" opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="300" rx="14" fill="url(#bg)"/>
+  <rect width="1200" height="300" rx="14" fill="url(#grid)"/>
+
+  <!-- Left signal bar -->
+  <rect x="0" y="0" width="8" height="300" rx="4" fill="url(#orangeGlow)"/>
+
+  <!-- Right tactical telemetry graphic -->
+  <g transform="translate(790, 32)">
+    <rect x="0" y="0" width="374" height="236" rx="10" fill="#161815" stroke="#2F332C" stroke-width="1.2"/>
+    <text x="20" y="28" fill="#9A9E94" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" letter-spacing="1.4">DETERMINISTIC EVACUATION TELEMETRY</text>
+    <line x1="20" y1="40" x2="354" y2="40" stroke="#2A2D28" stroke-width="1"/>
+
+    <!-- Stylized corridor graph -->
+    <path d="M 34 115 C 95 72, 165 72, 232 95 C 275 110, 305 88, 340 76" fill="none" stroke="#86C99B" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 34 115 C 100 142, 165 152, 228 138" fill="none" stroke="#FF6038" stroke-width="2" stroke-dasharray="5 5"/>
+    <circle cx="34" cy="115" r="6" fill="#FF6038"/>
+    <circle cx="228" cy="138" r="5" fill="#FF6038" opacity="0.75"/>
+    <circle cx="340" cy="76" r="6" fill="#86C99B"/>
+    <text x="22" y="136" fill="#C9C8C0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">ZONE</text>
+    <text x="294" y="64" fill="#86C99B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">SHELTER</text>
+    <text x="166" y="156" fill="#FF6038" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">CLOSURE @ T+180m</text>
+
+    <!-- Metric strip -->
+    <rect x="20" y="174" width="160" height="46" rx="6" fill="#20221F" stroke="#2E322B"/>
+    <text x="32" y="193" fill="#9A9E94" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">FEASIBLE (SIMULATED)</text>
+    <text x="32" y="212" fill="#86C99B" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700">85.6%  (+49.6 pp)</text>
+
+    <rect x="194" y="174" width="160" height="46" rx="6" fill="#20221F" stroke="#2E322B"/>
+    <text x="206" y="193" fill="#9A9E94" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">CONSTRAINT VIOLATIONS</text>
+    <text x="206" y="212" fill="#F2F1EB" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700">0 / 6 CHECKS</text>
+  </g>
+
+  <!-- Brand & Title -->
+  <g transform="translate(48, 44)">
+    <rect x="0" y="0" width="214" height="26" rx="4" fill="#261A16" stroke="#FF6038" stroke-width="1"/>
+    <circle cx="14" cy="13" r="4" fill="#FF6038"/>
+    <text x="26" y="17" fill="#FF8A5B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700" letter-spacing="1.2">TIME-TO-SAFETY V3.0</text>
+
+    <text x="0" y="92" fill="#F2F1EB" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="56" font-weight="800" letter-spacing="-1">CallForRescue</text>
+    <text x="0" y="128" fill="#C9C8C0" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="21" font-weight="500">When every minute matters, make safety reachable.</text>
+    <text x="0" y="158" fill="#9A9E94" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="14">Hierarchical CHIEF AI orchestration · Deterministic evacuation engines · Human-in-the-loop safety gate</text>
+
+    <!-- Bottom pills -->
+    <g transform="translate(0, 184)">
+      <rect x="0" y="0" width="154" height="28" rx="5" fill="#20221F" stroke="#343831"/>
+      <text x="14" y="18" fill="#F2F1EB" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">CHIEF ORCHESTRATOR</text>
+
+      <rect x="166" y="0" width="166" height="28" rx="5" fill="#20221F" stroke="#343831"/>
+      <text x="180" y="18" fill="#F2F1EB" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">ENG-01..04 ENGINES</text>
+
+      <rect x="344" y="0" width="156" height="28" rx="5" fill="#19251D" stroke="#86C99B"/>
+      <text x="358" y="18" fill="#86C99B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">SAFE-01..06 VERIFIED</text>
+
+      <rect x="512" y="0" width="182" height="28" rx="5" fill="#261A16" stroke="#FF6038"/>
+      <text x="526" y="18" fill="#FF8A5B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">SIMULATION PROTOTYPE</text>
+    </g>
+  </g>
+</svg>

@@ -31,8 +31,10 @@ class EngineAdapterPort(Protocol):
         self,
         dataset: ScenarioDataset,
         blocked_segment_ids: list[str],
+        segment_closure_times: dict[str, float] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[RouteAssessment], EngineCalculationReceipt]:
-        """Execute ENG-02 deterministically."""
+        """Execute ENG-02 deterministically with dynamic road closure schedules and safety buffers."""
 
     def run_tts_engine(
         self,
@@ -40,12 +42,15 @@ class EngineAdapterPort(Protocol):
         hazard_impacts: list[HazardImpactResult],
         routes: list[RouteAssessment],
         safety_buffer_minutes: float = 10.0,
+        shelter_allocations: list[ShelterAllocation] | None = None,
     ) -> tuple[list[ZoneTimeToSafetyResult], EngineCalculationReceipt]:
-        """Execute ENG-03 deterministically."""
+        """Execute ENG-03 deterministically with optional assigned-shelter alignment."""
 
     def run_shelter_engine(
         self,
         dataset: ScenarioDataset,
         routes: list[RouteAssessment],
+        hazard_impacts: list[HazardImpactResult] | None = None,
+        safety_buffer_minutes: float = 10.0,
     ) -> tuple[list[ShelterAllocation], EngineCalculationReceipt]:
-        """Execute ENG-04 deterministically."""
+        """Execute ENG-04 deterministically with hazard deadline validation and safety buffers."""

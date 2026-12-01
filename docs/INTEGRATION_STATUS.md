@@ -38,7 +38,37 @@
 
 ---
 
-## 4. Phase 00 Foundation Readiness
+## 4. Final Release Candidate Readiness (`rc/v3.0-integrated`)
 
-- Phase 00 deliverables (`P0-001`..`P0-007`) are complete on branch `chore/phase-00-foundation` and prepared for PR review into `main`.
-- Next Integration Action: Review and merge `chore/phase-00-foundation` into `main`, then create track branches `dev/intelligence`, `dev/engines`, and `dev/product`.
+**Current State**: ✅ READY FOR PR — Awaiting project-lead review and approval.
+
+| Track | Final Commit | Status |
+|---|---|---|
+| Intelligence | `97545fc` (Phase A1–A6 + Closeout) | ✅ Integrated |
+| Engines | `d1cca17` (CI fix — noncanonical imports, benchmark metadata) | ✅ Integrated |
+| Product | `d7d4839` (unmocked E2E, verified benchmarks, SSE/UI polish) | ✅ Integrated |
+| **RC HEAD** | **`rc/v3.0-integrated` (Final Release Freeze)** | **✅ All checks + unmocked E2E passing** |
+
+**All CI checks pass on `8ddfa97`**:
+
+| Check | Result |
+|---|---|
+| `validate_foundation.py` | PASSED (33 files, 9 schemas, 8 fixtures) |
+| `pytest engines/tests -q` | 52 passed |
+| `pytest backend/tests/ -q` | 59 passed (incl. `SAFE-05` timing evidence regression) |
+| `ruff check` | All checks passed |
+| `mypy` | Success: no issues in 58 source files |
+| `npm run typecheck` | Exit 0 |
+| `npm run lint` | Exit 0 |
+| `npm test` | 23 passed (6 test files) |
+| `npm run build` | Built in 8.53s (chunk-size warning only) |
+| `npm run test:e2e` | 2 passed (mocked/route-intercepted E2E) |
+| `npm run test:e2e:integrated` | 1 passed (unmocked FastAPI + SQLite + SSE + 10 screenshots) |
+
+**Known Limitations (documented in PR)**:
+- `GEMINI_API_KEY` not configured in local CI/release environment; backend runs `chief_deterministic_fallback`.
+- `DIV-03` returns `LIVESTOCK_DATA_UNAVAILABLE` by design (no livestock data source in prototype).
+
+**CI Workflow**: `.github/workflows/ci.yml` triggers on `main`, `dev/*`, `chore/*`, `rc/*`, `integrate/*`, `pull_request -> main`, and `workflow_dispatch`.
+
+**Next Action**: Push `8ddfa97` to `origin/rc/v3.0-integrated` → open final PR → project-lead approval → merge into `main`.

@@ -42,6 +42,13 @@
       "title": "Scenario Id",
       "type": "string"
     },
+    "segment_closure_times": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Segment Closure Times",
+      "type": "object"
+    },
     "severity_multiplier": {
       "default": 1.0,
       "maximum": 2.5,

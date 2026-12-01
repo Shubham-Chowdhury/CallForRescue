@@ -1,0 +1,87 @@
+{
+  "snapshot_id": "SNAP-BRAHMAPUTRA-RESPONSE-DEMO",
+  "scenario_id": "brahmaputra-flood-response-demo",
+  "provider_id": "synthetic-simulation-provider",
+  "provider_type": "synthetic_simulation",
+  "data_provenance": "simulated",
+  "is_simulated": true,
+  "provenance_label": "Synthetic Assam-inspired river flood exercise",
+  "generated_at": "2026-06-18T00:30:00Z",
+  "zone_signals": [
+    {
+      "zone_id": "ZONE-WEST-WARD",
+      "projected_arrival_minutes": 220,
+      "raw_intensity_score": 0.77,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-EMBANKMENT",
+      "projected_arrival_minutes": 165,
+      "raw_intensity_score": 0.9,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-NORTH-WARD",
+      "projected_arrival_minutes": 250,
+      "raw_intensity_score": 0.53,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-MARKET",
+      "projected_arrival_minutes": 215,
+      "raw_intensity_score": 0.78,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-CLINIC",
+      "projected_arrival_minutes": 253,
+      "raw_intensity_score": 0.58,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-PUMPHOUSE",
+      "projected_arrival_minutes": 182,
+      "raw_intensity_score": 0.85,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-DEPOT",
+      "projected_arrival_minutes": 260,
+      "raw_intensity_score": 0.51,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-LOWBANK",
+      "projected_arrival_minutes": 180,
+      "raw_intensity_score": 0.87,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-EAST-WARD",
+      "projected_arrival_minutes": 236,
+      "raw_intensity_score": 0.66,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-FERRY",
+      "projected_arrival_minutes": 185,
+      "raw_intensity_score": 0.84,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-RIDGE",
+      "projected_arrival_minutes": 300,
+      "raw_intensity_score": 0.38,
+      "peak_metric_label": "Simulated river flood arrival"
+    },
+    {
+      "zone_id": "ZONE-RIVER-ISLAND",
+      "projected_arrival_minutes": 170,
+      "raw_intensity_score": 0.91,
+      "peak_metric_label": "Simulated river flood arrival"
+    }
+  ],
+  "blocked_segment_ids": [
+    "SEG-SOUTH-LEVEE-SERVICE"
+  ]
+}

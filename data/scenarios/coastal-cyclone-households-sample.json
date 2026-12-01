@@ -1,0 +1,39 @@
+{
+  "schema_status": "PROTOTYPE_PROPOSAL",
+  "scenario_id": "coastal-cyclone-hist-01",
+  "is_simulated": true,
+  "data_provenance": "SIMULATED",
+  "disclaimer": "Synthetic household sample for B6 feasibility evaluation only. Aggregate zone allocations must never be presented as individual household guidance.",
+  "households": [
+    {
+      "household_id": "HH-COASTAL-001",
+      "zone_id": "ZONE-COASTAL-01",
+      "member_count": 5,
+      "vulnerable_member_count": 2,
+      "requires_medical_support": true,
+      "requires_backup_power": true,
+      "has_private_vehicle": false,
+      "mobilization_minutes": 35.0
+    },
+    {
+      "household_id": "HH-COASTAL-002",
+      "zone_id": "ZONE-COASTAL-01",
+      "member_count": 3,
+      "vulnerable_member_count": 0,
+      "requires_medical_support": false,
+      "requires_backup_power": false,
+      "has_private_vehicle": true,
+      "mobilization_minutes": 15.0
+    },
+    {
+      "household_id": "HH-INLAND-001",
+      "zone_id": "ZONE-INLAND-02",
+      "member_count": 4,
+      "vulnerable_member_count": 1,
+      "requires_medical_support": true,
+      "requires_backup_power": false,
+      "has_private_vehicle": false,
+      "mobilization_minutes": 40.0
+    }
+  ]
+}

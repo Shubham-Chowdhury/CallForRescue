@@ -16,8 +16,13 @@ from tts_contracts import (
 class PredictionProviderPort(Protocol):
     """Abstract contract for historical replay, synthetic, or sandboxed prediction providers."""
 
-    provider_id: str
-    provider_type: ProviderType
+    @property
+    def provider_id(self) -> str:
+        """Unique provider identifier."""
+
+    @property
+    def provider_type(self) -> ProviderType:
+        """Provider category."""
 
     def list_scenarios(self) -> list[ScenarioMetadata]:
         """Return available scenario catalog entries for this provider."""

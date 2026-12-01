@@ -1,0 +1,225 @@
+{
+  "stock_transport_time_factor": 1.2,
+  "herds": [
+    {
+      "group_id": "HERD-WEST",
+      "zone_id": "ZONE-WEST-WARD",
+      "animal_type": "cattle",
+      "head_count": 280,
+      "ready_at_minutes": 46,
+      "fodder_kg_per_head": 7,
+      "water_l_per_head": 32
+    },
+    {
+      "group_id": "HERD-BUND",
+      "zone_id": "ZONE-EMBANKMENT",
+      "animal_type": "goats",
+      "head_count": 210,
+      "ready_at_minutes": 48,
+      "fodder_kg_per_head": 2,
+      "water_l_per_head": 7
+    },
+    {
+      "group_id": "HERD-NORTH",
+      "zone_id": "ZONE-NORTH-WARD",
+      "animal_type": "cattle",
+      "head_count": 240,
+      "ready_at_minutes": 52,
+      "fodder_kg_per_head": 7,
+      "water_l_per_head": 32
+    },
+    {
+      "group_id": "HERD-CLINIC",
+      "zone_id": "ZONE-CLINIC",
+      "animal_type": "goats",
+      "head_count": 160,
+      "ready_at_minutes": 46,
+      "fodder_kg_per_head": 2,
+      "water_l_per_head": 7
+    },
+    {
+      "group_id": "HERD-PUMP",
+      "zone_id": "ZONE-PUMPHOUSE",
+      "animal_type": "cattle",
+      "head_count": 180,
+      "ready_at_minutes": 52,
+      "fodder_kg_per_head": 7,
+      "water_l_per_head": 32
+    },
+    {
+      "group_id": "HERD-EAST",
+      "zone_id": "ZONE-EAST-WARD",
+      "animal_type": "cattle",
+      "head_count": 260,
+      "ready_at_minutes": 58,
+      "fodder_kg_per_head": 7,
+      "water_l_per_head": 32
+    },
+    {
+      "group_id": "HERD-RIDGE",
+      "zone_id": "ZONE-RIDGE",
+      "animal_type": "goats",
+      "head_count": 190,
+      "ready_at_minutes": 48,
+      "fodder_kg_per_head": 2,
+      "water_l_per_head": 7
+    },
+    {
+      "group_id": "HERD-ISLAND",
+      "zone_id": "ZONE-RIVER-ISLAND",
+      "animal_type": "goats",
+      "head_count": 170,
+      "ready_at_minutes": 44,
+      "fodder_kg_per_head": 2,
+      "water_l_per_head": 7
+    }
+  ],
+  "holding_facilities": [
+    {
+      "facility_id": "ANIMAL-WEST",
+      "name": "West veterinary holding yard",
+      "node_id": "JCT-WEST-HIGH",
+      "head_capacity": 650,
+      "fodder_capacity_kg": 3400,
+      "water_capacity_l": 15500
+    },
+    {
+      "facility_id": "ANIMAL-CENTRAL",
+      "name": "Central livestock relief pens",
+      "node_id": "JCT-CENTRAL-HIGH",
+      "head_capacity": 550,
+      "fodder_capacity_kg": 2500,
+      "water_capacity_l": 11400
+    },
+    {
+      "facility_id": "ANIMAL-EAST",
+      "name": "East livestock collection yard",
+      "node_id": "JCT-EAST-HIGH",
+      "head_capacity": 500,
+      "fodder_capacity_kg": 2750,
+      "water_capacity_l": 13200
+    },
+    {
+      "facility_id": "ANIMAL-FERRY",
+      "name": "Ferry-side raised livestock pen",
+      "node_id": "JCT-FERRY",
+      "head_capacity": 250,
+      "fodder_capacity_kg": 600,
+      "water_capacity_l": 2200
+    }
+  ],
+  "corridors": [
+    {
+      "zone_id": "ZONE-WEST-WARD",
+      "facility_id": "ANIMAL-WEST",
+      "segment_ids": [
+        "SEG-WEST-WARD-ALTERNATE"
+      ]
+    },
+    {
+      "zone_id": "ZONE-WEST-WARD",
+      "facility_id": "ANIMAL-CENTRAL",
+      "segment_ids": [
+        "SEG-WEST-WARD-ALTERNATE",
+        "SEG-CENTRAL-RING-ROAD"
+      ]
+    },
+    {
+      "zone_id": "ZONE-EMBANKMENT",
+      "facility_id": "ANIMAL-WEST",
+      "segment_ids": [
+        "SEG-EMBANKMENT-ACCESS",
+        "SEG-WEST-RAMP"
+      ]
+    },
+    {
+      "zone_id": "ZONE-EMBANKMENT",
+      "facility_id": "ANIMAL-CENTRAL",
+      "segment_ids": [
+        "SEG-EMBANKMENT-ALTERNATE",
+        "SEG-NORTH-CAUSEWAY"
+      ]
+    },
+    {
+      "zone_id": "ZONE-NORTH-WARD",
+      "facility_id": "ANIMAL-WEST",
+      "segment_ids": [
+        "SEG-NORTH-WARD-ACCESS"
+      ]
+    },
+    {
+      "zone_id": "ZONE-NORTH-WARD",
+      "facility_id": "ANIMAL-CENTRAL",
+      "segment_ids": [
+        "SEG-NORTH-WARD-ALTERNATE"
+      ]
+    },
+    {
+      "zone_id": "ZONE-CLINIC",
+      "facility_id": "ANIMAL-CENTRAL",
+      "segment_ids": [
+        "SEG-CLINIC-ACCESS"
+      ]
+    },
+    {
+      "zone_id": "ZONE-CLINIC",
+      "facility_id": "ANIMAL-WEST",
+      "segment_ids": [
+        "SEG-CLINIC-ALTERNATE"
+      ]
+    },
+    {
+      "zone_id": "ZONE-PUMPHOUSE",
+      "facility_id": "ANIMAL-CENTRAL",
+      "segment_ids": [
+        "SEG-PUMPHOUSE-ACCESS",
+        "SEG-NORTH-CAUSEWAY"
+      ]
+    },
+    {
+      "zone_id": "ZONE-PUMPHOUSE",
+      "facility_id": "ANIMAL-EAST",
+      "segment_ids": [
+        "SEG-PUMPHOUSE-ALTERNATE",
+        "SEG-EAST-RAMP"
+      ]
+    },
+    {
+      "zone_id": "ZONE-EAST-WARD",
+      "facility_id": "ANIMAL-EAST",
+      "segment_ids": [
+        "SEG-EAST-WARD-ACCESS"
+      ]
+    },
+    {
+      "zone_id": "ZONE-EAST-WARD",
+      "facility_id": "ANIMAL-CENTRAL",
+      "segment_ids": [
+        "SEG-EAST-WARD-ACCESS",
+        "SEG-CENTRAL-HIGH-TRUNK"
+      ]
+    },
+    {
+      "zone_id": "ZONE-RIDGE",
+      "facility_id": "ANIMAL-EAST",
+      "segment_ids": [
+        "SEG-RIDGE-ALTERNATE"
+      ]
+    },
+    {
+      "zone_id": "ZONE-RIDGE",
+      "facility_id": "ANIMAL-FERRY",
+      "segment_ids": [
+        "SEG-RIDGE-ACCESS",
+        "SEG-FERRY-RIDGE-BYPASS"
+      ]
+    },
+    {
+      "zone_id": "ZONE-RIVER-ISLAND",
+      "facility_id": "ANIMAL-FERRY",
+      "segment_ids": [
+        "SEG-ISLAND-BRIDGE"
+      ]
+    }
+  ]
+}

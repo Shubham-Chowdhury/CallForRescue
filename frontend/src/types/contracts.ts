@@ -1,6 +1,6 @@
 /**
  * Canonical TypeScript contract mirrors aligned with `contracts/python/tts_contracts/`
- * and `contracts/json_schema/*.schema.json`.
+ * and `contracts/json_schema/*.schema.json` on `rc/v3.0-integrated` (`e87ca57`).
  *
  * Shared contract changes require a cross-track PR and ADR in `docs/DECISION_LOG.md`.
  */
@@ -93,6 +93,7 @@ export interface ScenarioRunRequest {
   requested_by: string;
   severity_multiplier?: number;
   blocked_road_segment_ids?: string[];
+  segment_closure_times?: Record<string, number>;
   safety_buffer_minutes?: number;
 }
 
@@ -121,11 +122,13 @@ export interface ZoneTimeToSafetyResult {
   zone_id: string;
   mobilization_minutes: number;
   clearance_minutes: number;
-  transit_minutes: number;
+  transit_minutes: number | null;
   safety_buffer_minutes: number;
-  time_to_safety_minutes: number;
+  time_to_safety_minutes: number | null;
   time_to_impact_minutes: number;
-  safety_margin_minutes: number;
+  safety_margin_minutes: number | null;
+  evacuation_feasible?: boolean;
+  preparation_estimate_minutes?: number | null;
   evacuation_status: ZoneEvacuationStatus;
   recommended_route_id: string | null;
   calculation_ref: string;
@@ -193,6 +196,8 @@ export interface OfficialApprovalRequest {
   decision: ApprovalDecision;
   rationale: string;
   acknowledges_simulation_prototype: true;
+  expected_world_state_version?: number | null;
+  expected_plan_revision?: number | null;
 }
 
 export interface OfficialApprovalRecord extends OfficialApprovalRequest {
@@ -202,20 +207,52 @@ export interface OfficialApprovalRecord extends OfficialApprovalRequest {
   plan_digest: string;
 }
 
+export interface LivestockPlan {
+  calculation_ref: string;
+  movements: {
+    group_id: string;
+    zone_id: string;
+    animal_type: string;
+    head_count: number;
+    facility_id: string | null;
+    segment_ids: string[];
+    departure_minutes: number | null;
+    arrival_minutes: number | null;
+    unresolved_reason: string | null;
+  }[];
+  holding_facilities: {
+    facility_id: string;
+    name: string;
+    assigned_heads: number;
+    head_capacity: number;
+    fodder_used_kg: number;
+    fodder_capacity_kg: number;
+    water_used_l: number;
+    water_capacity_l: number;
+  }[];
+}
+
 export interface EvacuationPlanResponse {
   plan_id: string;
   scenario_id: string;
+  execution_id?: string | null;
   contract_version: string;
   lifecycle_status: PlanLifecycleStatus;
+  plan_revision?: number;
+  world_state_version?: number;
+  execution_mode?: string;
   data_provenance: DataProvenance;
   is_simulated: boolean;
   simulation_notice: string;
   created_at: string;
+  expires_at?: string | null;
+  invalidated_at?: string | null;
   engine_receipts: EngineCalculationReceipt[];
   hazard_impacts: HazardImpactResult[];
   route_assessments: RouteAssessment[];
   zone_tts_results: ZoneTimeToSafetyResult[];
   shelter_allocations: ShelterAllocation[];
+  livestock_plan?: LivestockPlan | null;
   evacuation_waves: EvacuationWave[];
   division_assessments: DivisionAssessment[];
   agent_trace: AgentExecutionTraceEntry[];
@@ -230,6 +267,146 @@ export interface OfficialApprovalResponse {
   is_simulated: boolean;
   simulation_notice: string;
   approval_record: OfficialApprovalRecord;
+}
+
+export interface ApprovedBriefingResponse {
+  plan_id: string;
+  plan_revision: number;
+  world_state_version: number;
+  lifecycle_status: PlanLifecycleStatus;
+  approved_for_publication: boolean;
+  briefing_label:
+    | "APPROVED_FOR_PUBLICATION"
+    | "DRAFT_UNAPPROVED_DO_NOT_PUBLISH";
+  is_simulated: boolean;
+  simulation_notice: string;
+  executive_briefing: string;
+  evacuation_waves: EvacuationWave[];
+}
+
+export interface AuthSessionResponse {
+  authenticated: boolean;
+  official_id: string | null;
+  official_name?: string | null;
+  official_role: string | null;
+  can_approve?: boolean;
+}
+
+export type BackendFieldReportType =
+  | "ROAD_CLOSURE"
+  | "ASSISTANCE_REQUEST"
+  | "SHELTER_CHECKIN";
+
+export type BackendFieldReportVerificationStatus =
+  | "PENDING_VERIFICATION"
+  | "VERIFIED"
+  | "REJECTED";
+
+export interface BackendFieldReport {
+  report_id: string;
+  client_submission_id: string;
+  scenario_id: string;
+  report_type: BackendFieldReportType;
+  target_id: string;
+  summary: string;
+  submitted_by: string;
+  verification_status: BackendFieldReportVerificationStatus;
+  verified_by: string | null;
+  verification_notes: string | null;
+  created_at: string;
+  verified_at: string | null;
+  world_state_version?: number;
+}
+
+export interface FieldReportSubmissionRequest {
+  client_submission_id: string;
+  scenario_id: string;
+  report_type: BackendFieldReportType;
+  target_id: string;
+  summary: string;
+  submitted_by: string;
+}
+
+export interface FieldReportSubmissionResponse {
+  report: BackendFieldReport;
+  created: boolean;
+  is_simulated: boolean;
+}
+
+export interface FieldReportListResponse {
+  reports: BackendFieldReport[];
+  total: number;
+  is_simulated: boolean;
+}
+
+export interface FieldReportVerificationRequest {
+  decision: "VERIFIED" | "REJECTED";
+  notes?: string;
+}
+
+export interface FieldReportVerificationResponse {
+  report: BackendFieldReport;
+  is_simulated: boolean;
+}
+
+export interface OperationalEventRecord {
+  seq: number;
+  event_id: string;
+  scenario_id: string;
+  event_type: string;
+  actor_id: string;
+  plan_id: string | null;
+  execution_id: string | null;
+  stream_mode: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface OperationalEventListResponse {
+  events: OperationalEventRecord[];
+  total: number;
+  stream_mode: string;
+  is_simulated: boolean;
+}
+
+export interface WorldStateAdvanceResponse {
+  scenario_id: string;
+  world_state_version: number;
+  prior_plans_invalidated: boolean;
+}
+
+export interface ChiefPlanProposedPayload {
+  plan_mode: "llm_bounded_plan" | "deterministic_fallback";
+  provider_identity: string;
+  accepted: boolean;
+  fallback_reason: string | null;
+  draft?: {
+    risk_assessment?: string;
+    prioritized_divisions?: DivisionId[];
+    selected_tools?: string[];
+    rationale?: string;
+  } | null;
+}
+
+export interface ChiefReasoningSummary {
+  plan_mode: "llm_bounded_plan" | "deterministic_fallback";
+  provider_identity: string;
+  accepted: boolean;
+  fallback_reason: string | null;
+  risk_assessment?: string | null;
+  prioritized_divisions?: DivisionId[];
+  selected_tools?: string[];
+  rationale?: string | null;
+}
+
+export interface ExecutionStatusResponse {
+  execution_id: string;
+  state: string;
+  execution_mode: string;
+  event_count: number;
+  started_at: string;
+  completed_at: string | null;
+  chief_reasoning?: ChiefReasoningSummary | null;
 }
 
 export interface ErrorResponse {

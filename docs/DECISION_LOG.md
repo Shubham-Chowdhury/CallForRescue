@@ -45,3 +45,23 @@
 - **Context**: Direct pushes to `main` are forbidden; three developers work in parallel on `dev/intelligence`, `dev/engines`, `dev/product`.
 - **Decision**: Commit Phase 00 on `chore/phase-00-foundation` branched from an initial empty root commit on `main`, integrate via reviewed PR, then branch the three developer tracks from updated `main`.
 - **Consequences**: Clean Git history, enforceable PR checks, and clear audit trail.
+
+## ADR-007: Developer A Backend Ownership, Extended V3.0 Roles/Divisions, Persistence & SSE
+- **Date**: 2026-11-30
+- **Status**: Accepted (Supersedes Track Split in ADR-001/ADR-003 for `backend/` and refines Role/Division names)
+- **Context**: Developer A (Intelligence & Integration Lead) is responsible for the complete FastAPI modular monolith (`backend/`), deterministic coordinator state machine, SQLite/SQLAlchemy persistence, interchangeable Gemini LLM provider, SSE live execution updates, and the 8-role / 5-division operational taxonomy (`CHIEF`, `Coordinator`, `Sensing Agent`, `Forecast Agent`, `Evacuation Planner`, `Livestock Agent`, `Communication Agent`, `Safety Critic`).
+- **Decision**:
+  1. Reassign `backend/app/main.py`, `backend/app/core/**`, `backend/app/api/**`, `backend/app/services/**`, and `backend/tests/api/**` to **Developer A (`dev/intelligence`)**; `backend/app/engine_adapters/**` remains owned by **Developer B (`dev/engines`)**; **Developer C (`dev/product`)** owns `frontend/**`.
+  2. Preserve canonical `AGT-01`..`AGT-08` and `DIV-01`..`DIV-05` identifiers in `tts_contracts` while mapping them to the 5 divisions (`Environmental Intelligence`, `Human Evacuation`, `Livestock and Resources`, `Communication and Accessibility`, `Independent Safety and Verification`) and 8 roles (`CHIEF`, `Coordinator`, `Sensing Agent`, `Forecast Agent`, `Evacuation Planner`, `Livestock Agent`, `Communication Agent`, `Safety Critic`).
+  3. Approve `sqlalchemy>=2.0,<3.0` (SQLite persistence) and `google-genai>=1.0,<2.0` (interchangeable Gemini provider) in `backend/pyproject.toml`, plus SSE live execution endpoint `/api/v1/executions/{execution_id}/events` in `docs/API_CONTRACTS.md`.
+- **Reconciliation Note (2026-11-30)**: `INT-101` & `INT-102` (`617f20f` on `origin/dev/intelligence`) and `PRD-101`..`PRD-103` (`5e4aa4d` on `origin/dev/product`) are preserved without duplication or task-ID redefinition. Additional persistence, security, Coordinator, Gemini, and SSE requirements use new task IDs (`INT-104`, `INT-105`, `INT-106`) coordinated across tracks.
+- **Consequences**: Zero contract breakage for Phase 00 JSON schemas/fixtures; clear single-owner backend execution for Developer A while preserving strict `engines/` and `frontend/` boundaries and existing `PRD-101`..`PRD-103` work.
+
+## ADR-008: Frontend Geospatial (`maplibre-gl`), End-to-End QA (`@playwright/test`), and DOM Testing (`jsdom`) Dependencies
+- **Date**: 2026-11-30
+- **Status**: Accepted (Project-Lead & Cross-Track Approved via `HO-PRD-002`)
+- **Context**: `OperationalMap` requires interactive vector GeoJSON rendering (`maplibre-gl`) with offline schematic fallback, automated browser E2E verification (`@playwright/test`), and interactive DOM test execution (`jsdom`). The existing service worker (`frontend/public/sw.js`) already implements cache-versioned offline asset isolation and build-time `precache-manifest.json` consumption without needing `vite-plugin-pwa`.
+- **Decision**:
+  1. Add `maplibre-gl` as a production dependency and `@playwright/test` and `jsdom` as dev dependencies in `frontend/package.json` (`frontend/package-lock.json`).
+  2. Retain the existing custom service worker `frontend/public/sw.js` (no `vite-plugin-pwa` migration).
+- **Consequences**: Enables MapLibre GL JS rendering alongside the offline SVG schematic fallback and headless Playwright E2E regression/screenshot verification while keeping PWA precache security deterministic and lightweight.

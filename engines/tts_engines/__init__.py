@@ -1,5 +1,9 @@
 """Time-to-Safety V3.0 deterministic computational engines package."""
 
+from .diagnostics import (
+    FeasibilityExplanation,
+    InfeasibilityReasonCode,
+)
 from .hazard_engine import DeterministicHazardEngine
 from .interfaces import (
     HazardEngineProtocol,
@@ -7,16 +11,26 @@ from .interfaces import (
     ShelterEngineProtocol,
     TimeToSafetyEngineProtocol,
 )
+from .livestock_engine import (
+    DeterministicLivestockEngine,
+    LivestockAllocation,
+    LivestockHerd,
+)
 from .routing_engine import DeterministicRoutingEngine
 from .shelter_engine import DeterministicShelterEngine
 from .tts_engine import DeterministicTTSEngine
 
 __all__ = [
     "DeterministicHazardEngine",
+    "DeterministicLivestockEngine",
     "DeterministicRoutingEngine",
     "DeterministicShelterEngine",
     "DeterministicTTSEngine",
+    "FeasibilityExplanation",
     "HazardEngineProtocol",
+    "InfeasibilityReasonCode",
+    "LivestockAllocation",
+    "LivestockHerd",
     "RoutingEngineProtocol",
     "ShelterEngineProtocol",
     "TimeToSafetyEngineProtocol",

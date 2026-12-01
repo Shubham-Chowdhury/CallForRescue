@@ -1,14 +1,15 @@
-name: Time-to-Safety Foundation & Contract CI
+name: Time-to-Safety Integrated Release CI
 
 on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "dev/*", "chore/*"]
+    branches: [main, "dev/*", "chore/*", "rc/*", "integrate/*"]
+  workflow_dispatch:
 
 jobs:
   contracts-and-python-checks:
-    name: Validate Contracts, Schemas, Fixtures & Python Interfaces
+    name: Validate Contracts, Engines, Backend, Ruff & Mypy
     runs-on: ubuntu-latest
 
     steps:
@@ -28,35 +29,63 @@ jobs:
       - name: Validate foundation structure, JSON schemas, and API fixtures
         run: python scripts/validate_foundation.py
 
-      - name: Run deterministic engine interface tests
+      - name: Run complete engine pytest suite
         run: pytest engines/tests
 
-      - name: Run backend interface tests
+      - name: Run complete backend pytest suite
         run: pytest backend/tests
 
-      - name: Lint Python interfaces and scripts
+      - name: Lint Python across all tracks
         run: ruff check contracts scripts engines backend
 
-  frontend-typecheck:
-    name: Validate Frontend Manifest & TypeScript Contracts
+      - name: Typecheck Python across all tracks
+        run: mypy contracts/python/tts_contracts engines/tts_engines backend/app
+
+  frontend-and-e2e-checks:
+    name: Validate Frontend TypeScript, ESLint, Vitest, Build & Playwright E2E
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Python 3.12 (for integrated backend E2E)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python workspace packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ./contracts/python -e ./engines -e ./backend
+
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
-      - name: Run TypeScript typecheck, lint, and tests
+      - name: Run TypeScript typecheck, lint, unit tests, and production build
         working-directory: frontend
         run: |
           npm run typecheck
           npm run lint
           npm test
+          npm run build
+
+      - name: Install Playwright browsers
+        working-directory: frontend
+        run: npx playwright install --with-deps chrome chromium
+
+      - name: Run Playwright E2E browser tests (mocked & route-intercepted)
+        working-directory: frontend
+        run: npx playwright test --browser=chromium
+
+      - name: Run Playwright unmocked full-stack integrated E2E tests
+        working-directory: frontend
+        env:
+          PYTHON_BIN: python
+        run: npm run test:e2e:integrated

@@ -66,30 +66,30 @@ flowchart TD
 
 ---
 
-## 3. Five Intelligence Divisions (`DIV-01` .. `DIV-05`)
+## 3. Five Intelligence Divisions (`DIV-01` .. `DIV-05`, Updated per ADR-007)
 
-| Division ID | Code | Name | Primary Responsibility |
+| Division ID | Name | Assigned Roles | Primary Responsibility |
 |---|---|---|---|
-| `DIV-01` | `hazard_prediction` | Hazard & Prediction Division | Ingests pluggable prediction feeds (`historical_replay`, `synthetic_simulation`, `external_adapter`), validates provenance, and triggers `ENG-01` for zone-level hazard arrival windows (`time_to_impact_minutes`). |
-| `DIV-02` | `exposure_vulnerability` | Exposure & Vulnerability Division | Evaluates affected population cohorts, critical facilities (hospitals, power, schools), mobility-impaired groups, and deterministic zone urgency tiers. |
-| `DIV-03` | `routing_accessibility` | Routing & Accessibility Division | Evaluates road network graph conditions, blocked segments, and chokepoints; triggers `ENG-02` and `ENG-03` to produce verified corridors and Time-to-Safety ($T_{\text{safety}}$) safety margins. |
-| `DIV-04` | `shelter_logistics` | Shelter & Resource Logistics Division | Tracks certified shelter capacities, intake throughput, backup power/medical readiness; triggers `ENG-04` for capacity-constrained population-to-shelter allocation. |
-| `DIV-05` | `operations_synthesis` | Operations & Command Synthesis Division | Reconciles cross-division constraints, sequences phased evacuation waves, aligns staging windows with `T_safety` margins, and compiles structured candidate plans. |
+| `DIV-01` | **Environmental Intelligence** | `AGT-03` (`sensing_agent`), `AGT-04` (`forecast_agent`) | Collects environmental/field observations, validates freshness/anomalies, integrates pluggable forecast providers, historical replay, and optional ML. |
+| `DIV-02` | **Human Evacuation** | `AGT-05` (`evacuation_planner`) | Invokes Developer B's deterministic routing, Time-to-Safety, and shelter allocation engines for vulnerability-aware human evacuation planning. |
+| `DIV-03` | **Livestock and Resources** | `AGT-06` (`livestock_agent`) | Coordinates animal-compatible routing, livestock shelter assignment, fodder, and shared resource constraints alongside human evacuation. |
+| `DIV-04` | **Communication and Accessibility** | `AGT-08` (`communication_agent`) | Generates structured alert drafts in English, Assamese, and optional Bodo/TTS strictly grounded in validated plan facts. |
+| `DIV-05` | **Independent Safety and Verification** | `AGT-07` (`safety_critic`) | Executes non-overridable deterministic safety checks (`SAFE-01`..`SAFE-06`) plus supplementary AI critique; cannot be bypassed by CHIEF. |
 
 ---
 
-## 4. Eight Core Agent Roles (`AGT-01` .. `AGT-08`)
+## 4. Eight Core Agent Roles (`AGT-01` .. `AGT-08`, Updated per ADR-007)
 
 | Agent ID | Role Key | Title | Division / Layer | Deterministic Tool Requirement |
 |---|---|---|---|---|
-| `AGT-01` | `chief_coordinator` | CHIEF Central Coordinator | `CHIEF` (Apex) | Delegates only; validates plan completeness before submitting to Safety Gate |
-| `AGT-02` | `hazard_analyst` | Hazard & Prediction Analyst | `DIV-01` | Must invoke PredictionProvider + `ENG-01` (`hazard_engine`) |
-| `AGT-03` | `exposure_assessor` | Exposure & Vulnerability Assessor | `DIV-02` | Must query deterministic zone exposure dataset / calculator |
-| `AGT-04` | `route_strategist` | Evacuation Route Strategist | `DIV-03` | Must invoke `ENG-02` (`routing_engine`) + `ENG-03` (`tts_engine`) |
-| `AGT-05` | `shelter_allocator` | Shelter & Resource Allocator | `DIV-04` | Must invoke `ENG-04` (`shelter_engine`) |
-| `AGT-06` | `operations_planner` | Tactical Operations Planner | `DIV-05` | Must cite `calculation_ref` IDs from `DIV-01`..`DIV-04` |
-| `AGT-07` | `safety_verifier` | Independent Safety Verifier | `INDEPENDENT_GATE` | Deterministic policy engine (`backend/app/safety/`) auditing lineage, bounds & provenance |
-| `AGT-08` | `public_briefing_liaison` | Command Briefing & Approval Liaison | `BRIEFING_APPROVAL` | Formats verified plans and approval packets for human officials; cannot auto-publish |
+| `AGT-01` | `chief` | **CHIEF** (Hierarchical Supervisor) | `CHIEF` (Apex) | Prioritizes events, selects agents, delegates tasks, resolves conflicts; uses interchangeable Gemini provider; zero numeric invention |
+| `AGT-02` | `coordinator` | **Coordinator** | `EXECUTION_CORE` | Deterministic execution layer: queues, scheduling, state machine, parallel execution, retries, timeouts, audit logging |
+| `AGT-03` | `sensing_agent` | **Sensing Agent** | `DIV-01` | Field/environmental adapter validation (timestamps, freshness, provenance, anomalies; citizen reports unverified until confirmed) |
+| `AGT-04` | `forecast_agent` | **Forecast Agent** | `DIV-01` | Pluggable forecast providers, historical replay, geospatial risk engine, optional ML; missing data stays unknown |
+| `AGT-05` | `evacuation_planner` | **Evacuation Planner** | `DIV-02` | Must invoke Developer B's deterministic routing (`ENG-02`), TTS (`ENG-03`), and shelter (`ENG-04`) tools |
+| `AGT-06` | `livestock_agent` | **Livestock Agent** | `DIV-03` | Animal-compatible routing, shelter, fodder & shared resource constraints |
+| `AGT-07` | `safety_critic` | **Safety Critic** | `DIV-05` (`INDEPENDENT_GATE`) | Enforces Developer B's deterministic validators (`SAFE-01`..`SAFE-06`); non-overridable |
+| `AGT-08` | `communication_agent` | **Communication Agent** | `DIV-04` | Generates English/Assamese (+ optional Bodo/TTS) alert drafts without altering verified deadlines, routes, or capacities |
 
 ---
 
@@ -159,6 +159,6 @@ stateDiagram-v2
 |---|---|---|
 | **Shared Contracts** | Python 3.12, Pydantic v2 (`>=2.9,<3.0`), JSON Schema Draft 2020-12 | `contracts/python/pyproject.toml` |
 | **Computational Engines** | Python 3.12, Pydantic v2, NetworkX, NumPy, Pytest | `engines/pyproject.toml` |
-| **Backend & Agents** | Python 3.12, FastAPI, Uvicorn, Pydantic Settings, HTTPX, Pytest, Ruff | `backend/pyproject.toml` |
+| **Backend & Agents** | Python 3.12, FastAPI, Uvicorn, SQLite + SQLAlchemy 2, Pydantic Settings, `google-genai` (interchangeable provider), HTTPX, Pytest, Ruff | `backend/pyproject.toml` |
 | **Frontend Product** | React 19, TypeScript 5, Vite 6, Vitest, ESLint, Lucide React | `frontend/package.json` |
 | **CI/CD & Governance** | GitHub Actions, `CODEOWNERS`, `scripts/validate_foundation.py` | `.github/workflows/ci.yml` |

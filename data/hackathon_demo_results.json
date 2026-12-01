@@ -1,0 +1,213 @@
+{
+  "scenario_id": "coastal-cyclone-demo-v3",
+  "data_provenance": "SIMULATED",
+  "before_closure": {
+    "metrics": {
+      "total_population": 12500,
+      "feasible_assigned_population": 12500,
+      "unresolved_population": 0,
+      "road_closure_violations": 0,
+      "hazard_deadline_violations": 0,
+      "shelter_capacity_violations": 0,
+      "route_inconsistency_violations": 0,
+      "population_conservation_violations": 0
+    },
+    "receipts": {
+      "hazard": "eng-01-run-eb921cfce343",
+      "routing": "eng-02-run-87cbd9ba72ca",
+      "shelter": "eng-04-run-f92f93cb472e",
+      "tts": "eng-03-run-17e6757ced5f"
+    },
+    "allocations": [
+      {
+        "shelter_id": "SHLT-UNIVERSITY-HUB-02",
+        "zone_id": "ZONE-COASTAL-01",
+        "assigned_population": 4500,
+        "shelter_available_capacity": 4500,
+        "utilization_ratio": 1.0,
+        "unassigned_overflow": 0,
+        "calculation_ref": "eng-04-run-f92f93cb472e"
+      },
+      {
+        "shelter_id": "SHLT-HIGH-GROUND-01",
+        "zone_id": "ZONE-ESTUARY-03",
+        "assigned_population": 1800,
+        "shelter_available_capacity": 8000,
+        "utilization_ratio": 1.0,
+        "unassigned_overflow": 0,
+        "calculation_ref": "eng-04-run-f92f93cb472e"
+      },
+      {
+        "shelter_id": "SHLT-HIGH-GROUND-01",
+        "zone_id": "ZONE-INLAND-02",
+        "assigned_population": 6200,
+        "shelter_available_capacity": 8000,
+        "utilization_ratio": 1.0,
+        "unassigned_overflow": 0,
+        "calculation_ref": "eng-04-run-f92f93cb472e"
+      }
+    ],
+    "tts": [
+      {
+        "zone_id": "ZONE-COASTAL-01",
+        "mobilization_minutes": 25.0,
+        "clearance_minutes": 35.0,
+        "transit_minutes": 89.5,
+        "safety_buffer_minutes": 10.0,
+        "time_to_safety_minutes": 159.5,
+        "time_to_impact_minutes": 200.0,
+        "safety_margin_minutes": 40.5,
+        "evacuation_feasible": true,
+        "preparation_estimate_minutes": 70.0,
+        "evacuation_status": "SAFE_MARGIN",
+        "recommended_route_id": "RTE-ZONE-COASTAL-01-SHLT-UNIVERSITY-HUB-02",
+        "calculation_ref": "eng-03-run-17e6757ced5f"
+      },
+      {
+        "zone_id": "ZONE-INLAND-02",
+        "mobilization_minutes": 30.0,
+        "clearance_minutes": 45.0,
+        "transit_minutes": 109.4,
+        "safety_buffer_minutes": 10.0,
+        "time_to_safety_minutes": 194.4,
+        "time_to_impact_minutes": 260.0,
+        "safety_margin_minutes": 65.6,
+        "evacuation_feasible": true,
+        "preparation_estimate_minutes": 85.0,
+        "evacuation_status": "SAFE_MARGIN",
+        "recommended_route_id": "RTE-ZONE-INLAND-02-SHLT-HIGH-GROUND-01",
+        "calculation_ref": "eng-03-run-17e6757ced5f"
+      },
+      {
+        "zone_id": "ZONE-ESTUARY-03",
+        "mobilization_minutes": 20.0,
+        "clearance_minutes": 25.0,
+        "transit_minutes": 42.0,
+        "safety_buffer_minutes": 10.0,
+        "time_to_safety_minutes": 97.0,
+        "time_to_impact_minutes": 150.0,
+        "safety_margin_minutes": 53.0,
+        "evacuation_feasible": true,
+        "preparation_estimate_minutes": 55.0,
+        "evacuation_status": "SAFE_MARGIN",
+        "recommended_route_id": "RTE-ZONE-ESTUARY-03-SHLT-HIGH-GROUND-01",
+        "calculation_ref": "eng-03-run-17e6757ced5f"
+      }
+    ]
+  },
+  "after_sudden_closure": {
+    "closure_schedule": {
+      "SEG-DIRECT-ESCAPE-4": 180.0
+    },
+    "blocked_segments": [
+      "SEG-ESTUARY-BRIDGE-5"
+    ],
+    "time_to_safety_v3": {
+      "metrics": {
+        "total_population": 12500,
+        "feasible_assigned_population": 10700,
+        "unresolved_population": 1800,
+        "road_closure_violations": 0,
+        "hazard_deadline_violations": 0,
+        "shelter_capacity_violations": 0,
+        "route_inconsistency_violations": 0,
+        "population_conservation_violations": 0
+      },
+      "receipts": {
+        "hazard": "eng-01-run-eb921cfce343",
+        "routing": "eng-02-run-c7185eeab95a",
+        "shelter": "eng-04-run-05f329ad1369",
+        "tts": "eng-03-run-62d2939d3d68"
+      },
+      "allocations": [
+        {
+          "shelter_id": "SHLT-UNIVERSITY-HUB-02",
+          "zone_id": "ZONE-COASTAL-01",
+          "assigned_population": 4500,
+          "shelter_available_capacity": 4500,
+          "utilization_ratio": 1.0,
+          "unassigned_overflow": 0,
+          "calculation_ref": "eng-04-run-05f329ad1369"
+        },
+        {
+          "shelter_id": "SHLT-HIGH-GROUND-01",
+          "zone_id": "ZONE-ESTUARY-03",
+          "assigned_population": 0,
+          "shelter_available_capacity": 8000,
+          "utilization_ratio": 0.775,
+          "unassigned_overflow": 1800,
+          "calculation_ref": "eng-04-run-05f329ad1369"
+        },
+        {
+          "shelter_id": "SHLT-HIGH-GROUND-01",
+          "zone_id": "ZONE-INLAND-02",
+          "assigned_population": 6200,
+          "shelter_available_capacity": 8000,
+          "utilization_ratio": 0.775,
+          "unassigned_overflow": 0,
+          "calculation_ref": "eng-04-run-05f329ad1369"
+        }
+      ],
+      "tts": [
+        {
+          "zone_id": "ZONE-COASTAL-01",
+          "mobilization_minutes": 25.0,
+          "clearance_minutes": 35.0,
+          "transit_minutes": 89.5,
+          "safety_buffer_minutes": 10.0,
+          "time_to_safety_minutes": 159.5,
+          "time_to_impact_minutes": 200.0,
+          "safety_margin_minutes": 40.5,
+          "evacuation_feasible": true,
+          "preparation_estimate_minutes": 70.0,
+          "evacuation_status": "SAFE_MARGIN",
+          "recommended_route_id": "RTE-ZONE-COASTAL-01-SHLT-UNIVERSITY-HUB-02",
+          "calculation_ref": "eng-03-run-62d2939d3d68"
+        },
+        {
+          "zone_id": "ZONE-INLAND-02",
+          "mobilization_minutes": 30.0,
+          "clearance_minutes": 45.0,
+          "transit_minutes": 144.4,
+          "safety_buffer_minutes": 10.0,
+          "time_to_safety_minutes": 229.4,
+          "time_to_impact_minutes": 260.0,
+          "safety_margin_minutes": 30.6,
+          "evacuation_feasible": true,
+          "preparation_estimate_minutes": 85.0,
+          "evacuation_status": "SAFE_MARGIN",
+          "recommended_route_id": "RTE-ZONE-INLAND-02-SHLT-HIGH-GROUND-01",
+          "calculation_ref": "eng-03-run-62d2939d3d68"
+        },
+        {
+          "zone_id": "ZONE-ESTUARY-03",
+          "mobilization_minutes": 20.0,
+          "clearance_minutes": 25.0,
+          "transit_minutes": null,
+          "safety_buffer_minutes": 10.0,
+          "time_to_safety_minutes": null,
+          "time_to_impact_minutes": 150.0,
+          "safety_margin_minutes": null,
+          "evacuation_feasible": false,
+          "preparation_estimate_minutes": 55.0,
+          "evacuation_status": "SHELTER_IN_PLACE_REQUIRED",
+          "recommended_route_id": null,
+          "calculation_ref": "eng-03-run-62d2939d3d68"
+        }
+      ]
+    },
+    "conventional_baseline": {
+      "metrics": {
+        "total_population": 12500,
+        "feasible_assigned_population": 4500,
+        "unresolved_population": 8000,
+        "road_closure_violations": 6200,
+        "hazard_deadline_violations": 0,
+        "shelter_capacity_violations": 0,
+        "route_inconsistency_violations": 0,
+        "population_conservation_violations": 0
+      },
+      "calculation_latency_ms": 0.492
+    }
+  }
+}

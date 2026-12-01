@@ -1,18 +1,54 @@
-"""Phase 00 interface placeholder for ENG-03 (Time-to-Safety Margin Engine)."""
+"""ENG-03: Deterministic Time-to-Safety (T_safety) & Margin Engine."""
 
 from __future__ import annotations
 
+import hashlib
+import json
+from datetime import UTC, datetime
+from typing import Any
+
 from tts_contracts import (
     EngineCalculationReceipt,
+    EngineId,
     HazardImpactResult,
     PopulationZone,
     RouteAssessment,
+    ShelterAllocation,
+    ZoneEvacuationStatus,
     ZoneTimeToSafetyResult,
 )
 
+from .diagnostics import (
+    FeasibilityExplanation,
+    InfeasibilityReasonCode,
+)
+from .interfaces import TimeToSafetyEngineProtocol
 
-class DeterministicTTSEngine:
-    """Placeholder for ENG-03; full implementation scheduled in task ENG-104."""
+ENGINE_VERSION = "3.1.0"
+
+
+def _classify_blocked_entries(blocked_entries: list[str]) -> list[InfeasibilityReasonCode]:
+    """Map RouteAssessment.blocked_segments diagnostic tags to structured reason codes."""
+    reasons: list[InfeasibilityReasonCode] = []
+    if any("(CLOSES_AT_" in b for b in blocked_entries):
+        reasons.append(InfeasibilityReasonCode.ROAD_CLOSURE_DEADLINE)
+    if any(
+        not b.startswith(("NO_PATH_FOUND", "DISCONNECTED", "NO_PHYSICAL_CONNECTIVITY")) and "(CLOSES_AT_" not in b
+        for b in blocked_entries
+    ):
+        reasons.append(InfeasibilityReasonCode.BLOCKED_OR_FLOODED_ROAD)
+    if not reasons:
+        reasons.append(InfeasibilityReasonCode.PHYSICAL_DISCONNECTION)
+    return reasons
+
+
+class DeterministicTTSEngine(TimeToSafetyEngineProtocol):
+    """Deterministic implementation of ENG-03.
+
+    Calculates mobilization, clearance, transit, and buffer times, and computes
+    exact safety margin = time_to_impact - time_to_safety with canonical status classifications.
+    Strictly aligns recommended route with actual assigned shelter when allocations are provided.
+    """
 
     def compute_tts_margins(
         self,
@@ -20,5 +56,256 @@ class DeterministicTTSEngine:
         hazard_impacts: list[HazardImpactResult],
         routes: list[RouteAssessment],
         safety_buffer_minutes: float = 10.0,
+        shelter_allocations: list[ShelterAllocation] | None = None,
     ) -> tuple[list[ZoneTimeToSafetyResult], EngineCalculationReceipt]:
-        raise NotImplementedError("ENG-03 is deferred to Phase 01 (task ENG-104).")
+        impact_map = {h.zone_id: h for h in hazard_impacts}
+        # TASK 3: Do not allow a blocked/diagnostic route to overwrite an available route to the same destination.
+        # Prefer available routes, then lower transit time, then shorter distance.
+        routes_by_zone_and_shelter: dict[tuple[str, str], RouteAssessment] = {}
+        for r in routes:
+            key = (r.zone_id, r.destination_shelter_id)
+            if key not in routes_by_zone_and_shelter:
+                routes_by_zone_and_shelter[key] = r
+            else:
+                existing = routes_by_zone_and_shelter[key]
+                if not existing.is_available and r.is_available or (
+                    existing.is_available
+                    and r.is_available
+                    and r.estimated_transit_minutes < existing.estimated_transit_minutes
+                ):
+                    routes_by_zone_and_shelter[key] = r
+
+        routes_by_zone: dict[str, list[RouteAssessment]] = {}
+        for r in routes:
+            routes_by_zone.setdefault(r.zone_id, []).append(r)
+
+        # Map assigned shelter(s) per zone if allocations exist
+        assigned_shelters_by_zone: dict[str, list[str]] = {}
+        if shelter_allocations:
+            for alloc in shelter_allocations:
+                if alloc.assigned_population > 0:
+                    assigned_shelters_by_zone.setdefault(alloc.zone_id, []).append(alloc.shelter_id)
+
+        buffer_min = max(0.0, float(safety_buffer_minutes))
+
+        # Deterministic digest of all material inputs
+        canonical_input = {
+            "solver": "tts_engine_v3_aligned",
+            "buffer": buffer_min,
+            "zones": [
+                {"id": z.zone_id, "mob": z.baseline_mobilization_minutes, "clr": z.baseline_clearance_minutes}
+                for z in sorted(zones, key=lambda z: z.zone_id)
+            ],
+            "impacts": [
+                {
+                    "zone_id": h.zone_id,
+                    "time_to_impact": h.time_to_impact_minutes,
+                    "severity": h.hazard_severity_index,
+                    "calc_ref": h.calculation_ref,
+                }
+                for h in sorted(hazard_impacts, key=lambda h: h.zone_id)
+            ],
+            "routes": [
+                {
+                    "route_id": r.route_id,
+                    "zone_id": r.zone_id,
+                    "dest": r.destination_shelter_id,
+                    "is_available": r.is_available,
+                    "transit": r.estimated_transit_minutes,
+                }
+                for r in sorted(routes, key=lambda r: r.route_id)
+            ],
+            "assigned_shelters": [
+                {"zone_id": z_id, "shelters": sorted(s_ids)}
+                for z_id, s_ids in sorted(assigned_shelters_by_zone.items(), key=lambda kv: kv[0])
+            ],
+        }
+        digest = hashlib.sha256(
+            json.dumps(canonical_input, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        now = datetime.now(UTC)
+        engine_run_id = f"eng-03-run-{digest[:12]}"
+
+        tts_results: list[ZoneTimeToSafetyResult] = []
+        explanations: list[FeasibilityExplanation] = []
+        supports_nullable_contract = "evacuation_feasible" in ZoneTimeToSafetyResult.model_fields
+
+        allocations_by_zone: dict[str, list[ShelterAllocation]] = {}
+        exhausted_shelters: set[str] = set()
+        if shelter_allocations:
+            for alloc in shelter_allocations:
+                allocations_by_zone.setdefault(alloc.zone_id, []).append(alloc)
+                if alloc.shelter_available_capacity == 0 or alloc.utilization_ratio >= 0.9999:
+                    exhausted_shelters.add(alloc.shelter_id)
+
+        for zone in zones:
+            impact = impact_map.get(zone.zone_id)
+            hazard_verified = (
+                impact is not None
+                and getattr(impact, "impact_level", "") not in {"UNKNOWN_HAZARD", "UNKNOWN"}
+            )
+            time_to_impact = impact.time_to_impact_minutes if impact else 0.0
+
+            mobilization = round(zone.baseline_mobilization_minutes, 1)
+            clearance = round(zone.baseline_clearance_minutes, 1)
+
+            selected_route: RouteAssessment | None = None
+            has_viable_route = False
+
+            # If shelter allocations are provided, enforce alignment with actual assigned shelter(s)
+            if shelter_allocations is not None:
+                assigned_shelter_ids = assigned_shelters_by_zone.get(zone.zone_id, [])
+                if assigned_shelter_ids:
+                    # TASK 4: For split-zone allocations, evaluate routes to all assigned shelters independently.
+                    # Use the conservative aggregate timing (maximum transit time among assigned shelters)
+                    # to ensure safety guarantees hold for 100% of the evacuating population in this zone.
+                    candidate_routes: list[RouteAssessment] = []
+                    for shlt_id in assigned_shelter_ids:
+                        cand = routes_by_zone_and_shelter.get((zone.zone_id, shlt_id))
+                        if cand and cand.is_available:
+                            candidate_routes.append(cand)
+
+                    if candidate_routes and len(candidate_routes) == len(assigned_shelter_ids):
+                        # All assigned shelters have verified available routes; select the conservative (longest transit) route
+                        selected_route = max(candidate_routes, key=lambda r: r.estimated_transit_minutes)
+                        has_viable_route = True
+                    elif candidate_routes:
+                        # Some assigned shelters lack available routes -> fail closed to unviable
+                        selected_route = None
+                        has_viable_route = False
+                    else:
+                        selected_route = None
+                        has_viable_route = False
+                else:
+                    # Zone was NOT assigned to any shelter (unresolved / disconnected)
+                    selected_route = None
+                    has_viable_route = False
+            else:
+                # Standalone TTS check without pre-existing shelter allocations
+                zone_routes = routes_by_zone.get(zone.zone_id, [])
+                available_routes = [r for r in zone_routes if r.is_available]
+                if available_routes:
+                    selected_route = min(available_routes, key=lambda r: r.estimated_transit_minutes)
+                    has_viable_route = True
+
+            prep_estimate = round(mobilization + clearance + buffer_min, 4)
+            timing_available = bool(selected_route and has_viable_route and hazard_verified)
+
+            if selected_route and has_viable_route and (hazard_verified or not supports_nullable_contract):
+                transit_val = round(selected_route.estimated_transit_minutes, 1)
+                rec_route_id: str | None = selected_route.route_id
+                tts_val = round(mobilization + clearance + transit_val + buffer_min, 4)
+                margin_val = round(time_to_impact - tts_val, 4)
+
+                transit_out: float | None = transit_val
+                tts_out: float | None = tts_val
+                margin_out: float | None = margin_val
+                evac_feasible_flag = True
+
+                # Contractual classification (DATA_CONTRACTS.md)
+                if not hazard_verified or margin_val < -15.0:
+                    evac_status = ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
+                elif -15.0 <= margin_val < 0.0:
+                    evac_status = ZoneEvacuationStatus.CRITICAL_DEFICIT
+                elif 0.0 <= margin_val < 15.0:
+                    evac_status = ZoneEvacuationStatus.TIGHT_MARGIN
+                else:
+                    evac_status = ZoneEvacuationStatus.SAFE_MARGIN
+            else:
+                rec_route_id = None
+                has_viable_route = False
+                evac_feasible_flag = False
+                evac_status = ZoneEvacuationStatus.SHELTER_IN_PLACE_REQUIRED
+                if supports_nullable_contract:
+                    transit_out = None
+                    tts_out = None
+                    margin_out = None
+                else:
+                    transit_out = 0.0
+                    tts_out = prep_estimate
+                    margin_out = round(time_to_impact - prep_estimate, 4)
+
+            tts_payload: dict[str, Any] = {
+                "zone_id": zone.zone_id,
+                "mobilization_minutes": mobilization,
+                "clearance_minutes": clearance,
+                "transit_minutes": transit_out,
+                "safety_buffer_minutes": buffer_min,
+                "time_to_safety_minutes": tts_out,
+                "time_to_impact_minutes": time_to_impact,
+                "safety_margin_minutes": margin_out,
+                "evacuation_status": evac_status,
+                "recommended_route_id": rec_route_id,
+                "calculation_ref": engine_run_id,
+            }
+            if supports_nullable_contract:
+                tts_payload["evacuation_feasible"] = evac_feasible_flag
+                tts_payload["preparation_estimate_minutes"] = prep_estimate
+
+            tts_results.append(ZoneTimeToSafetyResult.model_validate(tts_payload))
+
+            # Build structured TTS feasibility explanation (B2)
+            zone_reasons: list[InfeasibilityReasonCode] = []
+            if not hazard_verified:
+                zone_reasons.append(InfeasibilityReasonCode.MISSING_REQUIRED_DATA)
+
+            if not has_viable_route:
+                zone_routes_all = routes_by_zone.get(zone.zone_id, [])
+                avail_zone_routes = [r for r in zone_routes_all if r.is_available]
+                z_allocs = allocations_by_zone.get(zone.zone_id, [])
+                if shelter_allocations is not None and not assigned_shelters_by_zone.get(zone.zone_id):
+                    if avail_zone_routes:
+                        min_avail_tts = min(
+                            mobilization + clearance + r.estimated_transit_minutes + buffer_min
+                            for r in avail_zone_routes
+                        )
+                        if hazard_verified and min_avail_tts > time_to_impact:
+                            zone_reasons.append(InfeasibilityReasonCode.HAZARD_ARRIVAL_DEADLINE)
+                            zone_reasons.append(InfeasibilityReasonCode.EXCESSIVE_TRAVEL_TIME)
+                        elif (
+                            (z_allocs and all(a.shelter_available_capacity == 0 for a in z_allocs))
+                            or all(r.destination_shelter_id in exhausted_shelters for r in avail_zone_routes)
+                        ):
+                            zone_reasons.append(InfeasibilityReasonCode.SHELTER_CAPACITY_EXHAUSTED)
+                    else:
+                        blocked_entries = [b for r in zone_routes_all for b in r.blocked_segments]
+                        zone_reasons.extend(_classify_blocked_entries(blocked_entries))
+                elif not avail_zone_routes:
+                    blocked_entries = [b for r in zone_routes_all for b in r.blocked_segments]
+                    zone_reasons.extend(_classify_blocked_entries(blocked_entries))
+            elif margin_out is not None and margin_out < 0.0:
+                zone_reasons.append(InfeasibilityReasonCode.HAZARD_ARRIVAL_DEADLINE)
+                zone_reasons.append(InfeasibilityReasonCode.EXCESSIVE_TRAVEL_TIME)
+
+            exp_detail = (
+                f"Evacuation timing available via {rec_route_id} (TTS={tts_out}m, margin={margin_out}m)"
+                if timing_available
+                else (
+                    f"Evacuation timing unavailable (prep_estimate={prep_estimate}m); "
+                    f"reasons={[c.value for c in zone_reasons]}"
+                )
+            )
+            explanations.append(
+                FeasibilityExplanation(
+                    entity_type="tts",
+                    zone_id=zone.zone_id,
+                    shelter_id=None,
+                    route_id=rec_route_id,
+                    is_feasible=timing_available and (margin_out is not None and margin_out >= 0.0),
+                    reason_codes=zone_reasons,
+                    details=exp_detail,
+                    calculation_ref=engine_run_id,
+                )
+            )
+
+        self.last_explanations = explanations
+        receipt = EngineCalculationReceipt(
+            engine_run_id=engine_run_id,
+            engine_id=EngineId.TTS_ENGINE,
+            engine_version=ENGINE_VERSION,
+            input_digest=digest,
+            computed_at=now,
+            deterministic=True,
+        )
+
+        return tts_results, receipt

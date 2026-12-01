@@ -38,17 +38,39 @@ class ZoneTimeToSafetyResult(StrictContractModel):
     zone_id: str = Field(..., min_length=2)
     mobilization_minutes: float = Field(..., ge=0.0)
     clearance_minutes: float = Field(..., ge=0.0)
-    transit_minutes: float = Field(..., ge=0.0)
+    transit_minutes: float | None = Field(default=None, ge=0.0)
     safety_buffer_minutes: float = Field(..., ge=0.0)
-    time_to_safety_minutes: float = Field(..., ge=0.0)
+    time_to_safety_minutes: float | None = Field(default=None, ge=0.0)
     time_to_impact_minutes: float = Field(..., ge=0.0)
-    safety_margin_minutes: float
+    safety_margin_minutes: float | None = None
+    evacuation_feasible: bool = True
+    preparation_estimate_minutes: float | None = Field(default=None, ge=0.0)
     evacuation_status: ZoneEvacuationStatus
     recommended_route_id: str | None = None
     calculation_ref: str = Field(..., min_length=6)
 
     @model_validator(mode="after")
     def _validate_tts_math(self) -> ZoneTimeToSafetyResult:
+        if not self.evacuation_feasible:
+            if self.time_to_safety_minutes is not None:
+                raise ValueError(
+                    "Infeasible evacuation cannot report a valid time_to_safety_minutes."
+                )
+            if self.safety_margin_minutes is not None and self.safety_margin_minutes >= 0.0:
+                raise ValueError(
+                    "Infeasible evacuation cannot report a non-negative safety_margin_minutes."
+                )
+            return self
+
+        if (
+            self.transit_minutes is None
+            or self.time_to_safety_minutes is None
+            or self.safety_margin_minutes is None
+        ):
+            raise ValueError(
+                "Feasible evacuation requires transit_minutes, time_to_safety_minutes, and safety_margin_minutes."
+            )
+
         expected_tts = round(
             self.mobilization_minutes
             + self.clearance_minutes

@@ -1,0 +1,10 @@
+{
+  "name": "Time-to-Safety V3.0 (CallForRescue)",
+  "short_name": "TimeToSafety",
+  "description": "Prototype disaster evacuation decision-support and offline household/field guidance PWA.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111211",
+  "theme_color": "#111211",
+  "icons": []
+}

@@ -25,6 +25,12 @@ frontend/dist/
 backend/.env
 frontend/.env
 
+# Runtime SQLite Databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
 # OS & Editor Artifacts
 .DS_Store
 Thumbs.db

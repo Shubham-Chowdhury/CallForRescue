@@ -1,0 +1,187 @@
+{
+  "scenario_id": "unseen-river-delta-05",
+  "data_provenance": "SIMULATED",
+  "blocked_segments": [
+    "SEG-29"
+  ],
+  "closure_schedule": {
+    "SEG-02": 65.0,
+    "SEG-09": 70.0
+  },
+  "metrics": {
+    "total_population": 25000,
+    "feasible_assigned_population": 22500,
+    "unresolved_population": 2500,
+    "road_closure_violations": 0,
+    "hazard_deadline_violations": 0,
+    "shelter_capacity_violations": 0,
+    "route_inconsistency_violations": 0,
+    "population_conservation_violations": 0
+  },
+  "receipts": {
+    "hazard": "eng-01-run-cd5821e83ffb",
+    "routing": "eng-02-run-588fbcd4ae6b",
+    "shelter": "eng-04-run-3126eb797ed2",
+    "tts": "eng-03-run-304d03752dde"
+  },
+  "allocations": [
+    {
+      "shelter_id": "SHLT-01",
+      "zone_id": "ZONE-ALPHA",
+      "assigned_population": 3500,
+      "shelter_available_capacity": 3500,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    },
+    {
+      "shelter_id": "SHLT-02",
+      "zone_id": "ZONE-ALPHA",
+      "assigned_population": 3500,
+      "shelter_available_capacity": 4500,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    },
+    {
+      "shelter_id": "SHLT-02",
+      "zone_id": "ZONE-BRAVO",
+      "assigned_population": 1000,
+      "shelter_available_capacity": 4500,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    },
+    {
+      "shelter_id": "SHLT-03",
+      "zone_id": "ZONE-BRAVO",
+      "assigned_population": 1200,
+      "shelter_available_capacity": 6000,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    },
+    {
+      "shelter_id": "SHLT-04",
+      "zone_id": "ZONE-BRAVO",
+      "assigned_population": 3300,
+      "shelter_available_capacity": 4000,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    },
+    {
+      "shelter_id": "SHLT-03",
+      "zone_id": "ZONE-CHARLIE",
+      "assigned_population": 4800,
+      "shelter_available_capacity": 6000,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    },
+    {
+      "shelter_id": "SHLT-04",
+      "zone_id": "ZONE-DELTA",
+      "assigned_population": 700,
+      "shelter_available_capacity": 4000,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    },
+    {
+      "shelter_id": "SHLT-06",
+      "zone_id": "ZONE-DELTA",
+      "assigned_population": 4500,
+      "shelter_available_capacity": 5500,
+      "utilization_ratio": 0.8182,
+      "unassigned_overflow": 0,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    },
+    {
+      "shelter_id": "SHLT-01",
+      "zone_id": "ZONE-ECHO",
+      "assigned_population": 0,
+      "shelter_available_capacity": 3500,
+      "utilization_ratio": 1.0,
+      "unassigned_overflow": 2500,
+      "calculation_ref": "eng-04-run-3126eb797ed2"
+    }
+  ],
+  "tts": [
+    {
+      "zone_id": "ZONE-ALPHA",
+      "mobilization_minutes": 18.0,
+      "clearance_minutes": 22.0,
+      "transit_minutes": 64.3,
+      "safety_buffer_minutes": 10.0,
+      "time_to_safety_minutes": 114.3,
+      "time_to_impact_minutes": 175.0,
+      "safety_margin_minutes": 60.7,
+      "evacuation_feasible": true,
+      "preparation_estimate_minutes": 50.0,
+      "evacuation_status": "SAFE_MARGIN",
+      "recommended_route_id": "RTE-ZONE-ALPHA-SHLT-02",
+      "calculation_ref": "eng-03-run-304d03752dde"
+    },
+    {
+      "zone_id": "ZONE-BRAVO",
+      "mobilization_minutes": 22.0,
+      "clearance_minutes": 28.0,
+      "transit_minutes": 64.5,
+      "safety_buffer_minutes": 10.0,
+      "time_to_safety_minutes": 124.5,
+      "time_to_impact_minutes": 210.0,
+      "safety_margin_minutes": 85.5,
+      "evacuation_feasible": true,
+      "preparation_estimate_minutes": 60.0,
+      "evacuation_status": "SAFE_MARGIN",
+      "recommended_route_id": "RTE-ZONE-BRAVO-SHLT-02",
+      "calculation_ref": "eng-03-run-304d03752dde"
+    },
+    {
+      "zone_id": "ZONE-CHARLIE",
+      "mobilization_minutes": 15.0,
+      "clearance_minutes": 25.0,
+      "transit_minutes": 38.0,
+      "safety_buffer_minutes": 10.0,
+      "time_to_safety_minutes": 88.0,
+      "time_to_impact_minutes": 165.0,
+      "safety_margin_minutes": 77.0,
+      "evacuation_feasible": true,
+      "preparation_estimate_minutes": 50.0,
+      "evacuation_status": "SAFE_MARGIN",
+      "recommended_route_id": "RTE-ZONE-CHARLIE-SHLT-03",
+      "calculation_ref": "eng-03-run-304d03752dde"
+    },
+    {
+      "zone_id": "ZONE-DELTA",
+      "mobilization_minutes": 24.0,
+      "clearance_minutes": 26.0,
+      "transit_minutes": 39.3,
+      "safety_buffer_minutes": 10.0,
+      "time_to_safety_minutes": 99.3,
+      "time_to_impact_minutes": 230.0,
+      "safety_margin_minutes": 130.7,
+      "evacuation_feasible": true,
+      "preparation_estimate_minutes": 60.0,
+      "evacuation_status": "SAFE_MARGIN",
+      "recommended_route_id": "RTE-ZONE-DELTA-SHLT-06",
+      "calculation_ref": "eng-03-run-304d03752dde"
+    },
+    {
+      "zone_id": "ZONE-ECHO",
+      "mobilization_minutes": 28.0,
+      "clearance_minutes": 32.0,
+      "transit_minutes": null,
+      "safety_buffer_minutes": 10.0,
+      "time_to_safety_minutes": null,
+      "time_to_impact_minutes": 140.0,
+      "safety_margin_minutes": null,
+      "evacuation_feasible": false,
+      "preparation_estimate_minutes": 70.0,
+      "evacuation_status": "SHELTER_IN_PLACE_REQUIRED",
+      "recommended_route_id": null,
+      "calculation_ref": "eng-03-run-304d03752dde"
+    }
+  ]
+}

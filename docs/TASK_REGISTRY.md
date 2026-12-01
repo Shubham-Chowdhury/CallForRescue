@@ -21,17 +21,19 @@ Status Legend: `TODO` | `IN_PROGRESS` | `IN_REVIEW` | `BLOCKED` | `DONE`
 
 ---
 
-## Track 1: Intelligence (`dev/intelligence`)
+## Track 1: Intelligence & Backend (`dev/intelligence` — Developer A)
 
-**Authorized Directories**: `backend/app/chief/**`, `backend/app/divisions/**`, `backend/app/agents/**`, `backend/app/providers/**`, `backend/app/safety/**`, `backend/tests/intelligence/**`, `docs/*/PROGRESS_INTELLIGENCE.md` (plus Intelligence handoff & AI log).
+**Authorized Directories**: `backend/**` (except `backend/app/engine_adapters/**`), `docs/*/PROGRESS_INTELLIGENCE.md` (plus Intelligence handoff & AI log).
 
 | Task ID | Title | Phase | Dependencies | Acceptance Criteria | Status |
 |---|---|---|---|---|---|
-| `INT-101` | Implement `PredictionProvider` registry (`HistoricalReplayProvider`, `SyntheticScenarioProvider`) | Phase 01 | Phase 00 merged | Loads `data/` snapshots; enforces `is_simulated` & provenance metadata; unit tested | `TODO` |
-| `INT-102` | Implement Independent Safety Verification Gate (`backend/app/safety/`) & `AGT-07` (`safety_verifier`) | Phase 01 | Phase 00 merged | Enforces `SAFE-01`..`SAFE-06`; cannot be bypassed; adversarial block tests pass | `TODO` |
-| `INT-103` | Implement deterministic tool-binding framework for `AGT-01`..`AGT-06`, `AGT-08` | Phase 01 | Phase 00 merged | Blocks ungrounded numeric outputs; preserves `calculation_ref` audit trail | `TODO` |
-| `INT-201` | Implement Five Intelligence Divisions (`DIV-01`..`DIV-05`) backed by `EngineAdapterPort` | Phase 02 | `INT-101`, `INT-103`, `ENG-105` | Each division produces schema-valid `DivisionAssessment` with engine receipts | `TODO` |
-| `INT-202` | Implement `CHIEFCoordinator` (`AGT-01`) hierarchical orchestration & `AGT-08` briefing formatter | Phase 02 | `INT-102`, `INT-201` | Produces complete `EvacuationPlanResponse` in `PENDING_OFFICIAL_APPROVAL` or `SAFETY_CHECK_BLOCKED` | `TODO` |
+| `INT-101` | Implement `PredictionProvider` registry (`HistoricalReplayProvider`, `SyntheticScenarioProvider`) | Phase 01 | Phase 00 merged | Loads `data/` snapshots; enforces `is_simulated` & provenance metadata; unit tested | `DONE` |
+| `INT-102` | Implement Independent Safety Verification Gate (`backend/app/safety/`) & `AGT-07` (`safety_critic`) | Phase 01 | Phase 00 merged | Enforces `SAFE-01`..`SAFE-06`; cannot be bypassed; adversarial block tests pass | `DONE` |
+| `INT-103` | Implement deterministic tool-binding framework for `AGT-01`..`AGT-06`, `AGT-08` | Phase 01 | `INT-102` | Typed registry, permissions, receipts, calculation_ref checks, timeouts, audit logs | `DONE` |
+| `INT-104` | Implement deterministic Coordinator (`AGT-02`) execution engine, state machine, queues, retries & SSE emitter | Phase 01 | `INT-103` | Enforces mandatory safety tasks independently of CHIEF plan; unit tested | `DONE` |
+| `INT-105` | Implement interchangeable Gemini LLM provider adapter & structured output validation | Phase 01 | `INT-103` | Optional/pluggable; never invents safety-critical values | `DONE` |
+| `INT-201` | Implement 5 Intelligence Divisions (`DIV-01`..`DIV-05`) & specialized agents (`AGT-03`..`AGT-06`, `AGT-08` w/ EN/AS/Bodo) backed by `EngineAdapterPort` | Phase 02 | `INT-103`, `INT-104`, `ENG-105` | Each division produces schema-valid `DivisionAssessment` with engine receipts | `TODO` |
+| `INT-202` | Implement `CHIEF` (`AGT-01`) hierarchical supervisor orchestration & bounded re-planning | Phase 02 | `INT-102`, `INT-201` | Produces complete `EvacuationPlanResponse` in `PENDING_OFFICIAL_APPROVAL` or `SAFETY_CHECK_BLOCKED` | `TODO` |
 | `INT-401` | Adversarial safety & anti-hallucination verification suite | Phase 04 | `INT-202` | Proves CHIEF cannot override `AGT-07` and invented numbers trigger `SAFETY_CHECK_BLOCKED` | `TODO` |
 
 ---
@@ -51,16 +53,16 @@ Status Legend: `TODO` | `IN_PROGRESS` | `IN_REVIEW` | `BLOCKED` | `DONE`
 
 ---
 
-## Track 3: Product (`dev/product`)
+## Track 3: Product (`dev/product` — Developer C)
 
-**Authorized Directories**: `backend/app/main.py`, `backend/app/core/**`, `backend/app/api/**`, `backend/app/services/**`, `backend/tests/api/**`, `frontend/**`, `docs/*/PROGRESS_PRODUCT.md` (plus Product handoff & AI log).
+**Authorized Directories**: `frontend/**`, `docs/design/**`, `docs/*/PROGRESS_PRODUCT.md` (plus Product handoff & AI log). Existing `PRD-101` & `PRD-102` backend routes/services (`backend/app/{main.py,core,api,services}/`) implemented by Developer C are preserved; additional persistence/auth/SSE integration (`INT-106`) is coordinated across tracks per `ADR-007`.
 
 | Task ID | Title | Phase | Dependencies | Acceptance Criteria | Status |
 |---|---|---|---|---|---|
-| `PRD-101` | Implement FastAPI core (`core/config.py`, error handlers, health & scenario catalog routes) | Phase 01 | Phase 00 merged | Passes contract tests against `fixtures/api/` schemas | `TODO` |
-| `PRD-102` | Implement `ScenarioOrchestrationService` & official approval state machine endpoints | Phase 01 | `PRD-101` | Enforces `409 Conflict` when approving `SAFETY_CHECK_BLOCKED` plans; supports port injection | `TODO` |
-| `PRD-103` | Build Frontend shell (`frontend/`), simulation disclaimer banner, scenario launcher & fixture preview | Phase 01 | Phase 00 merged | TypeScript compiles clean; renders `is_simulated` notice permanently | `TODO` |
+| `PRD-101` | Implement FastAPI core (`core/config.py`, error handlers, health & scenario catalog routes) | Phase 01 | Phase 00 merged | Passes contract tests against `fixtures/api/` schemas | `DONE` (on `dev/product`) |
+| `PRD-102` | Implement `ScenarioOrchestrationService` & official approval state machine endpoints | Phase 01 | `PRD-101` | Enforces `409 Conflict` when approving `SAFETY_CHECK_BLOCKED` plans; supports port injection | `DONE` (on `dev/product`) |
+| `PRD-103` | Build Frontend shell (`frontend/`), simulation disclaimer banner, scenario launcher & fixture preview | Phase 01 | Phase 00 merged | TypeScript compiles clean; renders `is_simulated` notice permanently | `DONE` (on `dev/product`) |
 | `PRD-201` | Wire FastAPI `ScenarioOrchestrationService` to integrated `CHIEFCoordinator` + `SafetyVerifier` | Phase 02 | `PRD-102`, `INT-202` | Live `/api/v1/scenarios/run` executes end-to-end backend stack | `TODO` |
 | `PRD-301` | Build Frontend Evacuation Dashboard (zones, `T_safety` vs `T_impact`, routes, shelters, `calculation_ref` trace) | Phase 03 | `PRD-103`, `PRD-201` | Interactive views match `API_CONTRACTS.md`; Vitest passes | `TODO` |
-| `PRD-302` | Build Frontend Division Inspector, Safety Gate Panel & Official Approval Sign-Off Flow | Phase 03 | `PRD-301` | Official approval form posts decision + rationale and updates lifecycle badge | `TODO` |
-| `PRD-401` | Full-stack integration verification & UI safety-block regression tests | Phase 04 | `PRD-302` | Blocked plan UI disables approval button and renders invariant failure details | `TODO` |
+| `PRD-302` | Build Frontend Division Inspector, Live SSE Execution Feed, Safety Gate Panel & Official Approval Flow | Phase 03 | `PRD-301` | Official approval form posts decision + rationale and updates lifecycle badge | `TODO` |
+| `PRD-401` | Full-stack UI integration & safety-block regression tests | Phase 04 | `PRD-302` | Blocked plan UI disables approval button and renders invariant failure details | `TODO` |

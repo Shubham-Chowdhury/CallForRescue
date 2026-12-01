@@ -1,0 +1,78 @@
+:root {
+  /* Core Swiss Editorial Carbon Palette (UI-00) */
+  --tts-carbon: #111211;
+  --tts-graphite: #20221f;
+  --tts-graphite-elevated: #282b27;
+  --tts-warm-white: #f2f1eb;
+  --tts-signal-orange: #ff6038;
+  --tts-safe-green: #86c99b;
+  --tts-muted-grey: #93968e;
+
+  /* Semantic Surface Tokens */
+  --tts-bg-canvas: #111211;
+  --tts-bg-surface: #171916;
+  --tts-bg-subtle: #20221f;
+  --tts-bg-command: #111211;
+  --tts-bg-command-elevated: #20221f;
+
+  /* Hairline Borders */
+  --tts-border-subtle: rgba(242, 241, 235, 0.14);
+  --tts-border-strong: rgba(242, 241, 235, 0.28);
+  --tts-border-hairline: rgba(242, 241, 235, 0.1);
+
+  /* Typography Ink (WCAG AA+ verified against #111211 & #20221F) */
+  --tts-text-primary: #f2f1eb;
+  --tts-text-secondary: #c9cbc4;
+  --tts-text-muted: #93968e;
+  --tts-text-on-dark: #f2f1eb;
+  --tts-text-on-accent: #111211;
+
+  /* Operational Semantics (never color alone; always paired with icon + text) */
+  --tts-critical: #ff6038;
+  --tts-critical-bg: rgba(255, 96, 56, 0.14);
+  --tts-critical-border: rgba(255, 96, 56, 0.55);
+
+  --tts-warning: #e5a953;
+  --tts-warning-bg: rgba(229, 169, 83, 0.12);
+  --tts-warning-border: rgba(229, 169, 83, 0.45);
+
+  --tts-verified: #86c99b;
+  --tts-verified-bg: rgba(134, 201, 155, 0.12);
+  --tts-verified-border: rgba(134, 201, 155, 0.5);
+
+  --tts-info: #8fb8d6;
+  --tts-info-bg: rgba(143, 184, 214, 0.12);
+  --tts-info-border: rgba(143, 184, 214, 0.45);
+
+  /* Self-Hosted Typography */
+  --tts-font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --tts-font-sans: "Geist", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Noto Sans Bengali", "Noto Sans Devanagari", sans-serif;
+  --tts-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+
+  /* Sharp Architectural Radii & Spacing Scale */
+  --tts-radius-none: 0px;
+  --tts-radius-sm: 2px;
+  --tts-radius-md: 2px;
+  --tts-radius-lg: 2px;
+
+  --tts-space-1: 0.25rem;
+  --tts-space-2: 0.5rem;
+  --tts-space-3: 0.75rem;
+  --tts-space-4: 1rem;
+  --tts-space-5: 1.25rem;
+  --tts-space-6: 1.5rem;
+  --tts-space-8: 2rem;
+
+  /* Shell Dimensions */
+  --tts-rail-width: 64px;
+  --tts-rail-width-expanded: 232px;
+  --tts-header-height: 58px;
+  --tts-cmdbar-height: 54px;
+  --tts-chief-rail-width: 288px;
+
+  /* Focus & Motion */
+  --tts-focus-ring: 0 0 0 2px #111211, 0 0 0 4px #ff6038;
+  --tts-transition-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+}

@@ -8,25 +8,23 @@
 
 | Handoff ID | Target Track | Summary | Contract / Interface Affected | Priority | Status |
 |---|---|---|---|---|---|
-| `HO-PRD-001` | Intelligence (`dev/intelligence`) | Deliver Phase 02 `ScenarioOrchestrationPort` implementation (`CHIEFCoordinator` + `SafetyVerifier`) for live `POST /api/v1/scenarios/run` integration (`PRD-201`). | `backend/app/services/orchestration_port.py` | `P1-High` | `OPEN` |
+| `HO-PRD-001` | Intelligence (`dev/intelligence`) | Deliver Phase 02 `ScenarioOrchestrationPort` implementation (`CHIEFCoordinator` + `SafetyVerifier`) for live `POST /api/v1/scenarios/run` integration (`PRD-201`). | `backend/app/services/orchestration_port.py` | `P1-High` | `ACKNOWLEDGED` (Delivered on `origin/dev/intelligence` `97545fc`; awaiting merge to `main`) |
+| `HO-PRD-002` | Shared Contracts / Project Lead | Approve adding `maplibre-gl`, `@playwright/test`, and `jsdom` to protected `frontend/package.json` (retaining existing `public/sw.js` per Prompt 04 Step 2) and record ADR-008 in `docs/DECISION_LOG.md`. | `frontend/package.json`, `frontend/package-lock.json`, `docs/DECISION_LOG.md` | `P0-Blocker` | `DONE` (`ADR-008` authorized & installed on `dev/product`) |
+| `HO-PRD-003` | Shared Contracts & Intelligence (`dev/intelligence`) | Add explicit `world_state_version`, `expires_at`, `invalidated_at`, `plan_revision`, and `execution_id` fields/headers to `EvacuationPlanResponse` and `OfficialApprovalRequest`, plus approved communication artifact endpoint. | `contracts/python/tts_contracts/{api,safety}.py`, `frontend/src/types/contracts.ts`, `docs/API_CONTRACTS.md` | `P1-High` | `OPEN` |
+| `HO-PRD-004` | Intelligence (`dev/intelligence`) | Coordinate single authoritative transactional approval & persistent storage (`SqlAlchemyPersistenceStore` / `TokenAuthenticator` per `ADR-007`) without duplicating backend persistence. | `backend/app/persistence/`, `backend/app/api/` | `P1-High` | `ACKNOWLEDGED` (`INT-106` delivered on `origin/dev/intelligence` `97545fc`) |
+| `HO-PRD-005` | Intelligence (`dev/intelligence`) & Architect | Coordinate `GET /api/v1/auth/session` introspection endpoint, `GET /api/v1/executions/{execution_id}/events` FastAPI route streaming `CHIEFCoordinator.get_execution_events()`, and GeoJSON layer availability. | `docs/API_CONTRACTS.md`, `backend/app/api/routes.py` | `P1-High` | `OPEN` |
+| `HO-PRD-006` | Integration Lead / Mainline | Merge `origin/dev/engines` (`46ff8ea`) and `origin/integrate/phase-a4` (`e8a1dd6`, including `ADR-007`) into `main` cleanly after header alignment so live full-stack runs share unified dependencies (`sqlalchemy`, `google-genai`). | `main`, `backend/app/`, `engines/`, `data/` | `P0-Blocker` | `OPEN` |
+| `HO-PRD-007` | Intelligence / Integration (`rc/v3.0-integrated`) | Verified `418cc9e` added `X-TTS-Execution-Id` to CORS `expose_headers` and moved `world_state_version`, `plan_revision`, `execution_mode`, `expires_at`, `invalidated_at` into canonical `EvacuationPlanResponse` body. Optional minor improvement: emit `request.state.execution_id` on `GET /plans/{plan_id}` too (`body.execution_id` already handles this). | `backend/app/core/middleware.py`, `backend/app/api/routes.py` | `P2-Normal` | `RESOLVED` (Body metadata + CORS `X-TTS-Execution-Id` verified against `418cc9e`) |
+| `HO-PRD-008` | Release Coordinator / Developer A (`rc/v3.0-integrated`) | Incorporate finalized `dev/product` frontend (`C1`–`C18`, `BUG-012` offline PWA `tts-v3-shell-v3` + offline `/precache-manifest.json` 503 fix, `GET /executions/{id}` `chief_reasoning` integration, `C10`–`C16` features, `ae3e473` `coastal-cyclone-demo-v3` overlay) and `origin/dev/engines` (`ae3e473`) into `rc/v3.0-integrated` for final release PR into `main`. | `rc/v3.0-integrated`, `frontend/**`, `engines/**`, `data/**` | `P0-Blocker` | `READY_FOR_MERGE` (Verified against `origin/rc/v3.0-integrated` `7b0158f`) |
+| `HO-PRD-009` | Intelligence / Release (`rc/v3.0-integrated`) & Engines (`579a33d`) | 1. Gate/redact `ASSISTANCE_REQUEST` personal details on `GET /api/v1/field-reports` unless authenticated `can_approve` official token is provided (currently `/events` redacts server-side, while `GET /field-reports` returns raw rows and relies on frontend redaction in `FieldOpsPortal.tsx`).<br>2. Expose optional `draft` (`risk_assessment`, `prioritized_divisions`, `selected_tools`, `rationale`) in `chief.plan_proposed` event payload when Gemini LLM planning succeeds.<br>3. Merge `origin/dev/engines` (`579a33d`) `data/geospatial/*.json` overlays (and optional `/scenarios/{id}/geospatial` endpoint) into `rc/v3.0-integrated` so backend serves `NODE-JCT-1` / `NODE-JCT-CENTRAL` & 3-pt LineStrings natively.<br>4. Add AS/BRX briefing translations, voice TTS audio synthesis, and SMS gateway endpoints when post-prototype messaging integrations are approved. | `backend/app/api/routes.py`, `backend/app/persistence/repository.py`, `backend/app/chief/orchestrator.py`, `data/geospatial/` | `P1-High` | `OPEN` |
+| `HO-PRD-010` | Release Coordinator / Developer A (`rc/v3.0-integrated`) | Merge finalized `dev/product` (complete `UI-00`/`UI-01`/`UI-02` role-specific `COMMAND` / `CITIZEN` / `FIELD` redesign + Developer B `8bb187d` 27-feature GeoJSON & canonical `hackathon_demo_results.json` integration, verified vs `rc/v3.0-integrated` `202d8f0`) into `rc/v3.0-integrated`. **Important merge guard**: preserve `planGenerationRef` monotonic race-condition guard from `202d8f0` (already integrated into `frontend/src/App.tsx` on `dev/product`), `segment_closure_times` (`fabd98f`), `GET /api/v1/executions/{id}` `chief_reasoning` (`7b0158f`), Demo V3 scheduled/blocked closure controls, `hackathon_demo_results.json` analytics, before/after comparison, and consistent `WITHDRAWN` invalidation badges/briefing withdrawal. | `rc/v3.0-integrated`, `frontend/**`, `docs/progress/PROGRESS_PRODUCT.md` | `P0-Blocker` | `READY_FOR_MERGE` (Final frontend + `8bb187d` 27-feature GeoJSON verified against `202d8f0`: `28/28` Vitest, `2/2` mock E2E, `3/3` unmocked integrated E2E) |
+| `HO-PRD-011` | Engines (`dev/engines` — Developer B) | Provide authoritative GeoJSON territorial/district zone `Polygon` boundaries and higher-resolution road `LineString` polylines in `data/geospatial/*-geo.json`. | `data/geospatial/*.json`, `frontend/src/fixtures/scenarioTopologies.ts`, `frontend/src/fixtures/coastalCycloneDemoV3Geo.json` | `P1-High` | `RESOLVED` (Delivered in `origin/dev/engines` `d3d762d` / `8bb187d`: all 27 features integrated natively into Command Centre & Operational Map) |
 
 ---
 
 ## Incoming Requests (Other Tracks -> Product)
 
-- *None pending during Phase 00.*
-
----
-
-## Request Template
-
-```markdown
-### HO-PRD-XXX: <Short Title>
-- **From**: Product (`dev/product`)
-- **To**: <Intelligence | Engines | Shared Contracts>
-- **Priority**: <P0-Blocker | P1-High | P2-Normal>
-- **Reason**: <Why this change is required>
-- **Contract / Interface Impact**: <Exact file / API endpoint / port>
-- **Acceptance Criteria**: <How completion will be verified>
-- **Status**: OPEN | ACKNOWLEDGED | RESOLVED
-```
+| Handoff ID | Source Track | Summary | Priority | Status |
+|---|---|---|---|---|
+| `HO-INT-003` | Intelligence (`97545fc`) | `CHIEFCoordinator` implements `ScenarioOrchestrationPort`, `get_execution_events`, `SqlAlchemyPersistenceStore`, and `TokenAuthenticator`. Inject once `dev/engines` + `dev/intelligence` merge. | `P1-High` | `ACKNOWLEDGED` (Frontend `ChiefSseSubscriber` aligned with `ExecutionEvent` & `/api/v1/executions/{execution_id}/events`; awaiting `HO-PRD-006` merge) |
+| `HO-ENG-002` | Engines (`5814b1b`) | Phase B1-B4 corrected `EngineAdapter` and datasets (`coastal-cyclone-hist-01`, `flash-flood-sim-02`) ready. | `P1-High` | `ACKNOWLEDGED` |

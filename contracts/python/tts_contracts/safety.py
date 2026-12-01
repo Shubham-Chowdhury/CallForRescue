@@ -47,6 +47,8 @@ class OfficialApprovalRequest(StrictContractModel):
     decision: ApprovalDecision
     rationale: str = Field(..., min_length=10)
     acknowledges_simulation_prototype: Literal[True] = True
+    expected_world_state_version: int | None = Field(default=None, ge=1)
+    expected_plan_revision: int | None = Field(default=None, ge=1)
 
 
 class OfficialApprovalRecord(StrictContractModel):
@@ -60,5 +62,7 @@ class OfficialApprovalRecord(StrictContractModel):
     decision: ApprovalDecision
     rationale: str = Field(..., min_length=10)
     acknowledges_simulation_prototype: Literal[True] = True
+    expected_world_state_version: int | None = Field(default=None, ge=1)
+    expected_plan_revision: int | None = Field(default=None, ge=1)
     decided_at: datetime
     plan_digest: str = Field(..., min_length=16)

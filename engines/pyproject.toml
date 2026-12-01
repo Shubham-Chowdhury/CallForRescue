@@ -28,3 +28,4 @@ include = ["tts_engines*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = [".."]
