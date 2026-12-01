@@ -50,15 +50,24 @@ def test_demo_pairing_requires_official_and_explicit_review(
     monkeypatch.setattr(DemoSessions, "callback_ready", lambda *_: True)
     submitted = []
 
-    def provider_post(self, url, *, auth, data):
-        assert url.endswith("/Calls/connect.json")
-        assert data["Url"].endswith("/1405263")
-        submitted.append(data["CustomField"])
+    def _provider_handler(request: httpx.Request) -> httpx.Response:
+        from urllib.parse import parse_qs
+
+        assert str(request.url).endswith("/Calls/connect.json")
+        assert "Authorization" in request.headers
+        parsed = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        assert parsed["Url"].endswith("/1405263")
+        submitted.append(parsed["CustomField"])
         return httpx.Response(
             200, json={"Call": {"Sid": "provider-test-sid", "Status": "in-progress"}}
         )
 
-    monkeypatch.setattr(httpx.Client, "post", provider_post)
+    monkeypatch.setattr(
+        "app.services.exotel_service._create_exotel_http_client",
+        lambda timeout=15.0: httpx.Client(
+            transport=httpx.MockTransport(_provider_handler), timeout=timeout
+        ),
+    )
 
     with TestClient(
         create_integrated_app(settings=settings, db_path=db),
@@ -240,6 +249,46 @@ def test_demo_pairing_requires_official_and_explicit_review(
         assert changed.json()["world_state_version"] != p["world_state_version"]
         assert client.get(f"{demo_plan}/voice", headers=BROWSER).status_code == 409
         assert submitted == [dispatch["dispatch_id"]]
+
+        # Actual field-submitted reports still require manual verification,
+        # and can reuse the paired demo official session (with CSRF protection).
+        submitted_report = client.post(
+            f"{base}/field-reports",
+            json={
+                "client_submission_id": "FLD-DEMO-REUSE-001",
+                "scenario_id": SCENARIO,
+                "report_type": "ROAD_CLOSURE",
+                "target_id": "SEG-MAIN-HIGHWAY-2",
+                "summary": "Bridge approach flooded by storm surge.",
+                "submitted_by": "vol-field-unit-01",
+            },
+        )
+        assert submitted_report.status_code == 200
+        report = submitted_report.json()["report"]
+        assert report["verification_status"] == "PENDING_VERIFICATION"
+        assert (
+            client.post(
+                f"{base}/demo/field-reports/{report['report_id']}/verify",
+                headers=BROWSER,
+                json={"decision": "VERIFIED", "notes": "Missing CSRF"},
+            ).status_code
+            == 403
+        )
+        verified_report = client.post(
+            f"{base}/demo/field-reports/{report['report_id']}/verify",
+            headers=action,
+            json={"decision": "VERIFIED", "notes": "Verified via demo session"},
+        )
+        assert verified_report.status_code == 200
+        assert verified_report.json()["report"]["verification_status"] == "VERIFIED"
+        assert verified_report.json()["report"]["verified_by"] == "OFF-IC-104"
+        # Verification of a field-submitted road closure invalidates the prior plan.
+        assert (
+            client.get(f"{base}/plans/{changed.json()['plan_id']}").json()[
+                "invalidated_at"
+            ]
+            is not None
+        )
 
 
 def test_demo_routes_disabled_by_default(tmp_path: Path) -> None:

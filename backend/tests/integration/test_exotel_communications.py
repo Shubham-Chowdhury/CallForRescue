@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx
 from app.core import AppSettings
 from app.main import create_integrated_app
 from app.services.exotel_service import mask_phone
@@ -120,23 +121,27 @@ def test_exotel_recipient_safety_gate_and_dtmf_callback(
     )
     assert apr.status_code == 200
 
-    class _FakeResp:
-        status_code = 200
-
-        @staticmethod
-        def json() -> dict:
-            return {"Call": {"Sid": "CALL-SID-MOCK-001", "Status": "queued"}}
-
     calls: list[dict[str, str]] = []
 
-    def mock_post(self, url, *, auth, data):
-        assert url.endswith("/Calls/connect.json")
-        assert data["Url"].endswith("/exoml/start_voice/1405263")
-        assert data["StatusCallbackContentType"] == "application/json"
-        calls.append(data)
-        return _FakeResp()
+    def _exotel_handler(request: httpx.Request) -> httpx.Response:
+        from urllib.parse import parse_qs
 
-    monkeypatch.setattr("httpx.Client.post", mock_post)
+        assert str(request.url).endswith("/Calls/connect.json")
+        assert "Authorization" in request.headers
+        parsed = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        assert parsed["Url"].endswith("/exoml/start_voice/1405263")
+        assert parsed["StatusCallbackContentType"] == "application/json"
+        calls.append(parsed)
+        return httpx.Response(
+            200, json={"Call": {"Sid": "CALL-SID-MOCK-001", "Status": "queued"}}
+        )
+
+    monkeypatch.setattr(
+        "app.services.exotel_service._create_exotel_http_client",
+        lambda timeout=15.0: httpx.Client(
+            transport=httpx.MockTransport(_exotel_handler), timeout=timeout
+        ),
+    )
 
     disp = client.post(
         "/api/v1/communications/dispatch",

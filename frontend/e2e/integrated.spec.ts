@@ -233,7 +233,17 @@ test.describe("Real Full-Stack Integration vs rc/v3.0-integrated (Unmocked)", ()
     ).toBeVisible();
     await expect(page.getByText("SHLT-HIGH-GROUND-01").first()).toBeVisible();
     await expect(page.getByText("6200 / 13000").first()).toBeVisible();
-    await expect(page.getByText("UNAVAILABLE — DEFERRED").first()).toBeVisible();
+    const livestockRegion = page.getByRole("region", {
+      name: "Livestock evacuation management",
+    });
+    await expect(
+      livestockRegion.getByText("UNAVAILABLE", { exact: true })
+    ).toBeVisible();
+    await expect(
+      livestockRegion.getByText(
+        "Livestock group telemetry unavailable for this scenario."
+      )
+    ).toBeVisible();
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/05-shelter-management.png`,
       fullPage: true,

@@ -66,6 +66,11 @@ def authenticate_webhook(token: str | None) -> None:
         raise PermissionError("Invalid or missing Exotel webhook token.")
 
 
+def _create_exotel_http_client(timeout: float = 15.0) -> httpx.Client:
+    """Create the HTTP client used for outbound Exotel API requests."""
+    return httpx.Client(timeout=timeout)
+
+
 def _callback_settings_ready() -> bool:
     base = urlsplit(os.getenv("EXOTEL_CALLBACK_BASE_URL", ""))
     return bool(
@@ -475,7 +480,7 @@ class ExotelCommunicationsService:
         )
         try:
             if self._http is None:
-                with httpx.Client(timeout=15.0) as client:
+                with _create_exotel_http_client(timeout=15.0) as client:
                     resp = client.post(url, auth=(api_key, api_token), data=payload)
             else:
                 resp = self._http.post(url, auth=(api_key, api_token), data=payload)
