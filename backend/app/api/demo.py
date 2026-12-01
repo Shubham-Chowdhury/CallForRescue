@@ -29,6 +29,7 @@ from app.services.exotel_service import ExotelCommunicationsService, get_exotel_
 
 from .auth import OfficialPrincipal, require_authorized_official
 from .dependencies import get_orchestration_service, get_settings
+from .routes import FieldReportVerificationRequest, _require_persistence_store
 
 router = APIRouter(prefix="/demo", tags=["simulation demo"])
 SCENARIO = "coastal-cyclone-demo-v3"
@@ -438,6 +439,33 @@ def read_voice(
     response.headers["Cache-Control"] = "no-store"
     _, _, state = _voice(_plan(plan_id, orchestration), request, settings)
     return state
+
+
+@router.post("/field-reports/{report_id}/verify")
+def verify_demo_field_report(
+    report_id: str,
+    payload: FieldReportVerificationRequest,
+    request: Request,
+    settings: Settings,
+    orchestration: Orchestration,
+) -> dict[str, object]:
+    """Manually verify or reject a field report using the paired demo official session."""
+    official = _principal(request, settings, write=True)
+    store = _require_persistence_store(orchestration)
+    try:
+        updated = store.verify_field_report(
+            report_id=report_id,
+            decision=payload.decision,
+            official_id=official.official_id,
+            notes=payload.notes,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    request.state.is_simulated = True
+    request.state.execution_mode = orchestration.execution_mode
+    return {"report": updated, "is_simulated": True}
 
 
 class DispatchReview(DemoReview):

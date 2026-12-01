@@ -269,6 +269,14 @@ def test_demo_pairing_requires_official_and_explicit_review(
         assert (
             client.post(
                 f"{base}/demo/field-reports/{report['report_id']}/verify",
+                headers={"Origin": "http://evil.invalid", "X-Demo-CSRF": session["csrf"]},
+                json={"decision": "VERIFIED", "notes": "Wrong origin"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"{base}/demo/field-reports/{report['report_id']}/verify",
                 headers=BROWSER,
                 json={"decision": "VERIFIED", "notes": "Missing CSRF"},
             ).status_code
@@ -282,6 +290,14 @@ def test_demo_pairing_requires_official_and_explicit_review(
         assert verified_report.status_code == 200
         assert verified_report.json()["report"]["verification_status"] == "VERIFIED"
         assert verified_report.json()["report"]["verified_by"] == "OFF-IC-104"
+        assert (
+            client.post(
+                f"{base}/demo/field-reports/{report['report_id']}/verify",
+                headers=action,
+                json={"decision": "VERIFIED", "notes": "Duplicate verify"},
+            ).status_code
+            == 409
+        )
         # Verification of a field-submitted road closure invalidates the prior plan.
         assert (
             client.get(f"{base}/plans/{changed.json()['plan_id']}").json()[
@@ -301,3 +317,11 @@ def test_demo_routes_disabled_by_default(tmp_path: Path) -> None:
             "enabled": False
         }
         assert client.post("/api/v1/demo/session", headers=BROWSER).status_code == 404
+        assert (
+            client.post(
+                "/api/v1/demo/field-reports/RPT-NONE/verify",
+                headers=BROWSER,
+                json={"decision": "VERIFIED", "notes": "Disabled mode"},
+            ).status_code
+            == 404
+        )
