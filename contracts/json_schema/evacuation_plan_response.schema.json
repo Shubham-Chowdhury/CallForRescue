@@ -293,6 +293,181 @@
       "title": "HazardImpactResult",
       "type": "object"
     },
+    "LivestockHoldingUse": {
+      "additionalProperties": false,
+      "description": "Dedicated holding capacity and one-day provision usage.",
+      "properties": {
+        "assigned_heads": {
+          "minimum": 0,
+          "title": "Assigned Heads",
+          "type": "integer"
+        },
+        "facility_id": {
+          "title": "Facility Id",
+          "type": "string"
+        },
+        "fodder_capacity_kg": {
+          "minimum": 0,
+          "title": "Fodder Capacity Kg",
+          "type": "integer"
+        },
+        "fodder_used_kg": {
+          "minimum": 0,
+          "title": "Fodder Used Kg",
+          "type": "integer"
+        },
+        "head_capacity": {
+          "minimum": 0,
+          "title": "Head Capacity",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "water_capacity_l": {
+          "minimum": 0,
+          "title": "Water Capacity L",
+          "type": "integer"
+        },
+        "water_used_l": {
+          "minimum": 0,
+          "title": "Water Used L",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "facility_id",
+        "name",
+        "head_capacity",
+        "assigned_heads",
+        "fodder_capacity_kg",
+        "fodder_used_kg",
+        "water_capacity_l",
+        "water_used_l"
+      ],
+      "title": "LivestockHoldingUse",
+      "type": "object"
+    },
+    "LivestockMovement": {
+      "additionalProperties": false,
+      "description": "A complete herd movement or an explicitly unresolved group.",
+      "properties": {
+        "animal_type": {
+          "title": "Animal Type",
+          "type": "string"
+        },
+        "arrival_minutes": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival Minutes"
+        },
+        "departure_minutes": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure Minutes"
+        },
+        "facility_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Facility Id"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "head_count": {
+          "exclusiveMinimum": 0,
+          "title": "Head Count",
+          "type": "integer"
+        },
+        "segment_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Segment Ids",
+          "type": "array"
+        },
+        "unresolved_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unresolved Reason"
+        },
+        "zone_id": {
+          "title": "Zone Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "group_id",
+        "zone_id",
+        "animal_type",
+        "head_count"
+      ],
+      "title": "LivestockMovement",
+      "type": "object"
+    },
+    "LivestockPlan": {
+      "additionalProperties": false,
+      "description": "Simulation-only animal allocations backed by a deterministic receipt.",
+      "properties": {
+        "calculation_ref": {
+          "title": "Calculation Ref",
+          "type": "string"
+        },
+        "holding_facilities": {
+          "items": {
+            "$ref": "#/$defs/LivestockHoldingUse"
+          },
+          "minItems": 1,
+          "title": "Holding Facilities",
+          "type": "array"
+        },
+        "movements": {
+          "items": {
+            "$ref": "#/$defs/LivestockMovement"
+          },
+          "minItems": 1,
+          "title": "Movements",
+          "type": "array"
+        }
+      },
+      "required": [
+        "movements",
+        "holding_facilities",
+        "calculation_ref"
+      ],
+      "title": "LivestockPlan",
+      "type": "object"
+    },
     "OfficialApprovalRecord": {
       "additionalProperties": false,
       "description": "Immutable audit record of the authorized human official decision.",
@@ -876,6 +1051,17 @@
     },
     "lifecycle_status": {
       "$ref": "#/$defs/PlanLifecycleStatus"
+    },
+    "livestock_plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LivestockPlan"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "official_approval": {
       "anyOf": [

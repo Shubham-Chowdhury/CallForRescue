@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.core import AppSettings
@@ -29,7 +30,7 @@ def _client(tmp_path: Path) -> TestClient:
 
 
 def test_mask_phone() -> None:
-    assert mask_phone("08249587790") == "*******7790"
+    assert mask_phone("9876543210") == "******3210"
     assert mask_phone("1234") == "****"
 
 
@@ -42,12 +43,17 @@ def test_exotel_recipient_safety_gate_and_dtmf_callback(
     monkeypatch.setenv("EXOTEL_SID", "oslabs1")
     monkeypatch.setenv("EXOTEL_CALLER_ID", "08040270034")
 
+    monkeypatch.setenv("EXOTEL_APP_ID", "1405263")
+    monkeypatch.setenv("EXOTEL_CALLBACK_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("EXOTEL_WEBHOOK_TOKEN", "test-webhook-token")
+    webhook = {"X-Exotel-Webhook-Token": "test-webhook-token"}
+
     # 1. Unauthorized recipient creation rejected (401)
     unauth = client.post(
         "/api/v1/communications/recipients",
         json={
             "recipient_id": "REC-01",
-            "phone_number": "08249587790",
+            "phone_number": "9876543210",
             "scenario_id": "coastal-cyclone-hist-01",
             "zone_id": "ZONE-INLAND-02",
         },
@@ -60,7 +66,7 @@ def test_exotel_recipient_safety_gate_and_dtmf_callback(
         headers={"Authorization": "Bearer ic-live-token"},
         json={
             "recipient_id": "REC-01",
-            "phone_number": "08249587790",
+            "phone_number": "9876543210",
             "scenario_id": "coastal-cyclone-hist-01",
             "zone_id": "ZONE-INLAND-02",
             "preferred_language": "en",
@@ -69,8 +75,8 @@ def test_exotel_recipient_safety_gate_and_dtmf_callback(
         },
     )
     assert rec.status_code == 200
-    assert rec.json()["recipient"]["phone_masked"] == "*******7790"
-    assert "08249587790" not in rec.text
+    assert rec.json()["recipient"]["phone_masked"] == "******3210"
+    assert "9876543210" not in rec.text
 
     # 3. Run scenario -> unapproved plan dispatch MUST fail (409)
     run_resp = client.post(
@@ -121,7 +127,16 @@ def test_exotel_recipient_safety_gate_and_dtmf_callback(
         def json() -> dict:
             return {"Call": {"Sid": "CALL-SID-MOCK-001", "Status": "queued"}}
 
-    monkeypatch.setattr("httpx.Client.post", lambda self, *a, **kw: _FakeResp())
+    calls: list[dict[str, str]] = []
+
+    def mock_post(self, url, *, auth, data):
+        assert url.endswith("/Calls/connect.json")
+        assert data["Url"].endswith("/exoml/start_voice/1405263")
+        assert data["StatusCallbackContentType"] == "application/json"
+        calls.append(data)
+        return _FakeResp()
+
+    monkeypatch.setattr("httpx.Client.post", mock_post)
 
     disp = client.post(
         "/api/v1/communications/dispatch",
@@ -133,28 +148,166 @@ def test_exotel_recipient_safety_gate_and_dtmf_callback(
     assert disp.json()["dispatches"][0]["provider_sid"] == "CALL-SID-MOCK-001"
     assert disp.json()["dispatches"][0]["acknowledgement_status"] == "NONE"
 
-    # 5. Callback with wrong AccountSid -> 403
-    bad_cb = client.post(
-        "/api/v1/communications/exotel/callback",
-        params={"AccountSid": "wrong-sid", "CallSid": "CALL-SID-MOCK-001", "Status": "in-progress"},
+    dispatch_id = disp.json()["dispatches"][0]["dispatch_id"]
+    assert calls[0]["CustomField"] == dispatch_id
+    approved = {
+        "plan_id": plan["plan_id"],
+        "zone_id": "ZONE-INLAND-02",
+        "recipient_id": "REC-01",
+        "expected_plan_revision": plan["plan_revision"],
+    }
+    official = {"Authorization": "Bearer ic-live-token"}
+    assert (
+        client.post(
+            "/api/v1/communications/dispatch", headers=official, json=approved
+        ).status_code
+        == 200
     )
-    assert bad_cb.status_code == 403
+    assert len(calls) == 1
 
-    # 6. ANSWERED callback does NOT mark ACKNOWLEDGED
-    ans_cb = client.post(
-        "/api/v1/communications/exotel/callback",
-        params={"AccountSid": "oslabs1", "CallSid": "CALL-SID-MOCK-001", "Status": "in-progress"},
+    provider = "/api/v1/communications/exotel"
+    identifiers = {"CallSid": "CALL-SID-MOCK-001", "CustomField": dispatch_id}
+    assert (
+        client.post(
+            f"{provider}/callback", json={**identifiers, "Status": "in-progress"}
+        ).status_code
+        == 403
     )
-    assert ans_cb.status_code == 200
-    assert ans_cb.json()["dispatch"]["transport_status"] == "ANSWERED"
-    assert ans_cb.json()["dispatch"]["acknowledgement_status"] == "NONE"
+    assert (
+        client.post(
+            f"{provider}/callback",
+            headers=webhook,
+            json={**identifiers, "Status": "in-progress", "AccountSid": "wrong-sid"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"{provider}/callback",
+            headers=webhook,
+            json={**identifiers, "Status": "in-progress"},
+        ).status_code
+        == 200
+    )
 
-    # 7. Keypad 2 -> ASSISTANCE_REQUESTED + FieldReportRecord created
-    dtmf2 = client.post(
-        "/api/v1/communications/exotel/callback",
-        params={"AccountSid": "oslabs1", "CallSid": "CALL-SID-MOCK-001", "Digits": "2"},
+    assert client.get(f"{provider}/gather", params=identifiers).status_code == 403
+    assert (
+        client.get(
+            f"{provider}/gather",
+            headers=webhook,
+            params={**identifiers, "CallSid": "mismatch"},
+        ).status_code
+        == 404
     )
-    assert dtmf2.status_code == 200
-    assert dtmf2.json()["dispatch"]["acknowledgement_status"] == "ASSISTANCE_REQUESTED"
+    gather = client.get(f"{provider}/gather", headers=webhook, params=identifiers)
+    assert gather.status_code == 200
+    assert gather.headers["cache-control"] == "no-store"
+    prompt = gather.json()
+    assert prompt["max_input_digits"] == 1
+    assert prompt["repeat_menu"] == 0
+    assert prompt["gather_prompt"]["text"].startswith(
+        "This is a CallForRescue simulation exercise, not a real emergency."
+    )
+    assert "ZONE-INLAND-02" in prompt["gather_prompt"]["text"]
+    assert "Press 3" not in prompt["gather_prompt"]["text"]
+    preview = client.post(
+        "/api/v1/communications/preview", headers=official, json=approved
+    )
+    assert preview.json()["text"] == prompt["gather_prompt"]["text"]
+
+    assert (
+        client.get(
+            f"{provider}/passthru",
+            headers=webhook,
+            params={**identifiers, "digits": '"3"'},
+        ).status_code
+        == 409
+    )
+    assert (
+        client.get(
+            f"{provider}/passthru", headers=webhook, params=identifiers
+        ).status_code
+        == 409
+    )
+
+    def dispatch_state():
+        return client.get("/api/v1/communications/dispatches", headers=official).json()[
+            "dispatches"
+        ][0]
+
+    class AfterExpiry(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromisoformat(plan["expires_at"]).astimezone(
+                tz or UTC
+            ) + timedelta(minutes=1)
+
+    with monkeypatch.context() as clock:
+        clock.setattr("app.services.exotel_service.datetime", AfterExpiry)
+        expired = client.get(f"{provider}/gather", headers=webhook, params=identifiers)
+        assert expired.status_code == 409
+        assert "EXPIRED_PLAN" in expired.text
+
+    assert dispatch_state()["acknowledgement_status"] == "NONE"
+    assert dispatch_state()["transport_status"] == "ANSWERED"
+    for digit in ['"1"', '"1"', '"2"', '"2"']:
+        assert (
+            client.get(
+                f"{provider}/passthru",
+                headers=webhook,
+                params={**identifiers, "digits": digit},
+            ).status_code
+            == 200
+        )
+        expected = "ACKNOWLEDGED" if digit == '"1"' else "ASSISTANCE_REQUESTED"
+        assert dispatch_state()["acknowledgement_status"] == expected
     reports = client.get("/api/v1/field-reports").json()["reports"]
-    assert any(r["report_type"] == "ASSISTANCE_REQUEST" and r["target_id"] == "ZONE-INLAND-02" for r in reports)
+    assert (
+        sum(
+            r["report_type"] == "ASSISTANCE_REQUEST"
+            and r["target_id"] == "ZONE-INLAND-02"
+            for r in reports
+        )
+        == 1
+    )
+
+    assert (
+        client.post(
+            f"{provider}/callback",
+            headers=webhook,
+            data={**identifiers, "Status": "completed"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"{provider}/callback",
+            headers=webhook,
+            json={**identifiers, "Status": "in-progress"},
+        ).status_code
+        == 200
+    )
+    assert dispatch_state()["transport_status"] == "COMPLETED"
+
+    assert (
+        client.post(
+            "/api/v1/scenarios/coastal-cyclone-hist-01/world-state",
+            headers=official,
+            json={"reason": "Withdraw approved guidance"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.get(
+            f"{provider}/gather", headers=webhook, params=identifiers
+        ).status_code
+        == 409
+    )
+    assert (
+        client.get(
+            f"{provider}/passthru",
+            headers=webhook,
+            params={**identifiers, "digits": "1"},
+        ).status_code
+        == 409
+    )

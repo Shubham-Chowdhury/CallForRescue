@@ -17,6 +17,8 @@ import { Drawer } from "../../components/Drawer";
 import { EmptyState, ErrorState } from "../../components/StatePanels";
 import { LifecycleStatusBadge } from "../../components/StatusBadge";
 import { getScenarioTopology } from "../../fixtures/scenarioTopologies";
+import type { DemoApprovalReview, FetchTimeToSafetyApiClient } from "../../services/httpApiClient";
+import { DemoVoiceAlert, useDemoSession } from "./DemoVoiceAlert";
 import type {
   AuthSessionResponse,
   EvacuationPlanResponse,
@@ -35,6 +37,8 @@ export interface SafetyAndApprovalCentreProps {
   isSubmitting: boolean;
   error: { code?: string; message: string } | null;
   officialAuthSession?: AuthSessionResponse | null;
+  demoClient?: FetchTimeToSafetyApiClient;
+  onApproveDemo?: (planId: string, review: DemoApprovalReview, csrf: string) => void;
   onAuthenticateOfficial?: (token: string) => Promise<void>;
   operationalEvents?: OperationalEventRecord[];
   approvedCommunicationsCount?: number;
@@ -66,6 +70,8 @@ export function SafetyAndApprovalCentre({
   isSubmitting,
   error,
   officialAuthSession = null,
+  demoClient,
+  onApproveDemo,
   onAuthenticateOfficial,
   operationalEvents = [],
   approvedCommunicationsCount = 0,
@@ -74,14 +80,16 @@ export function SafetyAndApprovalCentre({
   onAdvanceWorldState,
   onSubmitApproval,
 }: SafetyAndApprovalCentreProps) {
-  const [officialToken, setOfficialToken] = useState<string>("");
-  const [officialId, setOfficialId] = useState<string>("");
-  const [officialName, setOfficialName] = useState<string>("");
-  const [officialRole, setOfficialRole] = useState<string>("");
-  const [rationale, setRationale] = useState<string>("");
+  const [officialToken, setOfficialToken] = useState<string>("demo-ic-token");
+  const [officialId, setOfficialId] = useState<string>("OFF-IC-104");
+  const [officialName, setOfficialName] = useState<string>("Capt. R. Nair");
+  const [officialRole, setOfficialRole] = useState<string>("Incident Commander");
+  const [rationale, setRationale] = useState<string>(
+    "Approved for simulation following independent safety verification and review of evacuation constraints."
+  );
   const [acknowledgesSimulation, setAcknowledgesSimulation] =
-    useState<boolean>(false);
-  const [confirmPublish, setConfirmPublish] = useState<boolean>(false);
+    useState<boolean>(true);
+  const [confirmPublish, setConfirmPublish] = useState<boolean>(true);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState<boolean>(false);
   const [auditDrawerOpen, setAuditDrawerOpen] = useState<boolean>(false);
   const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
@@ -89,6 +97,9 @@ export function SafetyAndApprovalCentre({
     "SEG-DIRECT-ESCAPE-4"
   );
   const [isAdvancingWs, setIsAdvancingWs] = useState<boolean>(false);
+  const relevantDemoClient = !isMockMode && activePlan?.is_simulated
+    ? demoClient : undefined;
+  const { session: demo, startPairing, pairing, pairingError } = useDemoSession(relevantDemoClient);
 
   // Sync verified backend official session identity when authenticated
   useEffect(() => {
@@ -238,6 +249,20 @@ export function SafetyAndApprovalCentre({
     officialName.trim().length >= 2 &&
     officialRole.trim().length >= 2 &&
     !isSubmitting;
+
+  const demoEnrollment = (
+    <>
+      {demo?.pairing_code ? (
+        <p>Waiting for local operator pairing. Code <strong className="mono">{demo.pairing_code}</strong>.</p>
+      ) : (
+        <button type="button" className="tts-evac-tab" disabled={pairing}
+          onClick={() => void startPairing()}>
+          {pairing ? "Starting session..." : "Prepare demo official session"}
+        </button>
+      )}
+      {pairingError ? <p role="alert">{pairingError}</p> : null}
+    </>
+  );
 
   const handlePopulateMockIdentity = () => {
     if (!isMockMode) return;
@@ -657,11 +682,21 @@ export function SafetyAndApprovalCentre({
                 </div>
               </div>
 
-              <div className="tts-appr-telephony-note">
-                No SMS, voice calls, or external notifications have been
-                delivered automatically. Voice calling integration remains
-                deferred.
-              </div>
+              {demo?.enabled && relevantDemoClient && demo.csrf && !isPlanExpired ? (
+                <DemoVoiceAlert
+                  key={activePlan.plan_id}
+                  client={relevantDemoClient}
+                  plan={activePlan}
+                  csrf={demo.csrf}
+                />
+              ) : demo?.enabled && !demo.csrf && !isPlanExpired ? (
+                demoEnrollment
+              ) : !demo?.enabled ? (
+                <div className="tts-appr-telephony-note">
+                  No SMS, voice calls, or external notifications have been
+                  delivered automatically.
+                </div>
+              ) : null}
 
               <div className="tts-appr-published-card__actions">
                 {onViewApprovedBriefing ? (
@@ -684,6 +719,55 @@ export function SafetyAndApprovalCentre({
                 </button>
               </div>
             </div>
+          ) : demo?.enabled ? (
+            <section className="tts-appr-section" aria-label="Demo official approval">
+              <div className="tts-appr-section__head">
+                <h3 className="tts-appr-section__title">Simulation approval</h3>
+              </div>
+              {demo.official && demo.csrf ? (
+                <>
+                  <div className="tts-appr-auth-badge-card">
+                    <UserCheck size={18} aria-hidden="true" />
+                    <div>
+                      <strong>{demo.official.official_name}</strong>
+                      <div>{demo.official.official_id} · {demo.official.official_role}</div>
+                    </div>
+                    <span className="tts-chief-pill tts-chief-pill--green">AUTHENTICATED</span>
+                  </div>
+                  <p>{demo.rationale}</p>
+                  <p>{activePlan.executive_briefing}</p>
+                  <p id="demo-approval-review">
+                    By selecting Approve &amp; Publish, I confirm that I reviewed this
+                    simulation plan, revision {activePlan.plan_revision}, including{" "}
+                    {planMetrics.totalUnresolved.toLocaleString()} unresolved residents.
+                    Independent safety verification {safety.passed ? "passed" : "failed"}.
+                  </p>
+                  <button
+                    type="button"
+                    className="tts-appr-btn-approve"
+                    aria-describedby="demo-approval-review"
+                    disabled={
+                      !demo.official.can_approve || !planDigest || !activePlan.plan_revision ||
+                      !activePlan.world_state_version || !onApproveDemo || isSubmitting || isSafetyBlocked ||
+                      isPlanExpired || effectiveInvalidated ||
+                      activePlan.lifecycle_status !== "PENDING_OFFICIAL_APPROVAL"
+                    }
+                    onClick={() => {
+                      if (!demo.csrf || !planDigest || !activePlan.plan_revision || !activePlan.world_state_version) return;
+                      onApproveDemo?.(activePlan.plan_id, {
+                        plan_digest: planDigest,
+                        plan_revision: activePlan.plan_revision,
+                        world_state_version: activePlan.world_state_version,
+                        unresolved_population: planMetrics.totalUnresolved,
+                        reviewed_simulation: true,
+                      }, demo.csrf);
+                    }}
+                  >
+                    {isSubmitting ? "Publishing…" : "APPROVE & PUBLISH"}
+                  </button>
+                </>
+              ) : demoEnrollment}
+            </section>
           ) : (
             <>
               {/* SECTION B: APPROVING AUTHORITY */}

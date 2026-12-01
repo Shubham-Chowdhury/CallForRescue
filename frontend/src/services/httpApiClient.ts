@@ -101,6 +101,39 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
  * - Full `X-TTS-Execution-Mode` support (`fixture_backed`, `chief_deterministic_fallback`, `chief_llm:*`)
  * - Never retains stale metadata across authoritative refreshes
  */
+export interface DemoOfficialSession {
+  enabled: boolean;
+  pairing_code?: string | null;
+  official?: { official_id: string; official_name: string; official_role: string; can_approve: boolean };
+  csrf?: string;
+  rationale?: string;
+}
+
+export interface DemoApprovalReview {
+  plan_digest: string;
+  plan_revision: number;
+  world_state_version: number;
+  unresolved_population: number;
+  reviewed_simulation: true;
+}
+
+export interface DemoVoiceDispatch {
+  dispatch_id: string;
+  transport_status: string;
+  acknowledgement_status: string;
+  provider_sid: string | null;
+  provider_error: string | null;
+}
+
+export interface DemoVoiceReadiness {
+  eligible: boolean;
+  reason: string;
+  recipient?: { phone_masked: string; zone_id: string; preferred_language: string };
+  message?: string;
+  message_hash?: string;
+  dispatch?: DemoVoiceDispatch;
+}
+
 export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -147,6 +180,40 @@ export class FetchTimeToSafetyApiClient implements TimeToSafetyApiClient {
         executionId: null,
       }
     );
+  }
+
+  getDemoSession(withCookie = true): Promise<DemoOfficialSession> {
+    return this.request("/demo/session", {
+      credentials: withCookie ? "include" : "omit", cache: "no-store",
+    });
+  }
+
+  startDemoPairing(): Promise<DemoOfficialSession> {
+    return this.request("/demo/session", { method: "POST", credentials: "include" });
+  }
+
+  approveDemoPlan(planId: string, review: DemoApprovalReview, csrf: string): Promise<OfficialApprovalResponse> {
+    return this.request(`/demo/plans/${encodeURIComponent(planId)}/approval`, {
+      method: "POST", credentials: "include", headers: { "X-Demo-CSRF": csrf },
+      body: JSON.stringify(review),
+    });
+  }
+
+  getDemoVoice(planId: string): Promise<DemoVoiceReadiness> {
+    return this.request(`/demo/plans/${encodeURIComponent(planId)}/voice`, {
+      credentials: "include", cache: "no-store",
+    });
+  }
+
+  sendDemoVoice(
+    planId: string, planRevision: number, worldStateVersion: number, messageHash: string, csrf: string,
+  ): Promise<{ dispatch: DemoVoiceDispatch }> {
+    return this.request(`/demo/plans/${encodeURIComponent(planId)}/voice`, {
+      method: "POST", credentials: "include", headers: { "X-Demo-CSRF": csrf },
+      body: JSON.stringify({
+        plan_revision: planRevision, world_state_version: worldStateVersion, message_hash: messageHash,
+      }),
+    });
   }
 
   getCachedPlanDigest(planId: string): string | undefined {

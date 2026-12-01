@@ -32,6 +32,7 @@ from .models import (
     AgentExecutionRecord,
     ApprovalAuditRecord,
     CalculationReceiptRecord,
+    CommunicationDispatchRecord,
     EvacuationPlanRecord,
     FieldReportRecord,
     OperationalEventRecord,
@@ -53,6 +54,8 @@ class PersistenceConflictError(Exception):
 def compute_plan_digest(plan: EvacuationPlanResponse) -> str:
     """Compute canonical SHA-256 digest over core plan contents (excluding mutable approval)."""
     payload = plan.model_dump(mode="json", exclude={"official_approval", "lifecycle_status"})
+    if plan.livestock_plan is None:
+        payload.pop("livestock_plan", None)
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -126,6 +129,16 @@ class SqlAlchemyPersistenceStore:
                         # changes, while preserving official_approval & ApprovalAuditRecord history.
                         invalidated = plan.model_copy(update={"invalidated_at": now})
                         row.plan_json = invalidated.model_dump_json()
+                        session.execute(
+                            update(CommunicationDispatchRecord)
+                            .where(
+                                CommunicationDispatchRecord.plan_id == plan.plan_id,
+                                CommunicationDispatchRecord.transport_status.in_(
+                                    ["QUEUED", "DISPATCHING", "RINGING", "SUBMISSION_UNKNOWN", "PROVIDER_ACCEPTED"]
+                                ),
+                            )
+                            .values(transport_status="CANCELLED", updated_at=now)
+                        )
                         session.add(
                             OperationalEventRecord(
                                 event_id=f"EVT-{uuid.uuid4().hex[:12].upper()}",

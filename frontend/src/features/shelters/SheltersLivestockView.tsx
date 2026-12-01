@@ -20,6 +20,7 @@ import { getScenarioTopology } from "../../fixtures/scenarioTopologies";
 import type { DistrictMapDataset } from "../../types/commandCenter";
 import type {
   EvacuationPlanResponse,
+  LivestockPlan,
   RouteAssessment,
   ShelterAllocation,
 } from "../../types/contracts";
@@ -33,6 +34,49 @@ export interface SheltersLivestockViewProps {
 }
 
 type ShelterTab = "allocation" | "status" | "resources" | "livestock";
+
+function LivestockResults({ plan }: { plan: LivestockPlan }) {
+  const facilities = new Map(plan.holding_facilities.map((yard) => [yard.facility_id, yard]));
+  return (
+    <>
+      <div className="tts-table-wrap">
+        <table className="tts-table" aria-label="Synthetic herd movements">
+          <thead>
+            <tr><th>Group</th><th>Animals</th><th>Holding yard</th><th>Route</th><th>Timing or constraint</th></tr>
+          </thead>
+          <tbody>
+            {plan.movements.map((move) => (
+              <tr key={move.group_id}>
+                <td>{move.group_id}<div className="mono">{move.zone_id}</div></td>
+                <td>{move.head_count.toLocaleString()} {move.animal_type}</td>
+                <td>{move.facility_id ? facilities.get(move.facility_id)?.name : "Unresolved"}</td>
+                <td className="mono">{move.segment_ids.length ? move.segment_ids.join(" → ") : "—"}</td>
+                <td>{move.unresolved_reason ?? `T+${move.departure_minutes} → T+${move.arrival_minutes} min`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="tts-table-wrap">
+        <table className="tts-table" aria-label="Holding yard resources">
+          <thead>
+            <tr><th>Holding yard</th><th>Animals / places</th><th>Fodder kg / day</th><th>Water L / day</th></tr>
+          </thead>
+          <tbody>
+            {plan.holding_facilities.map((yard) => (
+              <tr key={yard.facility_id}>
+                <td>{yard.name}</td>
+                <td>{yard.assigned_heads} / {yard.head_capacity}</td>
+                <td>{yard.fodder_used_kg.toLocaleString()} / {yard.fodder_capacity_kg.toLocaleString()}</td>
+                <td>{yard.water_used_l.toLocaleString()} / {yard.water_capacity_l.toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
 
 interface ShelterRecord {
   shelterId: string;
@@ -67,6 +111,8 @@ export function SheltersLivestockView({
   isRunningScenario = false,
   onRecalculatePlan,
 }: SheltersLivestockViewProps) {
+  const livestock = activePlan?.livestock_plan;
+  const livestockSummary = activePlan?.division_assessments.find((division) => division.division_id === "DIV-03")?.summary;
   const [activeTab, setActiveTab] = useState<ShelterTab>("allocation");
   const [selectedShelterId, setSelectedShelterId] = useState<string | null>(
     null
@@ -893,16 +939,16 @@ export function SheltersLivestockView({
                           LIVESTOCK PLANNING (DIV-03)
                         </h3>
                         <span className="tts-badge tts-badge--warning mono">
-                          {isMockMode
-                            ? "SYNTHETIC FIXTURE"
-                            : "UNAVAILABLE — DEFERRED"}
+                          {livestock
+                            ? "SYNTHETIC PLAN"
+                            : isMockMode ? "SYNTHETIC FIXTURE" : "UNAVAILABLE"}
                         </span>
                       </div>
-                      {!isMockMode || !dataset ? (
+                      {livestock ? (
+                        <p className="tts-shlt-livestock-note">{livestockSummary}</p>
+                      ) : !isMockMode || !dataset ? (
                         <p className="tts-shlt-livestock-note">
-                          Livestock group telemetry unavailable in current API
-                          contract. Livestock evacuation and resource allocation
-                          is deferred in integrated scenarios.
+                          Livestock group telemetry unavailable for this scenario.
                         </p>
                       ) : (
                         <p className="tts-shlt-livestock-note">
@@ -1068,16 +1114,21 @@ export function SheltersLivestockView({
                       </h3>
                     </div>
                     <span className="tts-badge tts-badge--warning mono">
-                      {isMockMode
-                        ? "SYNTHETIC FIXTURE"
-                        : "UNAVAILABLE — DEFERRED"}
+                      {livestock
+                        ? "SYNTHETIC PLAN"
+                        : isMockMode ? "SYNTHETIC FIXTURE" : "UNAVAILABLE"}
                     </span>
                   </div>
 
-                  {!isMockMode || !dataset ? (
+                  {livestock ? (
+                    <>
+                      <p className="tts-shlt-livestock-note">{livestockSummary}</p>
+                      <LivestockResults plan={livestock} />
+                    </>
+                  ) : !isMockMode || !dataset ? (
                     <EmptyState
-                      title="Livestock group telemetry unavailable in current API contract"
-                      description="UNAVAILABLE — DEFERRED: Synthetic livestock groups are disabled in integrated mode until structured livestock planning endpoints are implemented."
+                      title="Livestock planning unavailable for this scenario"
+                      description="This scenario has no configured livestock groups, compatible corridors or dedicated holding resources."
                     />
                   ) : (
                     <div className="tts-table-wrap">

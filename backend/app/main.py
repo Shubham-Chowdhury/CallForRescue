@@ -10,6 +10,8 @@ from fastapi import FastAPI
 from tts_contracts import CANONICAL_SIMULATION_NOTICE, HealthResponse
 
 from app.api import router as api_v1_router
+from app.api.demo import DemoSessions
+from app.api.demo import router as demo_router
 from app.chief import CHIEFCoordinator
 from app.core import AppSettings, install_middlewares, register_exception_handlers
 from app.engine_adapters.adapter import EngineAdapter
@@ -63,6 +65,7 @@ def create_app(
             "data only; independent safety gate and human approval required)."
         ),
     )
+    application.state.demo_sessions = DemoSessions()
     application.state.settings = cfg
     application.state.orchestration_port = orchestration_port
     application.state.plan_repository = repository
@@ -76,6 +79,7 @@ def create_app(
     install_middlewares(application, cfg)
     register_exception_handlers(application)
     application.include_router(api_v1_router, prefix=cfg.api_prefix)
+    application.include_router(demo_router, prefix=cfg.api_prefix)
     return application
 
 

@@ -207,7 +207,7 @@
         "route_inconsistency_violations": 0,
         "population_conservation_violations": 0
       },
-      "calculation_latency_ms": 0.604
+      "calculation_latency_ms": 0.492
     }
   }
 }

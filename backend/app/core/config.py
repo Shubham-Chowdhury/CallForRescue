@@ -45,6 +45,9 @@ class AppSettings(BaseSettings):
     fixtures_dir: Path = Field(default_factory=_default_fixtures_dir)
     sqlite_db_path: Path | None = None
     official_tokens_json: str = ""
+    demo_mode: bool = False
+    demo_origin: str = "http://127.0.0.1:5173"
+    demo_recipient_id: str = ""
 
     @field_validator("cors_origins", mode="before")
     @classmethod

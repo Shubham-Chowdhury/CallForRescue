@@ -21,6 +21,7 @@ from .engines import (
     ShelterAllocation,
     ZoneTimeToSafetyResult,
 )
+from .livestock import LivestockPlan
 from .safety import OfficialApprovalRecord, SafetyVerificationReport
 from .scenarios import ScenarioMetadata
 
@@ -92,6 +93,7 @@ class EvacuationPlanResponse(StrictContractModel):
     route_assessments: list[RouteAssessment] = Field(..., min_length=1)
     zone_tts_results: list[ZoneTimeToSafetyResult] = Field(..., min_length=1)
     shelter_allocations: list[ShelterAllocation] = Field(..., min_length=1)
+    livestock_plan: LivestockPlan | None = None
     evacuation_waves: list[EvacuationWave] = Field(..., min_length=1)
     division_assessments: list[DivisionAssessment] = Field(..., min_length=5, max_length=5)
     agent_trace: list[AgentExecutionTraceEntry] = Field(..., min_length=1)

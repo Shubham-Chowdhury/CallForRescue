@@ -106,7 +106,7 @@ const DIVISION_SPECS: DivisionSpec[] = [
     title: "Livestock & Resources",
     shortTitle: "LIVESTOCK & RESOURCES",
     responsibility:
-      "Deferred livestock & agricultural evacuation coordination when authoritative livestock telemetry is unavailable.",
+      "Plans synthetic herd movement and holding resources after human evacuation.",
     agents: [{ id: "AGT-06", role: "Livestock & Resources Planner (Lead)" }],
     engines: [],
     icon: PawPrint,
@@ -244,7 +244,10 @@ export function ChiefConsole({
         (d) => d.division_id === spec.id
       );
       const receipts = activePlan.engine_receipts.filter((r) =>
-        spec.engines.includes(r.engine_id)
+        spec.id === "DIV-03"
+          ? r.engine_run_id === activePlan.livestock_plan?.calculation_ref
+          : spec.engines.includes(r.engine_id) &&
+            r.engine_run_id !== activePlan.livestock_plan?.calculation_ref
       );
       const isDeferred = Boolean(
         assessment &&

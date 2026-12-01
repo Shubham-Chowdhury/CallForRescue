@@ -267,6 +267,14 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
             }
 
         def _run_div3(ctx: Mapping[str, Any]) -> dict[str, Any]:
+            d1 = ctx["div1"]
+            if div3.has_synthetic_inputs(d1["dataset"]):
+                d2 = ctx["div2"]
+                assessment, livestock, receipt = div3.run_demo(
+                    d1["dataset"], d1["snapshot"], d1["impacts"],
+                    d2["routes"], d2["allocations"], d2["tts"], effective_request,
+                )
+                return {"assessment": assessment, "livestock": livestock, "receipt": receipt}
             if (
                 chief_plan.accepted
                 and chief_plan.draft is not None
@@ -282,7 +290,6 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                         completed_at=datetime.now(UTC),
                     )
                 }
-            d1 = ctx["div1"]
             assessment = div3.run(d1["dataset"], [d1["receipt"].engine_run_id])
             return {"assessment": assessment}
 
@@ -374,7 +381,8 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                 is_simulated=d1["snapshot"].is_simulated,
                 simulation_notice=CANONICAL_SIMULATION_NOTICE,
                 created_at=now,
-                engine_receipts=d4["receipts"],
+                engine_receipts=d4["receipts"] + ([d3["receipt"]] if "receipt" in d3 else []),
+                livestock_plan=d3.get("livestock"),
                 hazard_impacts=d1["impacts"],
                 route_assessments=d2["routes"],
                 zone_tts_results=d2["tts"],
@@ -415,6 +423,8 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                     "severity_multiplier": request.severity_multiplier,
                     "safety_buffer_minutes": request.safety_buffer_minutes,
                 }
+                if request.segment_closure_times:
+                    state_payload["reviewed_segment_closure_times"] = request.segment_closure_times
                 desired_digest = hashlib.sha256(
                     json.dumps(state_payload, sort_keys=True).encode("utf-8")
                 ).hexdigest()
@@ -507,7 +517,7 @@ class CHIEFCoordinator(CHIEFCoordinatorPort, ScenarioOrchestrationPort):
                 task_id="div3",
                 agent_id=AgentRoleId.OPERATIONS_PLANNER,
                 handler=_run_div3,
-                depends_on=("div1",),
+                depends_on=("div1", "div2"),
             ),
             CoordinatorTask(
                 task_id="div4",

@@ -81,6 +81,8 @@ export function ScenarioLauncher({
   const hasDemoV3Scenario = scenarios.some(
     (s) => s.scenario_id === "coastal-cyclone-demo-v3"
   );
+  const floodDemoId = "brahmaputra-flood-response-demo";
+  const hasFloodDemo = scenarios.some((s) => s.scenario_id === floodDemoId);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -232,6 +234,40 @@ export function ScenarioLauncher({
                   }
                 >
                   Demo V3: Closure @ T+180m + Estuary Block
+                </button>
+              </>
+            ) : null}
+            {hasFloodDemo ? (
+              <>
+                <button
+                  type="button"
+                  className="tts-chip"
+                  onClick={() =>
+                    onApplyDemoPreset({
+                      scenarioId: floodDemoId,
+                      severityMultiplier: 1,
+                      safetyBufferMinutes: 10,
+                      blockedSegments: [],
+                      segmentClosureTimes: {},
+                    })
+                  }
+                >
+                  Brahmaputra Demo: Baseline
+                </button>
+                <button
+                  type="button"
+                  className="tts-chip"
+                  onClick={() =>
+                    onApplyDemoPreset({
+                      scenarioId: floodDemoId,
+                      severityMultiplier: 1,
+                      safetyBufferMinutes: 10,
+                      blockedSegments: ["SEG-ISLAND-BRIDGE"],
+                      segmentClosureTimes: { "SEG-NORTH-CAUSEWAY": 80 },
+                    })
+                  }
+                >
+                  Brahmaputra Demo: Causeway Closure + Island Bridge Failure
                 </button>
               </>
             ) : null}

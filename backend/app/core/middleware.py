@@ -17,7 +17,10 @@ def install_middlewares(app: FastAPI, settings: AppSettings) -> None:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=False,
+        allow_credentials=(
+            settings.demo_mode and settings.prototype_mode
+            and settings.environment in {"development", "demo", "test"}
+        ),
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
         expose_headers=[

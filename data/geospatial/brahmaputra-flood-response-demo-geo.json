@@ -1,0 +1,1461 @@
+{
+  "type": "FeatureCollection",
+  "scenario_id": "brahmaputra-flood-response-demo",
+  "is_simulated": true,
+  "disclaimer": "Fictional schematic coordinates and corridors. For simulation visualization only.",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.235,
+          27.331
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-WEST-WARD",
+        "zone_id": "ZONE-WEST-WARD",
+        "name": "West market ward"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.276,
+          27.28
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-EMBANKMENT",
+        "zone_id": "ZONE-EMBANKMENT",
+        "name": "Embankment settlements"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.298,
+          27.389
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-NORTH-WARD",
+        "zone_id": "ZONE-NORTH-WARD",
+        "name": "North residential ward"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.354,
+          27.34
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-MARKET",
+        "zone_id": "ZONE-MARKET",
+        "name": "Central market and bus depot"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.39,
+          27.405
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-CLINIC",
+        "zone_id": "ZONE-CLINIC",
+        "name": "Clinic and specialist care ward"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.415,
+          27.3
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-PUMPHOUSE",
+        "zone_id": "ZONE-PUMPHOUSE",
+        "name": "Pump-house residential belt"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.482,
+          27.376
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-DEPOT",
+        "zone_id": "ZONE-DEPOT",
+        "name": "East logistics ward"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.477,
+          27.284
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-LOWBANK",
+        "zone_id": "ZONE-LOWBANK",
+        "name": "Low-bank housing"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.546,
+          27.35
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-EAST-WARD",
+        "zone_id": "ZONE-EAST-WARD",
+        "name": "East residential ward"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.554,
+          27.276
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-FERRY",
+        "zone_id": "ZONE-FERRY",
+        "name": "Ferry approach settlements"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.598,
+          27.404
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-RIDGE",
+        "zone_id": "ZONE-RIDGE",
+        "name": "Ridge fringe villages"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.511,
+          27.221
+        ]
+      },
+      "properties": {
+        "layer": "zone_centroid",
+        "id": "ZONE-RIVER-ISLAND",
+        "zone_id": "ZONE-RIVER-ISLAND",
+        "name": "River island settlements"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.28,
+          27.326
+        ]
+      },
+      "properties": {
+        "layer": "junction",
+        "id": "JCT-WEST-LOW"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.299,
+          27.407
+        ]
+      },
+      "properties": {
+        "layer": "junction",
+        "id": "JCT-WEST-HIGH"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.38,
+          27.345
+        ]
+      },
+      "properties": {
+        "layer": "junction",
+        "id": "JCT-CENTRAL-LOW"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.403,
+          27.423
+        ]
+      },
+      "properties": {
+        "layer": "junction",
+        "id": "JCT-CENTRAL-HIGH"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.491,
+          27.316
+        ]
+      },
+      "properties": {
+        "layer": "junction",
+        "id": "JCT-EAST-LOW"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.51,
+          27.401
+        ]
+      },
+      "properties": {
+        "layer": "junction",
+        "id": "JCT-EAST-HIGH"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.564,
+          27.413
+        ]
+      },
+      "properties": {
+        "layer": "junction",
+        "id": "JCT-RIDGE"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.526,
+          27.275
+        ]
+      },
+      "properties": {
+        "layer": "junction",
+        "id": "JCT-FERRY"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.255,
+          27.403
+        ]
+      },
+      "properties": {
+        "layer": "shelter",
+        "id": "SHLT-WEST-COLLEGE",
+        "node_id": "NODE-SHLT-WEST-COLLEGE",
+        "name": "West elevated college campus"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.329,
+          27.433
+        ]
+      },
+      "properties": {
+        "layer": "shelter",
+        "id": "SHLT-WEST-SPORTS",
+        "node_id": "NODE-SHLT-WEST-SPORTS",
+        "name": "Northwest sports complex"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.42,
+          27.446
+        ]
+      },
+      "properties": {
+        "layer": "shelter",
+        "id": "SHLT-CENTRAL-HOSPITAL",
+        "node_id": "NODE-SHLT-CENTRAL-HOSPITAL",
+        "name": "Central medical relief campus"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.453,
+          27.405
+        ]
+      },
+      "properties": {
+        "layer": "shelter",
+        "id": "SHLT-CENTRAL-SCHOOL",
+        "node_id": "NODE-SHLT-CENTRAL-SCHOOL",
+        "name": "Central elevated school campus"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.534,
+          27.429
+        ]
+      },
+      "properties": {
+        "layer": "shelter",
+        "id": "SHLT-EAST-COLLEGE",
+        "node_id": "NODE-SHLT-EAST-COLLEGE",
+        "name": "East elevated college campus"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          94.615,
+          27.453
+        ]
+      },
+      "properties": {
+        "layer": "shelter",
+        "id": "SHLT-RIDGE-DEPOT",
+        "node_id": "NODE-SHLT-RIDGE-DEPOT",
+        "name": "Ridge relief and logistics centre"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.235,
+            27.331
+          ],
+          [
+            94.28,
+            27.326
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-WEST-WARD-ACCESS",
+        "segment_id": "SEG-WEST-WARD-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.235,
+            27.331
+          ],
+          [
+            94.299,
+            27.407
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-WEST-WARD-ALTERNATE",
+        "segment_id": "SEG-WEST-WARD-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.276,
+            27.28
+          ],
+          [
+            94.28,
+            27.326
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-EMBANKMENT-ACCESS",
+        "segment_id": "SEG-EMBANKMENT-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.276,
+            27.28
+          ],
+          [
+            94.38,
+            27.345
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-EMBANKMENT-ALTERNATE",
+        "segment_id": "SEG-EMBANKMENT-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.298,
+            27.389
+          ],
+          [
+            94.299,
+            27.407
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-NORTH-WARD-ACCESS",
+        "segment_id": "SEG-NORTH-WARD-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.298,
+            27.389
+          ],
+          [
+            94.403,
+            27.423
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-NORTH-WARD-ALTERNATE",
+        "segment_id": "SEG-NORTH-WARD-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.354,
+            27.34
+          ],
+          [
+            94.38,
+            27.345
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-MARKET-ACCESS",
+        "segment_id": "SEG-MARKET-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.354,
+            27.34
+          ],
+          [
+            94.403,
+            27.423
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-MARKET-ALTERNATE",
+        "segment_id": "SEG-MARKET-ALTERNATE",
+        "status": "CONGESTED"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.39,
+            27.405
+          ],
+          [
+            94.403,
+            27.423
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CLINIC-ACCESS",
+        "segment_id": "SEG-CLINIC-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.39,
+            27.405
+          ],
+          [
+            94.299,
+            27.407
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CLINIC-ALTERNATE",
+        "segment_id": "SEG-CLINIC-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.415,
+            27.3
+          ],
+          [
+            94.38,
+            27.345
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-PUMPHOUSE-ACCESS",
+        "segment_id": "SEG-PUMPHOUSE-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.415,
+            27.3
+          ],
+          [
+            94.491,
+            27.316
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-PUMPHOUSE-ALTERNATE",
+        "segment_id": "SEG-PUMPHOUSE-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.482,
+            27.376
+          ],
+          [
+            94.51,
+            27.401
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-DEPOT-ACCESS",
+        "segment_id": "SEG-DEPOT-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.482,
+            27.376
+          ],
+          [
+            94.491,
+            27.316
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-DEPOT-ALTERNATE",
+        "segment_id": "SEG-DEPOT-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.477,
+            27.284
+          ],
+          [
+            94.491,
+            27.316
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-LOWBANK-ACCESS",
+        "segment_id": "SEG-LOWBANK-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.477,
+            27.284
+          ],
+          [
+            94.526,
+            27.275
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-LOWBANK-ALTERNATE",
+        "segment_id": "SEG-LOWBANK-ALTERNATE",
+        "status": "CONGESTED"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.546,
+            27.35
+          ],
+          [
+            94.51,
+            27.401
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-EAST-WARD-ACCESS",
+        "segment_id": "SEG-EAST-WARD-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.546,
+            27.35
+          ],
+          [
+            94.564,
+            27.413
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-EAST-WARD-ALTERNATE",
+        "segment_id": "SEG-EAST-WARD-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.554,
+            27.276
+          ],
+          [
+            94.526,
+            27.275
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-FERRY-ACCESS",
+        "segment_id": "SEG-FERRY-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.554,
+            27.276
+          ],
+          [
+            94.491,
+            27.316
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-FERRY-ALTERNATE",
+        "segment_id": "SEG-FERRY-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.598,
+            27.404
+          ],
+          [
+            94.564,
+            27.413
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-RIDGE-ACCESS",
+        "segment_id": "SEG-RIDGE-ACCESS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.598,
+            27.404
+          ],
+          [
+            94.51,
+            27.401
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-RIDGE-ALTERNATE",
+        "segment_id": "SEG-RIDGE-ALTERNATE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.511,
+            27.221
+          ],
+          [
+            94.526,
+            27.275
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-ISLAND-BRIDGE",
+        "segment_id": "SEG-ISLAND-BRIDGE",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.28,
+            27.326
+          ],
+          [
+            94.299,
+            27.407
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-WEST-RAMP",
+        "segment_id": "SEG-WEST-RAMP",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.28,
+            27.326
+          ],
+          [
+            94.38,
+            27.345
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-WEST-TRUNK",
+        "segment_id": "SEG-WEST-TRUNK",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.38,
+            27.345
+          ],
+          [
+            94.403,
+            27.423
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-NORTH-CAUSEWAY",
+        "segment_id": "SEG-NORTH-CAUSEWAY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.299,
+            27.407
+          ],
+          [
+            94.403,
+            27.423
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CENTRAL-RING-ROAD",
+        "segment_id": "SEG-CENTRAL-RING-ROAD",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.38,
+            27.345
+          ],
+          [
+            94.491,
+            27.316
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CENTRAL-LOW-TRUNK",
+        "segment_id": "SEG-CENTRAL-LOW-TRUNK",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.403,
+            27.423
+          ],
+          [
+            94.51,
+            27.401
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CENTRAL-HIGH-TRUNK",
+        "segment_id": "SEG-CENTRAL-HIGH-TRUNK",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.491,
+            27.316
+          ],
+          [
+            94.51,
+            27.401
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-EAST-RAMP",
+        "segment_id": "SEG-EAST-RAMP",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.526,
+            27.275
+          ],
+          [
+            94.491,
+            27.316
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-FERRY-BUND",
+        "segment_id": "SEG-FERRY-BUND",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.51,
+            27.401
+          ],
+          [
+            94.564,
+            27.413
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-EAST-RIDGE-APPROACH",
+        "segment_id": "SEG-EAST-RIDGE-APPROACH",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.526,
+            27.275
+          ],
+          [
+            94.564,
+            27.413
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-FERRY-RIDGE-BYPASS",
+        "segment_id": "SEG-FERRY-RIDGE-BYPASS",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.28,
+            27.326
+          ],
+          [
+            94.526,
+            27.275
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-SOUTH-LEVEE-SERVICE",
+        "segment_id": "SEG-SOUTH-LEVEE-SERVICE",
+        "status": "FLOODED"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.299,
+            27.407
+          ],
+          [
+            94.255,
+            27.403
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-WEST-COLLEGE-ENTRY",
+        "segment_id": "SEG-WEST-COLLEGE-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.28,
+            27.326
+          ],
+          [
+            94.255,
+            27.403
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-WEST-COLLEGE-RELIEF-ENTRY",
+        "segment_id": "SEG-WEST-COLLEGE-RELIEF-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.299,
+            27.407
+          ],
+          [
+            94.329,
+            27.433
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-WEST-SPORTS-ENTRY",
+        "segment_id": "SEG-WEST-SPORTS-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.403,
+            27.423
+          ],
+          [
+            94.329,
+            27.433
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-WEST-SPORTS-RELIEF-ENTRY",
+        "segment_id": "SEG-WEST-SPORTS-RELIEF-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.403,
+            27.423
+          ],
+          [
+            94.42,
+            27.446
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CENTRAL-HOSPITAL-ENTRY",
+        "segment_id": "SEG-CENTRAL-HOSPITAL-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.51,
+            27.401
+          ],
+          [
+            94.42,
+            27.446
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CENTRAL-HOSPITAL-RELIEF-ENTRY",
+        "segment_id": "SEG-CENTRAL-HOSPITAL-RELIEF-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.403,
+            27.423
+          ],
+          [
+            94.453,
+            27.405
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CENTRAL-SCHOOL-ENTRY",
+        "segment_id": "SEG-CENTRAL-SCHOOL-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.51,
+            27.401
+          ],
+          [
+            94.453,
+            27.405
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-CENTRAL-SCHOOL-RELIEF-ENTRY",
+        "segment_id": "SEG-CENTRAL-SCHOOL-RELIEF-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.51,
+            27.401
+          ],
+          [
+            94.534,
+            27.429
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-EAST-COLLEGE-ENTRY",
+        "segment_id": "SEG-EAST-COLLEGE-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.564,
+            27.413
+          ],
+          [
+            94.534,
+            27.429
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-EAST-COLLEGE-RELIEF-ENTRY",
+        "segment_id": "SEG-EAST-COLLEGE-RELIEF-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.564,
+            27.413
+          ],
+          [
+            94.615,
+            27.453
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-RIDGE-DEPOT-ENTRY",
+        "segment_id": "SEG-RIDGE-DEPOT-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.51,
+            27.401
+          ],
+          [
+            94.615,
+            27.453
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "operational_road",
+        "id": "SEG-RIDGE-DEPOT-RELIEF-ENTRY",
+        "segment_id": "SEG-RIDGE-DEPOT-RELIEF-ENTRY",
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            94.2,
+            27.255
+          ],
+          [
+            94.29,
+            27.243
+          ],
+          [
+            94.37,
+            27.25
+          ],
+          [
+            94.43,
+            27.251
+          ],
+          [
+            94.5,
+            27.244
+          ],
+          [
+            94.57,
+            27.239
+          ],
+          [
+            94.64,
+            27.253
+          ]
+        ]
+      },
+      "properties": {
+        "layer": "river_geometry",
+        "id": "SCHEMATIC-RIVER",
+        "name": "Synthetic river corridor"
+      }
+    }
+  ]
+}

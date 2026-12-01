@@ -10,6 +10,7 @@ DIV-05: Independent Safety and Verification (non-overridable SafetyVerifier)
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 from pydantic import BaseModel
 from tts_contracts import (
@@ -29,6 +30,8 @@ from tts_contracts import (
     ZoneEvacuationStatus,
     ZoneTimeToSafetyResult,
 )
+from tts_contracts.livestock import LivestockPlan
+from tts_engines.livestock_demo import LivestockInputs, plan_synthetic_livestock
 
 from app.agents import DeterministicToolRegistry
 from app.providers import (
@@ -246,6 +249,58 @@ class LivestockAndResourcesDivision:
 
     division_id = DivisionId.DIV_03
     lead_agent = AgentRoleId.OPERATIONS_PLANNER
+
+    @staticmethod
+    def has_synthetic_inputs(dataset: ScenarioDataset) -> bool:
+        return (
+            dataset.metadata.is_simulated
+            and dataset.metadata.scenario_id == "brahmaputra-flood-response-demo"
+        )
+
+    def run_demo(
+        self,
+        dataset: ScenarioDataset,
+        snapshot: HazardFeedSnapshot,
+        impacts: list[HazardImpactResult],
+        human_routes: list[RouteAssessment],
+        human_allocations: list[ShelterAllocation],
+        human_tts: list[ZoneTimeToSafetyResult],
+        request: ScenarioRunRequest,
+    ) -> tuple[DivisionAssessment, LivestockPlan, EngineCalculationReceipt]:
+        source = Path(__file__).resolve().parents[3] / "data/scenarios/brahmaputra-flood-response-demo-livestock.json"
+        inputs = LivestockInputs.model_validate_json(source.read_text(encoding="utf-8-sig"))
+        populated = {(a.zone_id, a.shelter_id) for a in human_allocations if a.assigned_population > 0}
+        clearance_by_zone = {
+            z.zone_id: z.time_to_safety_minutes for z in human_tts
+        }
+        human_clearance: dict[str, float] = {}
+        for route in human_routes:
+            if not route.is_available or (route.zone_id, route.destination_shelter_id) not in populated:
+                continue
+            clearance = clearance_by_zone.get(route.zone_id)
+            for segment in route.segment_ids:
+                human_clearance[segment] = max(
+                    human_clearance.get(segment, 0), clearance if clearance is not None else float("inf")
+                )
+
+        plan, receipt = plan_synthetic_livestock(
+            inputs, dataset, impacts,
+            set(snapshot.blocked_segment_ids) | set(request.blocked_road_segment_ids),
+            request.segment_closure_times, human_clearance, request.safety_buffer_minutes,
+        )
+        assigned = sum(m.head_count for m in plan.movements if m.facility_id is not None)
+        unresolved = sum(m.head_count for m in plan.movements if m.facility_id is None)
+        return (
+            DivisionAssessment(
+                division_id=self.division_id, lead_agent=self.lead_agent,
+                summary=f"Synthetic livestock: {assigned:,} assigned and {unresolved:,} unresolved. Human routes have priority.",
+                referenced_calculation_ids=[receipt.engine_run_id],
+                warnings=[f"{m.group_id}: {m.unresolved_reason}" for m in plan.movements if m.unresolved_reason],
+                completed_at=receipt.computed_at,
+            ),
+            plan,
+            receipt,
+        )
 
     def run(
         self,

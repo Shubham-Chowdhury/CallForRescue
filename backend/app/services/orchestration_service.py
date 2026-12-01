@@ -40,8 +40,11 @@ _CRITICAL_BLOCK_TRIGGERS = frozenset({"SEG-NORTH-OVERPASS", "SEG-HIGHLAND-RISE"}
 
 def compute_plan_digest(plan: EvacuationPlanResponse) -> str:
     """Compute canonical SHA-256 hex prefix digest over plan content excluding approval."""
+    exclude = {"official_approval"}
+    if plan.livestock_plan is None:
+        exclude.add("livestock_plan")
     canonical = json.dumps(
-        plan.model_dump(mode="json", exclude={"official_approval"}),
+        plan.model_dump(mode="json", exclude=exclude),
         sort_keys=True,
         separators=(",", ":"),
     ).encode("utf-8")

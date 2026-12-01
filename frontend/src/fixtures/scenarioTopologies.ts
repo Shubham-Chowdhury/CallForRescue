@@ -1,4 +1,5 @@
 import type { LonLat } from "../types/commandCenter";
+import { brahmaputraFloodTopology } from "./brahmaputraFloodTopology";
 import coastalCycloneDemoV3Geo from "./coastalCycloneDemoV3Geo.json";
 
 export interface ContextGeoFeature {
@@ -141,6 +142,7 @@ const SYNTHETIC_OVERLAY_DISCLAIMER =
  * Strictly returned only when `scenario_id` matches a verified overlay ID.
  */
 const SCENARIO_TOPOLOGIES: Record<string, ScenarioTopologyOverlay> = {
+  [brahmaputraFloodTopology.scenario_id]: brahmaputraFloodTopology,
   "coastal-cyclone-hist-01": {
     scenario_id: "coastal-cyclone-hist-01",
     region_name: "Subansiri Coastal Basin",
@@ -605,10 +607,14 @@ export function resolveRoutePolyline(
     overlay.road_segments.map((seg) => [seg.segment_id, seg])
   );
   const points: LonLat[] = [];
+  let currentNode = zoneId;
   for (const segId of segmentIds) {
     const seg = segMap.get(segId);
     if (!seg) continue;
-    for (const pt of seg.exact_coordinates) {
+    const reversed = seg.to_node === currentNode;
+    const coordinates = reversed ? [...seg.exact_coordinates].reverse() : seg.exact_coordinates;
+    currentNode = reversed ? seg.from_node : seg.to_node;
+    for (const pt of coordinates) {
       const prev = points[points.length - 1];
       if (!prev || prev[0] !== pt[0] || prev[1] !== pt[1]) {
         points.push(pt);

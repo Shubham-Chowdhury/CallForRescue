@@ -34,6 +34,7 @@ import {
   FetchTimeToSafetyApiClient,
   TimeToSafetyApiError,
   type BackendExecutionMode,
+  type DemoApprovalReview,
 } from "./services/httpApiClient";
 import { FixtureMockApiClient } from "./services/mockApiClient";
 import {
@@ -490,6 +491,49 @@ export function App({
 
   const cachedPlanId = cachedPlan?.plan_id ?? null;
 
+  useEffect(() => {
+    if (isMockMode || !isOnline || activePlanIdRef.current ||
+        !(defaultLiveClient instanceof FetchTimeToSafetyApiClient)) return;
+    const planId = new URLSearchParams(window.location.search).get("demoPlan");
+    if (!planId || !/^PLAN-CHIEF-[A-F0-9]{10}$/.test(planId)) return;
+
+    const generation = planGenerationRef.current;
+    let active = true;
+    void (async () => {
+      try {
+        const demo = await defaultLiveClient.getDemoSession(false);
+        if (!demo.enabled) return;
+        const plan = await defaultLiveClient.getPlan(planId);
+        const isExpired =
+          typeof plan.expires_at === "string" &&
+          Number.isFinite(Date.parse(plan.expires_at)) &&
+          Date.parse(plan.expires_at) <= Date.now();
+        if (
+          !active ||
+          activePlanIdRef.current ||
+          planGenerationRef.current !== generation ||
+          !plan.is_simulated ||
+          Boolean(plan.invalidated_at) ||
+          isExpired
+        ) {
+          if (Boolean(plan.invalidated_at) || isExpired) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete("demoPlan");
+            window.history.replaceState({}, "", cleanUrl.toString());
+          }
+          return;
+        }
+        setActivePlan(plan);
+        setSelectedScenarioId(plan.scenario_id);
+        setCommandSubTab("approvals");
+        syncMetadataForPlan(plan.plan_id);
+      } catch {
+        // The regular scenario workspace remains available if the saved plan cannot be loaded.
+      }
+    })();
+    return () => { active = false; };
+  }, [isMockMode, isOnline, defaultLiveClient, syncMetadataForPlan]);
+
   const refreshActivePlanAuthoritative = useCallback(async () => {
     if (isMockMode || !isOnline) return;
     const capturedGen = planGenerationRef.current;
@@ -834,9 +878,10 @@ export function App({
 
   const handleSubmitApproval = async (
     planId: string,
-    payload: OfficialApprovalRequest,
+    payload: OfficialApprovalRequest | null,
     officialToken: string,
-    expectedPlanDigest?: string
+    expectedPlanDigest?: string,
+    demoAction?: { review: DemoApprovalReview; csrf: string }
   ) => {
     setIsSubmittingApproval(true);
     setApprovalError(null);
@@ -844,7 +889,7 @@ export function App({
       activeWorldStateVersion && /^\d+$/.test(activeWorldStateVersion)
         ? Number.parseInt(activeWorldStateVersion, 10)
         : activePlan?.world_state_version ?? null;
-    const enrichedPayload: OfficialApprovalRequest = {
+    const enrichedPayload: OfficialApprovalRequest | null = payload ? {
       ...payload,
       ...(parsedWsVersion !== null
         ? { expected_world_state_version: parsedWsVersion }
@@ -852,12 +897,16 @@ export function App({
       ...(activePlan?.plan_revision !== undefined
         ? { expected_plan_revision: activePlan.plan_revision }
         : {}),
-    };
+    } : null;
     try {
-      await activeClient.submitOfficialApproval(planId, enrichedPayload, {
-        officialToken,
-        expectedPlanDigest,
-      });
+      if (demoAction && !isMockMode && defaultLiveClient instanceof FetchTimeToSafetyApiClient) {
+        await defaultLiveClient.approveDemoPlan(planId, demoAction.review, demoAction.csrf);
+      } else if (enrichedPayload) {
+        await activeClient.submitOfficialApproval(planId, enrichedPayload, {
+          officialToken,
+          expectedPlanDigest,
+        });
+      }
     } catch (err: unknown) {
       setApprovalError(normalizeError(err));
     } finally {
@@ -1351,6 +1400,10 @@ export function App({
               error={approvalError}
               officialAuthSession={officialAuthSession}
               onAuthenticateOfficial={handleAuthenticateOfficial}
+              demoClient={defaultLiveClient instanceof FetchTimeToSafetyApiClient ? defaultLiveClient : undefined}
+              onApproveDemo={(planId, review, csrf) => {
+                void handleSubmitApproval(planId, null, "", undefined, { review, csrf });
+              }}
               operationalEvents={operationalEvents}
               approvedCommunicationsCount={approvedBriefings.length}
               onReviewFullPlan={() => setCommandSubTab("evacuation")}

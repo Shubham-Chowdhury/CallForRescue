@@ -1,0 +1,743 @@
+{
+  "metadata": {
+    "scenario_id": "brahmaputra-flood-response-demo",
+    "title": "Brahmaputra Flood Response — District-Scale Simulation",
+    "hazard_type": "riverine_flood",
+    "region_name": "Fictional Upper Brahmaputra flood district, Assam",
+    "provider_type": "synthetic_simulation",
+    "data_provenance": "simulated",
+    "is_simulated": true,
+    "provenance_label": "Synthetic Assam-inspired river flood exercise",
+    "summary": "District-scale exercise with 12 population zones, six shelters, alternate ground routes, a timed causeway closure, and bridge isolation."
+  },
+  "zones": [
+    {
+      "zone_id": "ZONE-WEST-WARD",
+      "name": "West market ward",
+      "centroid": {
+        "lon": 94.235,
+        "lat": 27.331
+      },
+      "total_population": 5800,
+      "vulnerable_population": 1150,
+      "critical_facilities": [
+        "Market first-aid post"
+      ],
+      "baseline_mobilization_minutes": 26,
+      "baseline_clearance_minutes": 30
+    },
+    {
+      "zone_id": "ZONE-EMBANKMENT",
+      "name": "Embankment settlements",
+      "centroid": {
+        "lon": 94.276,
+        "lat": 27.28
+      },
+      "total_population": 4600,
+      "vulnerable_population": 1040,
+      "critical_facilities": [
+        "Embankment health subcentre"
+      ],
+      "baseline_mobilization_minutes": 31,
+      "baseline_clearance_minutes": 34
+    },
+    {
+      "zone_id": "ZONE-NORTH-WARD",
+      "name": "North residential ward",
+      "centroid": {
+        "lon": 94.298,
+        "lat": 27.389
+      },
+      "total_population": 3900,
+      "vulnerable_population": 720,
+      "critical_facilities": [
+        "North primary school"
+      ],
+      "baseline_mobilization_minutes": 24,
+      "baseline_clearance_minutes": 26
+    },
+    {
+      "zone_id": "ZONE-MARKET",
+      "name": "Central market and bus depot",
+      "centroid": {
+        "lon": 94.354,
+        "lat": 27.34
+      },
+      "total_population": 6200,
+      "vulnerable_population": 980,
+      "critical_facilities": [
+        "Central bus depot"
+      ],
+      "baseline_mobilization_minutes": 29,
+      "baseline_clearance_minutes": 35
+    },
+    {
+      "zone_id": "ZONE-CLINIC",
+      "name": "Clinic and specialist care ward",
+      "centroid": {
+        "lon": 94.39,
+        "lat": 27.405
+      },
+      "total_population": 4100,
+      "vulnerable_population": 1430,
+      "critical_facilities": [
+        "Clinic and oxygen store"
+      ],
+      "baseline_mobilization_minutes": 35,
+      "baseline_clearance_minutes": 31
+    },
+    {
+      "zone_id": "ZONE-PUMPHOUSE",
+      "name": "Pump-house residential belt",
+      "centroid": {
+        "lon": 94.415,
+        "lat": 27.3
+      },
+      "total_population": 4800,
+      "vulnerable_population": 990,
+      "critical_facilities": [
+        "Water pumping station"
+      ],
+      "baseline_mobilization_minutes": 28,
+      "baseline_clearance_minutes": 34
+    },
+    {
+      "zone_id": "ZONE-DEPOT",
+      "name": "East logistics ward",
+      "centroid": {
+        "lon": 94.482,
+        "lat": 27.376
+      },
+      "total_population": 3500,
+      "vulnerable_population": 540,
+      "critical_facilities": [
+        "Logistics depot"
+      ],
+      "baseline_mobilization_minutes": 25,
+      "baseline_clearance_minutes": 27
+    },
+    {
+      "zone_id": "ZONE-LOWBANK",
+      "name": "Low-bank housing",
+      "centroid": {
+        "lon": 94.477,
+        "lat": 27.284
+      },
+      "total_population": 5600,
+      "vulnerable_population": 1520,
+      "critical_facilities": [
+        "Community health post"
+      ],
+      "baseline_mobilization_minutes": 33,
+      "baseline_clearance_minutes": 31
+    },
+    {
+      "zone_id": "ZONE-EAST-WARD",
+      "name": "East residential ward",
+      "centroid": {
+        "lon": 94.546,
+        "lat": 27.35
+      },
+      "total_population": 5400,
+      "vulnerable_population": 910,
+      "critical_facilities": [
+        "East secondary school"
+      ],
+      "baseline_mobilization_minutes": 27,
+      "baseline_clearance_minutes": 31
+    },
+    {
+      "zone_id": "ZONE-FERRY",
+      "name": "Ferry approach settlements",
+      "centroid": {
+        "lon": 94.554,
+        "lat": 27.276
+      },
+      "total_population": 3600,
+      "vulnerable_population": 810,
+      "critical_facilities": [
+        "Ferry landing post"
+      ],
+      "baseline_mobilization_minutes": 27,
+      "baseline_clearance_minutes": 28
+    },
+    {
+      "zone_id": "ZONE-RIDGE",
+      "name": "Ridge fringe villages",
+      "centroid": {
+        "lon": 94.598,
+        "lat": 27.404
+      },
+      "total_population": 2700,
+      "vulnerable_population": 430,
+      "critical_facilities": [
+        "Ridge communications mast"
+      ],
+      "baseline_mobilization_minutes": 21,
+      "baseline_clearance_minutes": 23
+    },
+    {
+      "zone_id": "ZONE-RIVER-ISLAND",
+      "name": "River island settlements",
+      "centroid": {
+        "lon": 94.511,
+        "lat": 27.221
+      },
+      "total_population": 2100,
+      "vulnerable_population": 680,
+      "critical_facilities": [
+        "Island health outpost"
+      ],
+      "baseline_mobilization_minutes": 27,
+      "baseline_clearance_minutes": 27
+    }
+  ],
+  "road_segments": [
+    {
+      "segment_id": "SEG-WEST-WARD-ACCESS",
+      "from_node": "ZONE-WEST-WARD",
+      "to_node": "JCT-WEST-LOW",
+      "distance_km": 5.03,
+      "base_travel_minutes": 8,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-WEST-WARD-ALTERNATE",
+      "from_node": "ZONE-WEST-WARD",
+      "to_node": "JCT-WEST-HIGH",
+      "distance_km": 11.82,
+      "base_travel_minutes": 14,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-EMBANKMENT-ACCESS",
+      "from_node": "ZONE-EMBANKMENT",
+      "to_node": "JCT-WEST-LOW",
+      "distance_km": 5.74,
+      "base_travel_minutes": 12,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-EMBANKMENT-ALTERNATE",
+      "from_node": "ZONE-EMBANKMENT",
+      "to_node": "JCT-CENTRAL-LOW",
+      "distance_km": 14.08,
+      "base_travel_minutes": 22,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-NORTH-WARD-ACCESS",
+      "from_node": "ZONE-NORTH-WARD",
+      "to_node": "JCT-WEST-HIGH",
+      "distance_km": 2.24,
+      "base_travel_minutes": 7,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-NORTH-WARD-ALTERNATE",
+      "from_node": "ZONE-NORTH-WARD",
+      "to_node": "JCT-CENTRAL-HIGH",
+      "distance_km": 12.39,
+      "base_travel_minutes": 18,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-MARKET-ACCESS",
+      "from_node": "ZONE-MARKET",
+      "to_node": "JCT-CENTRAL-LOW",
+      "distance_km": 2.95,
+      "base_travel_minutes": 7,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-MARKET-ALTERNATE",
+      "from_node": "ZONE-MARKET",
+      "to_node": "JCT-CENTRAL-HIGH",
+      "distance_km": 11.66,
+      "base_travel_minutes": 19,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "CONGESTED",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-CLINIC-ACCESS",
+      "from_node": "ZONE-CLINIC",
+      "to_node": "JCT-CENTRAL-HIGH",
+      "distance_km": 2.66,
+      "base_travel_minutes": 8,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-CLINIC-ALTERNATE",
+      "from_node": "ZONE-CLINIC",
+      "to_node": "JCT-WEST-HIGH",
+      "distance_km": 10.09,
+      "base_travel_minutes": 24,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-PUMPHOUSE-ACCESS",
+      "from_node": "ZONE-PUMPHOUSE",
+      "to_node": "JCT-CENTRAL-LOW",
+      "distance_km": 6.81,
+      "base_travel_minutes": 10,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-PUMPHOUSE-ALTERNATE",
+      "from_node": "ZONE-PUMPHOUSE",
+      "to_node": "JCT-EAST-LOW",
+      "distance_km": 8.66,
+      "base_travel_minutes": 18,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-DEPOT-ACCESS",
+      "from_node": "ZONE-DEPOT",
+      "to_node": "JCT-EAST-HIGH",
+      "distance_km": 4.39,
+      "base_travel_minutes": 9,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-DEPOT-ALTERNATE",
+      "from_node": "ZONE-DEPOT",
+      "to_node": "JCT-EAST-LOW",
+      "distance_km": 7.53,
+      "base_travel_minutes": 14,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-LOWBANK-ACCESS",
+      "from_node": "ZONE-LOWBANK",
+      "to_node": "JCT-EAST-LOW",
+      "distance_km": 4.27,
+      "base_travel_minutes": 8,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-LOWBANK-ALTERNATE",
+      "from_node": "ZONE-LOWBANK",
+      "to_node": "JCT-FERRY",
+      "distance_km": 5.55,
+      "base_travel_minutes": 13,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "CONGESTED",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-EAST-WARD-ACCESS",
+      "from_node": "ZONE-EAST-WARD",
+      "to_node": "JCT-EAST-HIGH",
+      "distance_km": 7.49,
+      "base_travel_minutes": 12,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-EAST-WARD-ALTERNATE",
+      "from_node": "ZONE-EAST-WARD",
+      "to_node": "JCT-RIDGE",
+      "distance_km": 8.08,
+      "base_travel_minutes": 16,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-FERRY-ACCESS",
+      "from_node": "ZONE-FERRY",
+      "to_node": "JCT-FERRY",
+      "distance_km": 3.11,
+      "base_travel_minutes": 8,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-FERRY-ALTERNATE",
+      "from_node": "ZONE-FERRY",
+      "to_node": "JCT-EAST-LOW",
+      "distance_km": 8.57,
+      "base_travel_minutes": 14,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-RIDGE-ACCESS",
+      "from_node": "ZONE-RIDGE",
+      "to_node": "JCT-RIDGE",
+      "distance_km": 3.93,
+      "base_travel_minutes": 7,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-RIDGE-ALTERNATE",
+      "from_node": "ZONE-RIDGE",
+      "to_node": "JCT-EAST-HIGH",
+      "distance_km": 9.76,
+      "base_travel_minutes": 21,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-ISLAND-BRIDGE",
+      "from_node": "ZONE-RIVER-ISLAND",
+      "to_node": "JCT-FERRY",
+      "distance_km": 6.92,
+      "base_travel_minutes": 12,
+      "capacity_vehicles_per_hour": 1150,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-WEST-RAMP",
+      "from_node": "JCT-WEST-LOW",
+      "to_node": "JCT-WEST-HIGH",
+      "distance_km": 10.29,
+      "base_travel_minutes": 11,
+      "capacity_vehicles_per_hour": 1700,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-WEST-TRUNK",
+      "from_node": "JCT-WEST-LOW",
+      "to_node": "JCT-CENTRAL-LOW",
+      "distance_km": 11.34,
+      "base_travel_minutes": 21,
+      "capacity_vehicles_per_hour": 2000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-NORTH-CAUSEWAY",
+      "from_node": "JCT-CENTRAL-LOW",
+      "to_node": "JCT-CENTRAL-HIGH",
+      "distance_km": 10.03,
+      "base_travel_minutes": 8,
+      "capacity_vehicles_per_hour": 2300,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-CENTRAL-RING-ROAD",
+      "from_node": "JCT-WEST-HIGH",
+      "to_node": "JCT-CENTRAL-HIGH",
+      "distance_km": 11.7,
+      "base_travel_minutes": 15,
+      "capacity_vehicles_per_hour": 1850,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-CENTRAL-LOW-TRUNK",
+      "from_node": "JCT-CENTRAL-LOW",
+      "to_node": "JCT-EAST-LOW",
+      "distance_km": 12.82,
+      "base_travel_minutes": 19,
+      "capacity_vehicles_per_hour": 1850,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-CENTRAL-HIGH-TRUNK",
+      "from_node": "JCT-CENTRAL-HIGH",
+      "to_node": "JCT-EAST-HIGH",
+      "distance_km": 12.18,
+      "base_travel_minutes": 19,
+      "capacity_vehicles_per_hour": 2050,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-EAST-RAMP",
+      "from_node": "JCT-EAST-LOW",
+      "to_node": "JCT-EAST-HIGH",
+      "distance_km": 10.78,
+      "base_travel_minutes": 13,
+      "capacity_vehicles_per_hour": 1450,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-FERRY-BUND",
+      "from_node": "JCT-FERRY",
+      "to_node": "JCT-EAST-LOW",
+      "distance_km": 6.41,
+      "base_travel_minutes": 10,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-EAST-RIDGE-APPROACH",
+      "from_node": "JCT-EAST-HIGH",
+      "to_node": "JCT-RIDGE",
+      "distance_km": 6.17,
+      "base_travel_minutes": 14,
+      "capacity_vehicles_per_hour": 1750,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-FERRY-RIDGE-BYPASS",
+      "from_node": "JCT-FERRY",
+      "to_node": "JCT-RIDGE",
+      "distance_km": 17.67,
+      "base_travel_minutes": 26,
+      "capacity_vehicles_per_hour": 1000,
+      "status": "OPEN",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-SOUTH-LEVEE-SERVICE",
+      "from_node": "JCT-WEST-LOW",
+      "to_node": "JCT-FERRY",
+      "distance_km": 28.0,
+      "base_travel_minutes": 31,
+      "capacity_vehicles_per_hour": 850,
+      "status": "FLOODED",
+      "is_one_way": false
+    },
+    {
+      "segment_id": "SEG-WEST-COLLEGE-ENTRY",
+      "from_node": "JCT-WEST-HIGH",
+      "to_node": "NODE-SHLT-WEST-COLLEGE",
+      "distance_km": 4.9,
+      "base_travel_minutes": 6,
+      "capacity_vehicles_per_hour": 1300,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-WEST-COLLEGE-RELIEF-ENTRY",
+      "from_node": "JCT-WEST-LOW",
+      "to_node": "NODE-SHLT-WEST-COLLEGE",
+      "distance_km": 9.97,
+      "base_travel_minutes": 19,
+      "capacity_vehicles_per_hour": 900,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-WEST-SPORTS-ENTRY",
+      "from_node": "JCT-WEST-HIGH",
+      "to_node": "NODE-SHLT-WEST-SPORTS",
+      "distance_km": 4.64,
+      "base_travel_minutes": 10,
+      "capacity_vehicles_per_hour": 1300,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-WEST-SPORTS-RELIEF-ENTRY",
+      "from_node": "JCT-CENTRAL-HIGH",
+      "to_node": "NODE-SHLT-WEST-SPORTS",
+      "distance_km": 8.3,
+      "base_travel_minutes": 18,
+      "capacity_vehicles_per_hour": 900,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-CENTRAL-HOSPITAL-ENTRY",
+      "from_node": "JCT-CENTRAL-HIGH",
+      "to_node": "NODE-SHLT-CENTRAL-HOSPITAL",
+      "distance_km": 3.42,
+      "base_travel_minutes": 7,
+      "capacity_vehicles_per_hour": 1300,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-CENTRAL-HOSPITAL-RELIEF-ENTRY",
+      "from_node": "JCT-EAST-HIGH",
+      "to_node": "NODE-SHLT-CENTRAL-HOSPITAL",
+      "distance_km": 11.44,
+      "base_travel_minutes": 20,
+      "capacity_vehicles_per_hour": 900,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-CENTRAL-SCHOOL-ENTRY",
+      "from_node": "JCT-CENTRAL-HIGH",
+      "to_node": "NODE-SHLT-CENTRAL-SCHOOL",
+      "distance_km": 5.98,
+      "base_travel_minutes": 8,
+      "capacity_vehicles_per_hour": 1300,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-CENTRAL-SCHOOL-RELIEF-ENTRY",
+      "from_node": "JCT-EAST-HIGH",
+      "to_node": "NODE-SHLT-CENTRAL-SCHOOL",
+      "distance_km": 6.34,
+      "base_travel_minutes": 15,
+      "capacity_vehicles_per_hour": 900,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-EAST-COLLEGE-ENTRY",
+      "from_node": "JCT-EAST-HIGH",
+      "to_node": "NODE-SHLT-EAST-COLLEGE",
+      "distance_km": 4.38,
+      "base_travel_minutes": 6,
+      "capacity_vehicles_per_hour": 1300,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-EAST-COLLEGE-RELIEF-ENTRY",
+      "from_node": "JCT-RIDGE",
+      "to_node": "NODE-SHLT-EAST-COLLEGE",
+      "distance_km": 3.88,
+      "base_travel_minutes": 14,
+      "capacity_vehicles_per_hour": 900,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-RIDGE-DEPOT-ENTRY",
+      "from_node": "JCT-RIDGE",
+      "to_node": "NODE-SHLT-RIDGE-DEPOT",
+      "distance_km": 7.53,
+      "base_travel_minutes": 9,
+      "capacity_vehicles_per_hour": 1300,
+      "status": "OPEN",
+      "is_one_way": true
+    },
+    {
+      "segment_id": "SEG-RIDGE-DEPOT-RELIEF-ENTRY",
+      "from_node": "JCT-EAST-HIGH",
+      "to_node": "NODE-SHLT-RIDGE-DEPOT",
+      "distance_km": 13.32,
+      "base_travel_minutes": 23,
+      "capacity_vehicles_per_hour": 900,
+      "status": "OPEN",
+      "is_one_way": true
+    }
+  ],
+  "shelters": [
+    {
+      "shelter_id": "SHLT-WEST-COLLEGE",
+      "name": "West elevated college campus",
+      "node_id": "NODE-SHLT-WEST-COLLEGE",
+      "location": {
+        "lon": 94.255,
+        "lat": 27.403
+      },
+      "total_capacity": 12500,
+      "occupied_capacity": 900,
+      "available_capacity": 11600,
+      "has_medical_support": true,
+      "has_backup_power": true
+    },
+    {
+      "shelter_id": "SHLT-WEST-SPORTS",
+      "name": "Northwest sports complex",
+      "node_id": "NODE-SHLT-WEST-SPORTS",
+      "location": {
+        "lon": 94.329,
+        "lat": 27.433
+      },
+      "total_capacity": 9500,
+      "occupied_capacity": 950,
+      "available_capacity": 8550,
+      "has_medical_support": false,
+      "has_backup_power": true
+    },
+    {
+      "shelter_id": "SHLT-CENTRAL-HOSPITAL",
+      "name": "Central medical relief campus",
+      "node_id": "NODE-SHLT-CENTRAL-HOSPITAL",
+      "location": {
+        "lon": 94.42,
+        "lat": 27.446
+      },
+      "total_capacity": 10000,
+      "occupied_capacity": 1250,
+      "available_capacity": 8750,
+      "has_medical_support": true,
+      "has_backup_power": true
+    },
+    {
+      "shelter_id": "SHLT-CENTRAL-SCHOOL",
+      "name": "Central elevated school campus",
+      "node_id": "NODE-SHLT-CENTRAL-SCHOOL",
+      "location": {
+        "lon": 94.453,
+        "lat": 27.405
+      },
+      "total_capacity": 9800,
+      "occupied_capacity": 650,
+      "available_capacity": 9150,
+      "has_medical_support": false,
+      "has_backup_power": true
+    },
+    {
+      "shelter_id": "SHLT-EAST-COLLEGE",
+      "name": "East elevated college campus",
+      "node_id": "NODE-SHLT-EAST-COLLEGE",
+      "location": {
+        "lon": 94.534,
+        "lat": 27.429
+      },
+      "total_capacity": 12500,
+      "occupied_capacity": 1200,
+      "available_capacity": 11300,
+      "has_medical_support": true,
+      "has_backup_power": true
+    },
+    {
+      "shelter_id": "SHLT-RIDGE-DEPOT",
+      "name": "Ridge relief and logistics centre",
+      "node_id": "NODE-SHLT-RIDGE-DEPOT",
+      "location": {
+        "lon": 94.615,
+        "lat": 27.453
+      },
+      "total_capacity": 10000,
+      "occupied_capacity": 850,
+      "available_capacity": 9150,
+      "has_medical_support": false,
+      "has_backup_power": true
+    }
+  ]
+}

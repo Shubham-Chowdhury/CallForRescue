@@ -158,6 +158,11 @@ class SafetyVerifier(SafetyVerifierPort):
                 if ref not in receipt_map:
                     missing_refs.append(f"division:{div.division_id}:{ref}")
 
+        if plan.livestock_plan is not None:
+            ref = plan.livestock_plan.calculation_ref
+            if receipt_map.get(ref) != EngineId.SHELTER_ENGINE:
+                mismatched_engines.append(f"Livestock allocation requires an ENG-04 receipt: {ref}")
+
         if missing_refs or mismatched_engines:
             error_details = []
             if missing_refs:
@@ -243,6 +248,30 @@ class SafetyVerifier(SafetyVerifierPort):
                             f"exceeds dataset available capacity ({certified_available})."
                         ),
                     )
+
+        if plan.livestock_plan is not None:
+            livestock = plan.livestock_plan
+            holding = {yard.facility_id: yard for yard in livestock.holding_facilities}
+            allocation: dict[str, int] = {}
+            for movement in livestock.movements:
+                if movement.facility_id:
+                    allocation[movement.facility_id] = allocation.get(movement.facility_id, 0) + movement.head_count
+            if (
+                not allocation.keys() <= holding.keys()
+                or len(holding) != len(livestock.holding_facilities)
+                or len({m.group_id for m in livestock.movements}) != len(livestock.movements)
+                or any(
+                    yard.assigned_heads != allocation.get(yard.facility_id, 0)
+                    or yard.assigned_heads > yard.head_capacity
+                    or yard.fodder_used_kg > yard.fodder_capacity_kg
+                    or yard.water_used_l > yard.water_capacity_l
+                    for yard in holding.values()
+                )
+            ):
+                return SafetyInvariantResult(
+                    rule_id=rule_id, rule_name=rule_name, passed=False, severity=SafetyRuleSeverity.CRITICAL,
+                    details="Synthetic livestock assignments do not conserve holding, fodder or water capacity.",
+                )
 
         return SafetyInvariantResult(
             rule_id=rule_id,

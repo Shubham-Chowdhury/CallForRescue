@@ -207,6 +207,31 @@ export interface OfficialApprovalRecord extends OfficialApprovalRequest {
   plan_digest: string;
 }
 
+export interface LivestockPlan {
+  calculation_ref: string;
+  movements: {
+    group_id: string;
+    zone_id: string;
+    animal_type: string;
+    head_count: number;
+    facility_id: string | null;
+    segment_ids: string[];
+    departure_minutes: number | null;
+    arrival_minutes: number | null;
+    unresolved_reason: string | null;
+  }[];
+  holding_facilities: {
+    facility_id: string;
+    name: string;
+    assigned_heads: number;
+    head_capacity: number;
+    fodder_used_kg: number;
+    fodder_capacity_kg: number;
+    water_used_l: number;
+    water_capacity_l: number;
+  }[];
+}
+
 export interface EvacuationPlanResponse {
   plan_id: string;
   scenario_id: string;
@@ -227,6 +252,7 @@ export interface EvacuationPlanResponse {
   route_assessments: RouteAssessment[];
   zone_tts_results: ZoneTimeToSafetyResult[];
   shelter_allocations: ShelterAllocation[];
+  livestock_plan?: LivestockPlan | null;
   evacuation_waves: EvacuationWave[];
   division_assessments: DivisionAssessment[];
   agent_trace: AgentExecutionTraceEntry[];
