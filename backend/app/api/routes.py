@@ -733,15 +733,25 @@ async def exotel_status_and_dtmf_callback(
     """Receive Exotel status & keypad DTMF callbacks (idempotent, token-authenticated)."""
     from app.services.exotel_service import ExotelCommunicationsService
 
+    form_data: dict[str, str] = {}
+    if "application/x-www-form-urlencoded" in (request.headers.get("content-type") or "").lower():
+        raw_form = await request.form()
+        form_data = {k: str(v) for k, v in raw_form.items()}
+
+    acct_sid = AccountSid or form_data.get("AccountSid", "")
+    call_sid = CallSid or form_data.get("CallSid", "")
+    call_status = Status or form_data.get("Status")
+    digits = Digits or form_data.get("Digits")
+
     store = _require_persistence_store(orchestration)
     svc = ExotelCommunicationsService(store)
     try:
         updated = svc.process_exotel_callback(
-            account_sid=AccountSid,
-            call_sid=CallSid,
+            account_sid=acct_sid,
+            call_sid=call_sid,
             webhook_token=x_exotel_webhook_token or token,
-            status=Status,
-            digits=Digits,
+            status=call_status,
+            digits=digits,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc

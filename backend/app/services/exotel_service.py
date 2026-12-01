@@ -271,10 +271,8 @@ class ExotelCommunicationsService:
             return None, "FAILED", "Exotel credentials not configured."
 
         url = f"https://{subdomain}/v1/Accounts/{sid}/Calls/connect.json"
-        if callback_base and dispatch_id:
-            exoml_url = f"{callback_base}/api/v1/communications/exotel/exoml/{dispatch_id}"
-        else:
-            exoml_url = f"https://my.exotel.com/{sid}/exoml/start_voice/{app_id}"
+        # Exotel Voice V1 Calls/connect.json requires an App Bazaar flow URL.
+        exoml_url = f"https://my.exotel.com/{sid}/exoml/start_voice/{app_id}"
         payload: dict[str, str] = {"From": to_phone, "CallerId": caller_id, "Url": exoml_url}
         if callback_base:
             payload["StatusCallback"] = (
