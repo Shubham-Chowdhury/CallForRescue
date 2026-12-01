@@ -222,7 +222,7 @@ class ExotelCommunicationsService:
                 session.flush()
                 dispatch_id = disp.dispatch_id
 
-            provider_sid, status, err = self._place_exotel_call(phone)
+            provider_sid, status, err = self._place_exotel_call(phone, dispatch_id=dispatch_id)
             with self._store._lock, transactional_session(self._store._factory) as session:
                 row = session.execute(
                     select(CommunicationDispatchRecord).where(
@@ -256,25 +256,33 @@ class ExotelCommunicationsService:
                 dispatches.append(self._dispatch_to_dict(row))
         return dispatches
 
-    def _place_exotel_call(self, to_phone: str) -> tuple[str | None, str, str | None]:
+    def _place_exotel_call(
+        self, to_phone: str, dispatch_id: str | None = None
+    ) -> tuple[str | None, str, str | None]:
         api_key = os.getenv("EXOTEL_API_KEY")
         api_token = os.getenv("EXOTEL_API_TOKEN")
         sid = os.getenv("EXOTEL_SID")
         caller_id = os.getenv("EXOTEL_CALLER_ID")
         app_id = os.getenv("EXOTEL_APP_ID", "1405261")
         subdomain = os.getenv("EXOTEL_SUBDOMAIN", "api.exotel.com")
+        callback_base = os.getenv("EXOTEL_CALLBACK_BASE_URL", "").rstrip("/")
+        webhook_token = os.getenv("EXOTEL_WEBHOOK_TOKEN", "")
         if not (api_key and api_token and sid and caller_id):
             return None, "FAILED", "Exotel credentials not configured."
 
         url = f"https://{subdomain}/v1/Accounts/{sid}/Calls/connect.json"
-        exoml_url = f"https://my.exotel.com/{sid}/exoml/start_voice/{app_id}"
+        if callback_base and dispatch_id:
+            exoml_url = f"{callback_base}/api/v1/communications/exotel/exoml/{dispatch_id}"
+        else:
+            exoml_url = f"https://my.exotel.com/{sid}/exoml/start_voice/{app_id}"
+        payload: dict[str, str] = {"From": to_phone, "CallerId": caller_id, "Url": exoml_url}
+        if callback_base:
+            payload["StatusCallback"] = (
+                f"{callback_base}/api/v1/communications/exotel/callback?token={webhook_token}"
+            )
         try:
             client = self._http or httpx.Client(timeout=15.0)
-            resp = client.post(
-                url,
-                auth=(api_key, api_token),
-                data={"From": to_phone, "CallerId": caller_id, "Url": exoml_url},
-            )
+            resp = client.post(url, auth=(api_key, api_token), data=payload)
             if resp.status_code >= 400:
                 return None, "FAILED", f"Exotel HTTP {resp.status_code}: {resp.text[:200]}"
             call_obj = resp.json().get("Call", {})
