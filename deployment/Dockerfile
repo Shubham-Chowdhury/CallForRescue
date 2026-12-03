@@ -4,6 +4,7 @@ COPY frontend/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 COPY fixtures/api/ /build/fixtures/api/
+COPY data/ /build/data/
 ENV VITE_API_BASE_URL=/api/v1 \
     VITE_DEFAULT_DATA_SOURCE_MODE=live
 RUN npm run build
