@@ -270,6 +270,17 @@ OpenStreetMap is a contextual basemap. Operational routes and hazard overlays ar
 
 ---
 
+## Automated evaluation
+
+Run the automated evidence check from a clean checkout with Python 3.12:
+
+```sh
+python -m pip install -e ./contracts/python -e ./engines -e ./backend
+python scripts/evaluate_scenario.py
+```
+
+The evaluator runs the integrated API, deterministic CHIEF fallback, four engines, and independent safety verifier in a disposable SQLite database. It prints JSON and exits with a nonzero status if any check fails. It covers population conservation, rerouting after a scheduled closure, isolation after a bridge blockage, official approval, and plan invalidation. See the [evaluation rubric](docs/EVALUATION.md) for expected results.
+
 ## Quickstart
 
 Commands below are for Windows PowerShell. Requirements: Python 3.12+, Node.js (LTS matching `frontend/package-lock.json`), npm, and Git.

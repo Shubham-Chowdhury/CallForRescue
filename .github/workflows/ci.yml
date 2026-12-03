@@ -29,6 +29,9 @@ jobs:
       - name: Validate foundation structure, JSON schemas, and API fixtures
         run: python scripts/validate_foundation.py
 
+      - name: Evaluate the integrated scenario without service credentials
+        run: python scripts/evaluate_scenario.py
+
       - name: Run complete engine pytest suite
         run: pytest engines/tests
 
