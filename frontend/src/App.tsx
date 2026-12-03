@@ -109,7 +109,7 @@ function resolveInitialDataSourceMode(
       // Ignore storage access errors in restricted browser contexts.
     }
   }
-  return "mock";
+  return import.meta.env.VITE_DEFAULT_DATA_SOURCE_MODE === "live" ? "live" : "mock";
 }
 
 export function App({
