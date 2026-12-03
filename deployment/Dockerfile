@@ -3,6 +3,7 @@ WORKDIR /build/frontend
 COPY frontend/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
+COPY fixtures/api/ /build/fixtures/api/
 ENV VITE_API_BASE_URL=/api/v1 \
     VITE_DEFAULT_DATA_SOURCE_MODE=live
 RUN npm run build
