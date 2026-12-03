@@ -29,15 +29,7 @@
 | **Propose a response plan.** Given the scenario ID, blocked road segments, and permitted tools, Gemini returns a JSON draft containing a risk assessment, suggested division priorities, tool choices, and a rationale. | The backend validates the draft against its schema, required divisions, and permitted tools. It records the accepted proposal for inspection. The coordinator runs the mandatory tasks in their predefined dependency order. |
 | **Draft a public briefing.** Given computed evacuation-wave instructions, Gemini returns a structured English summary. | The backend checks that the summary includes the required zone IDs and uses only numeric values found in the source briefing. A failed validation or provider error falls back to the briefing assembled directly from the evacuation waves. |
 
-### Show it to the judges
 
-1. [Configure the backend](#2-configure-environment-variables) with a local `GEMINI_API_KEY` and a supported `GEMINI_MODEL`. Open the app in **Backend API** mode and run **Coastal Cyclone Demo V3** with the scheduled road closure and immediate bridge blockage.
-2. Open the **CHIEF Console**. Show **Provider Identity** and the **Recorded Risk Assessment** from the accepted Gemini planning draft. Show the briefing alongside the evacuation waves. A plan response with `execution_mode` beginning with `chief_llm:` records that the Gemini briefing was used. The planning draft has its own `plan_mode` and acceptance status.
-3. Show how the routing engine finds a detour, the shelter allocation reports **1,800 unresolved residents**, and independent verification checks the resulting plan. The [automated evaluation](#automated-evaluation) reproduces these simulation outcomes with the deterministic fallback. Use the Gemini execution record as separate evidence of API use.
-
-[Gemini API client](backend/app/providers/llm.py) · [Planning draft and validation](backend/app/chief/planning.py) · [Briefing generation and validation](backend/app/divisions/pipeline.py)
-
----
 
 ## The problem
 
