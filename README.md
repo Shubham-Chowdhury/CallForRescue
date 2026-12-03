@@ -235,6 +235,10 @@ A passed safety gate means the candidate satisfies the implemented invariants, n
 
 ## Live demo
 
+[Open the hosted CallForRescue simulation](https://callforrescue.onrender.com/). The app opens in **Backend API (`/api/v1`)** mode. Choose **Schedule closure** to open the scenario launcher. The free service can take about a minute to wake after inactivity.
+
+The hosted simulation supports scenario execution, engine results, safety reports, and execution replay without service credentials. Use the [local full-stack setup](#quickstart) for official approval, field-report submission, and configured voice integrations.
+
 ### Three-minute demonstration workflow
 
 Use the working application in **Backend API (`/api/v1`)** mode, not fixture mode. Set severity multiplier to **1.0** and safety buffer to **10 minutes** for `coastal-cyclone-demo-v3`.
